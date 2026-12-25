@@ -39,23 +39,26 @@ pub fn coding(g: &Genome, a: &Array) -> bool {
     if !(300..=200_000).contains(&len) { return false; }
     let s = g.slice(a.iv);
     let r = revcomp(s);
-    let mut best = 0;
+    let (mut best, mut stop) = (0, 0.0);
     for s in [s, &r[..]] { for f in 0..3 {
+        // chance of a stop codon given the bases of this strand
+        let p = |b: u8| s.iter().filter(|&&c| c == b).count() as f64 / len as f64;
+        let chance = p(3) * p(0) * (p(0) + 2.0 * p(2));
         let mut run = 0;
         for c in s[f..].chunks_exact(3) {
-            let stop = c[0] == 3 && ((c[1] == 0 && (c[2] == 0 || c[2] == 2)) || (c[1] == 2 && c[2] == 0));
-            run = if stop { 0 } else { run + 3 };
-            best = best.max(run);
+            let halt = c[0] == 3 && ((c[1] == 0 && (c[2] == 0 || c[2] == 2)) || (c[1] == 2 && c[2] == 0));
+            run = if halt { 0 } else { run + 3 };
+            if run > best { best = run; stop = chance; }
         }
     } }
     if best * 5 < len as usize * 2 { return false; }
     // Identical copies of a unit say nothing new: codons that count are those of one round of the
-    // frame through the unit and those that changed between copies. Each would be a stop with
-    // probability 3/64 by chance.
+    // frame through the unit and those that changed between copies. High GC
+    // content or strand asymmetry alone can keep a frame open.
     let unit = a.period as f64 / if a.period % 3 == 0 { 3.0 } else { 1.0 };
     let codons = best as f64 / 3.0;
     let n = codons.min(unit + (codons - unit).max(0.0) * (3.0 * (1.0 - a.ident as f64)).min(1.0));
-    6.0 * (len as f64 / best as f64) * (61.0f64 / 64.0).powf(n) < 0.02
+    6.0 * (len as f64 / best as f64) * (1.0 - stop).powf(n) < 0.02
 }
 
 /// Microsatellites: at each lag, runs scored +1 per self-match and -4 per mismatch.
@@ -358,13 +361,22 @@ mod tests {
     fn repetitive_proteins_are_told_apart() {
         let mut r = Rng(12);
         let mut u = vec![];
-        while u.len() < 420 { let c = r.seq(3); if !matches!(c[..], [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) { u.extend(c); } }
+        while u.len() < 600 { let c = r.seq(3); if !matches!(c[..], [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) { u.extend(c); } }
         let arr = |u: &[u8]| Array { iv: Iv::new(0, 0), period: u.len() as u32, unit: u.to_vec(), copies: 20.0, ident: 1.0, score: 0 };
-        for (unit, want) in [(u.clone(), true), (revcomp(&u), true), (r.seq(420), false), (u[..60].to_vec(), false)] {
+        for (unit, want) in [(u.clone(), true), (revcomp(&u), true), (r.seq(600), false), (u[..60].to_vec(), false)] {
             let g = genome(vec![unit.repeat(20)]);
             let mut a = arr(&unit);
             a.iv = g.bounds(g.offs[0]);
             assert_eq!(coding(&g, &a), want);
+        }
+        // sequence that has hardly a chance of a stop codon is no protein for the lack of one
+        for unit in ["GGGACACAGGGCTGTGGTGAGGGGGGGGTGGGGG", "GGAA", "CA"] {
+            let u = encode(unit.as_bytes());
+            let x: Vec<u8> = (0..3000 / u.len()).flat_map(|_| r.mutate(&u, 0.08, 0.0)).collect();
+            let g = genome(vec![x]);
+            let mut a = arr(&u);
+            (a.iv, a.ident) = (g.bounds(g.offs[0]), 0.92);
+            assert!(!coding(&g, &a), "{unit}");
         }
     }
 

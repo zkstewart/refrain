@@ -11,6 +11,8 @@ const LONG: usize = 200;
 /// Cost of reading through a stop codon or an ambiguous base (nats).
 const STOP: f32 = -7.0;
 const PAIRS: usize = 4096;
+/// Classes of local GC content in which the rest of the genome is counted.
+const GCS: usize = 20;
 
 pub struct Codons { s: Vec<f32>, /** codon pairs the model was trained on */ pub seen: u64 }
 
@@ -41,13 +43,17 @@ impl Codons {
     fn learn(g: &Genome, mask: &Mask, guide: Option<&Codons>) -> Option<Codons> {
         const TILE: usize = 1 << 20;
         let n = g.span();
-        let zero = || (vec![0f64; PAIRS], vec![0f64; PAIRS]);
+        let zero = || (vec![0f64; PAIRS * GCS], vec![0f64; PAIRS * GCS]);
         let (cod, non) = (0..n.div_ceil(TILE)).into_par_iter().map(|t| {
             let (mut c, mut b) = zero();
             let (lo, hi) = (t * TILE, ((t + 1) * TILE).min(n));
             // open frames may cross tiles: read on, but count only frames that start here
             let end = (hi + 30_000).min(n);
             let s = &g.codes[lo..end];
+            // GC class of the 300 bases around a position
+            let mut at = vec![0u32; s.len() + 1];
+            for (i, &x) in s.iter().enumerate() { at[i + 1] = at[i] + (x == 1 || x == 2) as u32; }
+            let gc = |p: usize| { let (a, b) = (p.saturating_sub(150), (p + 150).min(s.len())); ((at[b] - at[a]) as usize * GCS / (b - a)).min(GCS - 1) * PAIRS };
             let bad = |i: usize| s[i] > 3 || mask.get(lo + i);
             let mut open: Vec<(usize, usize, bool)> = vec![];
             for rev in [false, true] { for f in 0..3 {
@@ -73,19 +79,28 @@ impl Codons {
                 for p in (a + 30..i.saturating_sub(33)).step_by(3) {
                     let mut x = 0;
                     if rev { for q in (0..6).rev() { x = x << 2 | comp(s[p + q]) as usize; } } else { for q in 0..6 { x = x << 2 | s[p + q] as usize; } }
-                    c[x] += 1.0;
+                    c[gc(p) + x] += 1.0;
                 }
                 for u in &mut used[a..i.min(hi - lo)] { *u = true; }
             }
             for_kmers(s, 0..hi - lo, 6, |p, x| if !used[p] {
-                b[x] += 1.0;
+                let k = gc(p);
+                b[k + x] += 1.0;
                 let mut r = 0;
                 let mut y = x;
                 for _ in 0..6 { r = r << 2 | (3 - (y & 3)); y >>= 2; }
-                b[r] += 1.0;
+                b[k + r] += 1.0;
             });
             (c, b)
         }).reduce(zero, |mut a, b| { for (x, y) in a.0.iter_mut().zip(&b.0) { *x += y; } for (x, y) in a.1.iter_mut().zip(&b.1) { *x += y; } a });
+        // genes differ from the rest of the genome in GC content; that alone must not look like coding,
+        // so the rest is weighted to the GC distribution of the genes
+        let (by, rest) = (cod, non);
+        let (mut cod, mut non) = (vec![0f64; PAIRS], vec![0f64; PAIRS]);
+        for (c, b) in by.chunks(PAIRS).zip(rest.chunks(PAIRS)) {
+            let (nc, nb) = (c.iter().sum::<f64>(), b.iter().sum::<f64>());
+            for i in 0..PAIRS { cod[i] += c[i]; if nb > 0.0 { non[i] += b[i] * nc / nb; } }
+        }
         let seen = cod.iter().sum::<f64>() as u64;
         if seen < 20_000 { return None; }
         // probability of the second codon given the first, leaning on overall codon use where pairs are rare

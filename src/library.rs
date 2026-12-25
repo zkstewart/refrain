@@ -90,7 +90,7 @@ pub fn from_family(id: String, fam: &Family) -> Model {
 /// Abundant sequence is searched in a sample of the genome that is large enough to settle every question
 /// asked here. What is not abundant is searched everywhere: a rare element that carries a piece of an
 /// abundant one would otherwise be judged by the few of its copies that happen to be in the sample.
-fn find(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, u32) {
+pub fn find(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, u32) {
     /// k-mer matches per base of an abundant sequence that make a sufficient sample
     const DEPTH: f64 = 60.0;
     /// 64-kb blocks a sample has to contain

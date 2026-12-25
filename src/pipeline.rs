@@ -119,7 +119,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{} satellite families", sats.len()));
 
     // what the user already knows need not be discovered again
-    let user = match &cfg.library { Some(p) => read_library(p)?, None => vec![] };
+    let mut user = match &cfg.library { Some(p) => read_library(p)?, None => vec![] };
+    user.par_iter_mut().with_max_len(1).for_each(|m| m.domains = db.search(&m.cons, 1e-3, 1e6));
     let mut known = Mask::new(g.span());
     if !user.is_empty() {
         let o = annotate::AnnotOpts { decoy: 8_000_000, ..Default::default() };
@@ -174,7 +175,9 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let kin = confidence::kinship(&all, gc);
     let ex: Vec<Model> = all.into_par_iter().zip(kin).enumerate().skip(base).with_max_len(8).filter_map(|(i, (m, kin))| {
         let c = &fams[i - base].copies;
-        let x = confidence::features(g, &m, c, coding::selection(g, &fams[i - base].cons, c).llr, confidence::coding_share(g, codons.as_ref(), c), kin.as_ref());
+        // copies are aligned to the consensus from before its ends were placed
+        let old = Model { cons: fams[i - base].cons.clone(), ..m.clone() };
+        let x = confidence::features(g, &old, c, coding::selection(g, &fams[i - base].cons, c).llr, confidence::coding_share(g, codons.as_ref(), c), kin.as_ref());
         (confidence::proven(&m) || confidence::probability(&x) >= 0.1).then_some(m)
     }).collect();
     log.say(format!("{} of them unlikely to be elements", n - ex.len()));
@@ -193,9 +196,11 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         let mut i = 0;
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
     }
+    // chance matches of a long consensus alone would use up the seeds of a plain search in a large genome
+    let find = |q: &[u8]| { let (v, cut) = library::find(&f, q, Some(&tmask)); (v, (cut as f64 + 1.0) / (u32::MAX as f64 + 1.0)) };
     // rewriting a consensus invalidates what was known about its ends
     let (mut models, feats): (Vec<Model>, Vec<(String, Vec<Copy>)>) = models.into_par_iter().with_max_len(2).map(|mut m| {
-        let (mut copies, searched) = f.search(&m.cons, Some(&tmask), &so);
+        let (mut copies, searched) = find(&m.cons);
         // with better ends, a second look finds what the first missed, and calls that the ends alone
         // supported have to stand it
         let (stale, weak) = (m.ev.confidence == 0.0, m.domains.is_empty() && ["Unknown", "SINE/Unknown", "LINE/Unknown"].contains(&m.class.as_str()));
@@ -205,7 +210,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
             if weak && !stale && n.class == "Unknown" { m.class = n.class; copies = fam.copies; } else {
                 n.ev.notes.extend(m.ev.notes);
                 if n.class == "Unknown" && !weak { n.class = m.class; }
-                copies = if n.cons == fam.cons { fam.copies } else { f.search(&n.cons, Some(&tmask), &so).0 };
+                copies = if n.cons == fam.cons { fam.copies } else { find(&n.cons).0 };
                 m = n;
             }
         }
@@ -255,7 +260,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     if !changed.is_empty() {
         log.say(format!("{} LTR elements known from one or two copies freed of parts of other families", changed.len()));
         let hit = flags(&changed, models.len());
-        models.par_iter_mut().zip(&mut copies).zip(hit).filter(|x| x.1).for_each(|((m, c), _)| { renew(m); *c = f.search(&m.cons, Some(&tmask), &so).0; });
+        models.par_iter_mut().zip(&mut copies).zip(hit).filter(|x| x.1).for_each(|((m, c), _)| { renew(m); *c = find(&m.cons).0; });
     }
     let old = models.len();
     let (mut from, mut doubt) = ltrclass::dissect(&mut models, &copies, gc);
@@ -273,14 +278,14 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     models.par_iter_mut().zip(&cut).filter(|x| *x.1).for_each(|(m, _)| renew(m));
     let trust: Vec<f32> = from.iter().map(|&i| models[i].ev.confidence).collect();
     copies.extend(models[old..].par_iter_mut().zip(trust).with_max_len(1).map(|(m, trust)| {
-        let (mut copies, searched) = f.search(&m.cons, Some(&tmask), &so);
+        let (mut copies, searched) = find(&m.cons);
         if copies.len() >= 2 {
             let fam = Family { cons: m.cons.clone(), copies, searched, left: Boundary::default(), right: Boundary::default() };
             let mut n = describe(&f, &db, m.id.clone(), &fam, &tmask);
             n.ev.notes.extend(std::mem::take(&mut m.ev.notes));
             if m.class != "Unknown" { n.class = m.class.clone(); }
             *m = n;
-            copies = if m.cons == fam.cons { fam.copies } else { f.search(&m.cons, Some(&tmask), &so).0 };
+            copies = if m.cons == fam.cons { fam.copies } else { find(&m.cons).0 };
             judge(m, &copies, None);
         }
         // it was accepted as a part, and stays so; but a single stretch of unknown nature is no family
