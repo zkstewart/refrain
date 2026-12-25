@@ -20,7 +20,9 @@ SETS = {"citrus": (R + "citrus/14Q044.hap1.fasta", *C_), "dev2": (R + "citrus/de
 
 
 class Sets(dict):
-    def __missing__(self, n): p = R + "sim/" + n; return (p + ".fasta", p + ".truth.bed", None, p + ".genes.bed")   # a simulated genome
+    def __missing__(self, n):   # a simulated genome; one without repeats has no truth
+        p = R + "sim/" + n; f = lambda x: x if os.path.exists(x) else os.devnull
+        return (p + ".fasta", f(p + ".truth.bed"), None, f(p + ".genes.bed"))
 
 
 SETS = Sets(SETS)
@@ -52,8 +54,8 @@ def main():
         for x, f, h, b, i, c in rows: X.append([x[j] for j in ix]); F.append(f); H.append(h); B.append(b); G.append(n); I.append((i, c))
     X, F, H, B, G = map(np.array, (X, F, H, B, G)); Y = F >= .5; use = Y | (F <= .2)
     base = {"rice2": "rice", "dev2": "citrus", "dm6_2LX": "dm6"}; O_ = np.array([base.get(g, "simulated" if g not in dict(SETS) else g) for g in G])
-    # masked genes are the costliest error; simulated genes lack the codon use of real ones and count less
-    W = np.sqrt(np.minimum(B, 200_000) / 2000) * np.where(Y, 1, np.where(H > .1, 6, .6)) * np.where(O_ == "simulated", .3, 1)
+    # masked genes are the costliest error; simulations are few and small but their truth is exact
+    W = np.sqrt(np.minimum(B, 200_000) / 2000) * np.where(Y, 1, np.where(H > .1, 6, .6)) * np.where(O_ == "simulated", 2, 1)
     models = {"logistic": lambda: LogisticRegression(C=1.0, max_iter=20000)}
     for d, n in (((3, 150),) if "--trees" in sys.argv else ()): models[f"trees {n}x{d}"] = lambda d=d, n=n: GradientBoostingClassifier(n_estimators=n, max_depth=d, learning_rate=.06, subsample=.6, min_samples_leaf=25, random_state=1)
     for m, make in models.items():
