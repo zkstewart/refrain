@@ -36,19 +36,23 @@ pub fn links(models: &[Model], query: &[bool], target: &[bool], gc: f64) -> Vec<
     }).collect()
 }
 
-/// Give unclassified models the class of the classified models they resemble, when those agree.
-/// Repeats until nothing changes, so class spreads through chains of relatives (at most `rounds`).
+/// Whether a class still lacks its superfamily ("Unknown", "LTR/Unknown", ...).
+fn vague(c: &str) -> bool { c.ends_with("Unknown") }
+
+/// Give models without a (full) class the class of the classified models they resemble, when those
+/// agree; a known order ("LTR/Unknown") is only ever refined. Repeats until nothing changes, so class spreads through chains of relatives (at most `rounds`).
 pub fn transfer(models: &mut [Model], gc: f64, rounds: usize) -> usize {
     let mut n = 0;
     for _ in 0..rounds {
-        let known: Vec<bool> = models.iter().map(|m| m.class != "Unknown").collect();
+        let known: Vec<bool> = models.iter().map(|m| !vague(&m.class)).collect();
         let unk: Vec<bool> = known.iter().map(|k| !k).collect();
         let l = links(models, &unk, &known, gc);
         let mut set: Vec<(usize, Class, String)> = vec![];
         for (i, v) in l.iter().enumerate() {
             if !unk[i] || v.is_empty() { continue; }
             let mut votes: std::collections::BTreeMap<&str, i64> = Default::default();
-            for x in v.iter().filter(|x| x.cover >= 0.3 || x.bases >= 200) { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
+            let order = models[i].class.strip_suffix("Unknown").unwrap_or("");
+            for x in v.iter().filter(|x| (x.cover >= 0.3 || x.bases >= 200) && models[x.b].class.starts_with(order)) { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
             let tot: i64 = votes.values().sum();
             let Some((c, s)) = votes.into_iter().max_by_key(|x| x.1) else { continue };
             if s * 10 >= tot * 7 { set.push((i, c.to_string(), format!("class from {}", models[v[0].b].id))); }
@@ -74,6 +78,10 @@ mod tests {
         let x = r.seq(600);
         let mut m = vec![model("a", "DNA/hAT", a), model("b", "LTR/Gypsy", b), model("d", "Unknown", d), model("x", "Unknown", x)];
         assert_eq!(transfer(&mut m, 0.5, 3), 1);
+        m.push(model("l", "LTR/Unknown", r.mutate(&m[1].cons[100..900].to_vec(), 0.1, 0.01)));
+        m.push(model("w", "LTR/Unknown", r.mutate(&m[0].cons[100..900].to_vec(), 0.1, 0.01)));
+        assert_eq!(transfer(&mut m, 0.5, 3), 1);
+        assert_eq!((m[4].class.as_str(), m[5].class.as_str()), ("LTR/Gypsy", "LTR/Unknown"));
         assert_eq!((m[2].class.as_str(), m[3].class.as_str()), ("DNA/hAT", "Unknown"));
     }
 }
