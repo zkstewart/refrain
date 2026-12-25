@@ -880,6 +880,24 @@ fn assemble(f: &Finder, v: &[Entry], path: &[u32], e: &[Edge], mate: &[Option<us
     Some(o)
 }
 
+/// Growth that runs into a far more abundant neighbour is not part of the element. Given the bases
+/// added on both sides, returns how many of them to keep: up to where copies multiply.
+fn intrusion(e: &Entry, left: usize, right: usize) -> (usize, usize) {
+    const BIN: usize = 25;
+    let n = e.model.cons.len();
+    let mut d = vec![0i32; n / BIN + 2];
+    for c in &e.copies { d[(c.qs as usize).div_ceil(BIN)] += 1; d[c.qe as usize / BIN] -= 1; }
+    let mut t = 0;
+    let depth: Vec<i32> = d.iter().map(|x| { t += x; t.max(0) }).collect();
+    let mut core: Vec<i32> = depth[(left / BIN).min(n / BIN)..((n - right) / BIN).max(left / BIN + 1).min(depth.len())].to_vec();
+    core.sort_unstable();
+    let most = (core[core.len() / 2] * 3).max(core[core.len() / 2] + 10);
+    let keep = |bins: Vec<usize>, all: usize| bins.iter().position(|&b| depth[b] > most).map_or(all, |k| (k * BIN).min(all));
+    let l = keep((0..left / BIN).rev().collect(), left);
+    let r = keep((((n - right) / BIN + 1)..n / BIN).collect(), right);
+    (l, r)
+}
+
 /// Extend models whose copies stay homologous beyond the model's ends: pieces left over when
 /// discovery masked their neighbourhood. Many pieces grow into the same element; only the first to
 /// do so is followed up, and `remove_contained` takes the rest. Only models chosen by `which` are
@@ -890,7 +908,7 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, which: impl Fn(&Entry) -> 
     let open = |e: &Entry, i: usize| e.sup.reach[i] >= 3 && e.sup.leak[i] >= 0.2;
     let bases = |e: &Entry| e.copies.iter().map(|c| c.iv.len() as u64).sum::<u64>();
     let words = |q: &[u8]| { let mut o = vec![]; if q.len() >= KM { for_kmers(q, 0..q.len() + 1 - KM, KM, |_, x| o.push(x.min(rc_kmer(x, KM)) as u32)); } o };
-    let grow = |e: &Entry| -> Option<Vec<u8>> {
+    let grow = |e: &Entry| -> Option<(Vec<u8>, usize, usize)> {
         let q = &e.model.cons;
         if e.sup.clusters < 3 || q.len() < 2 * EDGE as usize + 10 { return None; }
         let room = go.max_len.saturating_sub(q.len());
@@ -906,8 +924,9 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, which: impl Fn(&Entry) -> 
         let (mut l, r) = (side(0), side(1));
         if l.is_empty() && r.is_empty() { return None; }
         l.reverse();
+        let (nl, nr) = (l.len(), r.len());
         l.extend_from_slice(q); l.extend(r);
-        Some(l)
+        Some((l, nl, nr))
     };
     let mut v = v;
     let mut done = vec![false; v.len()];
@@ -918,20 +937,26 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, which: impl Fn(&Entry) -> 
     for _ in 0..3 {
         let mut again = vec![];
         for batch in todo.chunks(256) {
-            let mut new: Vec<(usize, Vec<u8>)> = batch.par_iter().with_max_len(1).filter_map(|&i| grow(&v[i]).map(|x| (i, x))).collect();
-            new.sort_by_key(|x| (std::cmp::Reverse(x.1.len()), x.0));
+            let mut new: Vec<(usize, (Vec<u8>, usize, usize))> = batch.par_iter().with_max_len(1).filter_map(|&i| grow(&v[i]).map(|x| (i, x))).collect();
+            new.sort_by_key(|x| (std::cmp::Reverse(x.1.0.len()), x.0));
             let mut here: HashSet<u32> = HashSet::new();
             let mut wait: Vec<(usize, Vec<u32>)> = vec![];
             let known = |w: &[u32], a: &HashSet<u32>, b: &HashSet<u32>| w.iter().filter(|k| a.contains(k) || b.contains(k)).count() * 2 > w.len();
             new.retain(|x| {
-                let w = words(&x.1);
+                let w = words(&x.1.0);
                 if known(&w, &seen, &here) { wait.push((x.0, w)); return false; }
                 here.extend(w);
                 true
             });
-            let got: Vec<(usize, Option<Entry>)> = new.into_par_iter().with_max_len(1).map(|(i, q)| {
-                let mut x = derived(f, &v[i].model, q, if done[i] { "" } else { "g" }, "", mask);
-                x.te = v[i].te;
+            let got: Vec<(usize, Option<Entry>)> = new.into_par_iter().with_max_len(1).map(|(i, (q, l, r))| {
+                let make = |q: Vec<u8>| { let mut x = derived(f, &v[i].model, q, if done[i] { "" } else { "g" }, "", mask); x.te = v[i].te; x };
+                let mut x = make(q);
+                let (a, b) = intrusion(&x, l, r);
+                if (a, b) != (l, r) {
+                    if a + b < 20 { return (i, None); }
+                    let n = x.model.cons.len();
+                    x = make(x.model.cons[l - a..n - (r - b)].to_vec());
+                }
                 (i, (x.copies.len() >= 3 && weakest(&x) >= 3).then_some(x))
             }).collect();
             for (i, x) in got { if let Some(x) = x { seen.extend(words(&x.model.cons)); n += !done[i] as u32; done[i] = true; again.push(i); v[i] = x; } }
@@ -1040,6 +1065,32 @@ fn finish(e: Entry) -> Model {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn growth_stops_at_an_abundant_neighbour() {
+        let mut r = Rng(77);
+        let (rare, common) = (r.seq(1500), r.seq(900));
+        let mut s = r.seq(3000);
+        for i in 0..70 {
+            // most rare copies happen to lie beside a common one
+            let e: Vec<u8> = if i < 6 { [&rare[..], &common].concat() } else if i < 9 { rare.clone() } else { common.clone() };
+            s.extend(r.mutate(&e, 0.04, 0.004));
+            let k = 1500 + r.below(800);
+            s.extend(r.seq(k));
+        }
+        let g = Genome::from_seqs(&[("t".into(), s)]);
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let m = Mask::new(g.span());
+        let whole = [&rare[..], &common].concat();
+        let model = |c: &[u8]| Model { id: "a".into(), class: "Unknown".into(), cons: c.to_vec(), parts: vec![], domains: vec![], ev: Evidence::default(), period: None };
+        let e = entry(&f, model(&whole), Some(&m));
+        let (l, r2) = intrusion(&e, 0, 1000);
+        assert!(l == 0 && r2 >= 50 && r2 <= 150, "{l} {r2}");
+        let e = entry(&f, model(&rare), Some(&m));
+        assert_eq!(intrusion(&e, 100, 200), (100, 200));
+    }
+
 
     /// Random background with room for elements at random places.
     struct World { r: Rng, bg: Vec<u8>, items: Vec<(usize, Vec<u8>)> }

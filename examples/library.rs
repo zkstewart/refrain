@@ -1,6 +1,6 @@
 //! Reduce a raw library: `library GENOME.fa OUT [RAW.fasta]`. Without RAW, families are discovered
 //! first. Writes OUT.lib.fasta, OUT.bed (copies) and OUT.tsv (support per model).
-use refrain::{align::*, denovo::*, family::*, index::*, library, seq::*, tandem};
+use refrain::{align::*, denovo::*, family::*, index::*, library, protein, seq::*, tandem};
 use rayon::prelude::*;
 use std::io::Write;
 use std::time::Instant;
@@ -20,10 +20,17 @@ fn main() {
     let raw: Vec<_> = match a.get(3) {
         Some(p) => read_fasta(p).unwrap().into_iter().map(|(n, s)| {
             let id = n.split_whitespace().next().unwrap_or("").to_string();
-            library::from_family(id, &Family { cons: s, copies: vec![], searched: 1.0, left: Default::default(), right: Default::default() })
+            let conf = n.split(" conf=").nth(1).and_then(|x| x.split(' ').next()).and_then(|x| x.parse().ok()).unwrap_or(0.0);
+            let mut m = library::from_family(id, &Family { cons: s, copies: vec![], searched: 1.0, left: Default::default(), right: Default::default() });
+            m.ev.confidence = conf;
+            m
         }).collect(),
         None => { let mut m = mask.clone(); discover(&f, &mut m, &DenovoOpts::default(), &SearchOpts::default(), &GrowOpts::default(), &log).iter().enumerate().map(|(i, x)| library::from_family(format!("f{i}"), x)).collect() }
     };
+    // coding evidence, as the pipeline provides it
+    let db = protein::Db::bundled();
+    let mut raw = raw;
+    raw.par_iter_mut().for_each(|m: &mut refrain::types::Model| m.domains = db.search(&m.cons, 1e-3, 1e6));
     log(format!("{} raw models", raw.len()));
     let models = if std::env::var("RAW").is_ok() { raw } else { library::reduce(&f, raw, &mask, &log) };
     log(format!("{} models", models.len()));

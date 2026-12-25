@@ -8,9 +8,10 @@ use crate::seq::*;
 use crate::types::*;
 use rayon::prelude::*;
 
-/// A relation between two models: `a` aligns over `cover` of its length to model `b`.
+/// A relation between two models: `a` aligns over `cover` of its length to model `b`, which takes
+/// part with `cover_b` of its own.
 #[derive(Clone, Debug)]
-pub struct Link { pub b: usize, pub score: i32, pub bases: u32, pub cover: f32 }
+pub struct Link { pub b: usize, pub score: i32, pub bases: u32, pub cover: f32, pub cover_b: f32 }
 
 /// Significant similarities of each model in `query` to the models flagged in `target`.
 pub fn links(models: &[Model], query: &[bool], target: &[bool], gc: f64) -> Vec<Vec<Link>> {
@@ -23,14 +24,14 @@ pub fn links(models: &[Model], query: &[bool], target: &[bool], gc: f64) -> Vec<
     (0..models.len()).into_par_iter().map(|i| {
         if !query[i] { return vec![]; }
         let n = models[i].cons.len() as f32;
-        let mut by: std::collections::BTreeMap<usize, (i32, u32)> = Default::default();
+        let mut by: std::collections::BTreeMap<usize, (i32, u32, u32)> = Default::default();
         for c in f.search(&models[i].cons, None, &so).0 {
             let j = tid[g.seq_of(c.iv.s)];
             if j == i { continue; }
             let e = by.entry(j).or_default();
-            e.0 += c.score; e.1 += c.qe - c.qs;
+            e.0 += c.score; e.1 += c.qe - c.qs; e.2 += c.iv.len();
         }
-        let mut v: Vec<Link> = by.into_iter().map(|(b, (score, bases))| Link { b, score, bases, cover: (bases as f32 / n).min(1.0) }).collect();
+        let mut v: Vec<Link> = by.into_iter().map(|(b, (score, bases, other))| Link { b, score, bases, cover: (bases as f32 / n).min(1.0), cover_b: (other as f32 / models[b].cons.len() as f32).min(1.0) }).collect();
         v.sort_by_key(|l| (-l.score, l.b));
         v
     }).collect()
@@ -51,8 +52,13 @@ pub fn transfer(models: &mut [Model], gc: f64, rounds: usize) -> usize {
         for (i, v) in l.iter().enumerate() {
             if !unk[i] || v.is_empty() { continue; }
             let mut votes: std::collections::BTreeMap<&str, i64> = Default::default();
+            let note = |m: &Model, k: &str| m.ev.notes.iter().find_map(|n| n.strip_prefix(k).map(str::to_string));
+            // Copia elements that use a complete tRNA as primer use that of methionine
+            let primer = note(&models[i], "pbs=").is_some_and(|p| !p.contains("Met"));
+            // an element known from one copy may be a composite: only as a whole does it speak for others
+            let fit = |x: &Link| { let m = &models[x.b]; (x.cover_b >= 0.5 || note(m, "intact=").is_none_or(|n| n != "1")) && !(primer && m.class.contains("Copia")) };
             let order = models[i].class.strip_suffix("Unknown").unwrap_or("");
-            for x in v.iter().filter(|x| (x.cover >= 0.5 || (order.is_empty() && x.bases >= 400)) && models[x.b].class.starts_with(order)) { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
+            for x in v.iter().filter(|x| (x.cover >= 0.5 || (order.is_empty() && x.bases >= 400)) && models[x.b].class.starts_with(order) && fit(x)) { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
             let tot: i64 = votes.values().sum();
             let Some((c, s)) = votes.into_iter().max_by_key(|x| x.1) else { continue };
             if s * 10 >= tot * 7 { set.push((i, c.to_string(), format!("class from {}", models[v[0].b].id))); }

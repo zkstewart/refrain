@@ -62,6 +62,14 @@ fn read_library(path: &str) -> Result<Vec<Model>, String> {
     Ok(v)
 }
 
+/// For development: with REFRAIN_STAGES=PREFIX the library is written after every stage.
+fn dump(stage: &str, v: &[Model]) {
+    let Ok(p) = std::env::var("REFRAIN_STAGES") else { return };
+    let mut s = String::new();
+    for m in v { s += &format!(">{}#{} conf={:.2} indep={} {}\n{}\n", m.id, m.class, m.ev.confidence, m.ev.independent, m.ev.notes.join("; "), decode(&m.cons)); }
+    let _ = std::fs::write(format!("{p}.{stage}.fasta"), s);
+}
+
 /// Examine a family's ends and coding content and describe it as a library model.
 fn describe(f: &Finder, db: &protein::Db, id: String, x: &Family, tmask: &Mask) -> Model {
     let t = termini::examine(f, x, tmask);
@@ -157,11 +165,14 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let ex: Vec<Model> = ex.into_iter().filter(|m| m.class != "Unknown" || m.ev.independent > 3 || m.ev.tsd_llr > 7.0 || m.domains.iter().any(|d| d.role != "host" && d.evalue < 1e-5)).collect();
     log.say(format!("{} of them without evidence of being elements", n - ex.len()));
     models.extend(ex);
+    dump("1raw", &models);
     models.par_iter_mut().take(base).for_each(|m| {
         if let Some((c, _, _)) = protein::classify(&m.domains, m.cons.len()) { if c != "host" { m.class = c; } }
     });
     let mut models = library::reduce(&f, models, &tmask, &|s| log.say(s));
+    dump("2reduced", &models);
     let n = hotspots::excise(&f, &mut models, &tmask);
+    dump("3excised", &models);
     if n > 0 {
         log.say(format!("{n} hidden insertions cut out of consensi"));
         // most of them are known families; the rest join the library
@@ -206,6 +217,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         }
         std::fs::write(p, o).map_err(|e| e.to_string())?;
     }
+    dump("4described", &models);
     let n = relate::transfer(&mut models, gc, 3);
     log.say(format!("{} families in the library; class of {n} from relatives", models.len()));
     let (models, out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
