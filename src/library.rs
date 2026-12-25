@@ -975,7 +975,8 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, which: impl Fn(&Entry) -> 
 /// Separate places in which a family without terminal evidence must be seen, `size` being the length
 /// of the genome. A whole genome has many families of paralogous genes with up to ten members
 /// whatever its size; a small `size` usually means a piece of a genome.
-pub fn places_needed(size: usize) -> u32 { (size / 12_000_000).clamp(4, 10) as u32 }
+/// Few places are only a reason to doubt a family; `confidence` weighs them with everything else.
+pub fn places_needed(_size: usize) -> u32 { 4 }
 
 /// Why a family is not a repeat family in its own right, if so. `need` comes from `places_needed`.
 ///

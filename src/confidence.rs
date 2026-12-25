@@ -1,14 +1,16 @@
 //! How likely a family is to be a genuine repeat, whatever its class: a logistic model over the
 //! evidence. Weights were fitted to reference annotations (`eval/fit_confidence.py`).
 
+use crate::codon::{Codons, CODING};
 use crate::family::*;
+use crate::relate::{self, Link};
 use crate::seq::*;
 use crate::types::*;
 
-pub const NAMES: [&str; 21] = ["independent", "full_length", "edge_low", "edge_high", "tsd", "structure", "te_domains", "host_domains", "selection", "spread", "identity", "length", "full_share", "coverage_even", "low_copy", "te_any", "open_frame", "splice", "selection_no_te", "unclassed", "genome_size"];
+pub const NAMES: [&str; 26] = ["independent", "full_length", "edge_low", "edge_high", "tsd", "structure", "te_domains", "host_domains", "selection", "spread", "identity", "length", "full_share", "coverage_even", "low_copy", "te_any", "open_frame", "splice", "selection_no_te", "unclassed", "genome_size", "reads_as_gene", "reads_as_gene_te", "places", "kin", "kin_score"];
 
 /// Evidence in the order of `NAMES`, scaled to roughly 0..3.
-pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32) -> [f32; NAMES.len()] {
+pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32, coding: f32, kin: Option<&Link>) -> [f32; NAMES.len()] {
     let e = &m.ev;
     let n = e.independent.max(1) as f32;
     let bits = |host: bool| m.domains.iter().filter(|d| (d.role == "host") == host && d.evalue < 1e-5).map(|d| d.bits).sum::<f32>();
@@ -49,7 +51,42 @@ pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32) -> [f32;
         // the same number of copies means less in a larger genome; not extrapolated beyond the sizes
         // the weights were fitted on
         (g.total().clamp(47_000_000, 500_000_000) as f32 / 1e8).ln() / 2.0,
+        // coding sequence like that of the host's own genes; expected in transposons that encode proteins
+        if te > 25.0 { 0.0 } else { (coding * 2.0).min(1.5) },
+        if te > 25.0 { (coding * 2.0).min(1.5) } else { 0.0 },
+        (places as f32).ln() / 2.0,
+        // resemblance to families whose nature is proven
+        kin.map_or(0.0, |k| k.cover),
+        kin.map_or(0.0, |k| (k.score as f32 / 300.0).ln().clamp(0.0, 3.0) + 0.3),
     ]
+}
+
+/// Whether a family is a transposon beyond reasonable doubt, by proteins, structure or target sites.
+pub fn proven(m: &Model) -> bool {
+    let te: f32 = m.domains.iter().filter(|d| d.evalue < 1e-5 && !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown")).map(|d| d.bits).sum();
+    let intact = m.ev.notes.iter().find_map(|n| n.strip_prefix("intact=")).and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
+    te >= 50.0 || intact >= 3 || m.ev.tsd_llr >= 18.6
+}
+
+/// For every family, its closest relative among the proven ones (itself excluded).
+pub fn kinship(models: &[Model], gc: f64) -> Vec<Option<Link>> {
+    let p: Vec<bool> = models.iter().map(proven).collect();
+    let all = vec![true; models.len()];
+    relate::links(models, &all, &p, gc).into_iter().map(|v| v.into_iter().next()).collect()
+}
+
+/// Share of a family's sequence, over a sample of its copies, that reads as host coding sequence.
+pub fn coding_share(g: &Genome, codons: Option<&Codons>, copies: &[Copy]) -> f32 {
+    let Some(m) = codons else { return 0.0 };
+    let long: Vec<&Copy> = copies.iter().filter(|c| c.iv.len() >= 60).collect();
+    let step = long.len().div_ceil(60).max(1);
+    let (mut n, mut k) = (0u64, 0u64);
+    for c in long.iter().step_by(step) {
+        let b = m.best(g.slice(c.iv));
+        n += c.iv.len() as u64;
+        if b.score >= CODING { k += b.len() as u64; }
+    }
+    if n == 0 { 0.0 } else { k as f32 / n as f32 }
 }
 
 /// Surprise (in units of 5 nats, at most 3) of the longest stop-free stretch over all six frames.
@@ -96,7 +133,7 @@ fn splice(g: &Genome, m: &Model, copies: &[Copy]) -> f32 {
 
 /// Intercept and weights in the order of `NAMES`.
 const BIAS: f32 = -2.008;
-const W: [f32; NAMES.len()] = [1.354, 0.497, -0.163, 0.453, 0.398, 1.882, 0.496, -1.118, 0.834, 2.806, 0.683, -0.092, -0.547, -3.125, 1.666, 1.958, 0.421, -0.432, -1.155, 0.755, -1.810];
+const W: [f32; NAMES.len()] = [1.354, 0.497, -0.163, 0.453, 0.398, 1.882, 0.496, -1.118, 0.834, 2.806, 0.683, -0.092, -0.547, -3.125, 1.666, 1.958, 0.421, -0.432, -1.155, 0.755, -1.810, 0.0, 0.0, 0.0, 0.0, 0.0];
 
 pub fn probability(x: &[f32; NAMES.len()]) -> f32 {
     let z = BIAS + x.iter().zip(&W).map(|(a, b)| a * b).sum::<f32>();

@@ -155,3 +155,51 @@ fn from_seed(f: &Finder, occ: &[(u32, bool)], k: usize, mask: &Mask, so: &Search
     if fam.copies.len() <= 12 && f.independent_support(&fam, 0.001) < 3 { return None; }
     Some(fam)
 }
+
+/// A second, more sensitive pass over what k-mer seeding leaves: old copies rarely share a long exact
+/// word. Windows of unexplained sequence are searched against the genome with short seeds and gapped
+/// alignment, and those with enough relatives are grown into families.
+pub fn sweep(f: &Finder, mask: &mut Mask, min_copies: usize, so: &SearchOpts, go: &GrowOpts, log: &dyn Fn(String)) -> Vec<Family> {
+    const WIN: u32 = 300;
+    let mut wins: Vec<Iv> = vec![];
+    for (o, l) in f.g.offs.iter().zip(&f.g.lens) {
+        let mut s = *o;
+        while s + WIN / 2 <= o + l { wins.push(Iv::new(s, (s + WIN).min(o + l))); s += WIN; }
+    }
+    // spread the work, so that neighbours of one new family are not all grown at once
+    wins.sort_by_key(|w| (w.s / WIN).wrapping_mul(0x9E37_79B1));
+    let quick = SearchOpts { max_seeds: 60_000, max_evalue: 1e-3, ..so.clone() };
+    let mut out: Vec<Family> = vec![];
+    let mut looked = 0;
+    for batch in wins.chunks(1 << 14) {
+        let m = &*mask;
+        let mut fams: Vec<(usize, Family)> = batch.par_iter().enumerate().with_max_len(8).filter_map(|(i, w)| {
+            // longest unexplained stretch of the window
+            let (mut best, mut at) = (Iv::new(w.s, w.s), w.s);
+            for p in w.s..=w.e { if p == w.e || m.get(p as usize) || f.g.codes[p as usize] > 3 { if p - at > best.len() { best = Iv::new(at, p); } at = p + 1; } }
+            if best.len() < 100 { return None; }
+            let q = f.g.slice(best).to_vec();
+            if tri_entropy(&q) < 4.2 { return None; }
+            let (c, frac) = f.search(&q, Some(m), &quick);
+            // copies nearby are tandem duplications
+            let far = c.iter().filter(|c| c.iv.s.abs_diff(best.s) > 20_000).count();
+            if (far as f64 / frac) < min_copies as f64 - 1.0 { return None; }
+            let x = f.build(&q, Some(m), so, go, false)?;
+            (x.copies.len() >= min_copies && x.cons.len() >= 80 && f.independent_support(&x, 1e-3) >= min_copies.min(4)).then_some((i, x))
+        }).collect();
+        looked += batch.len();
+        fams.sort_by_key(|(i, x)| (std::cmp::Reverse(x.copies.iter().map(|c| c.iv.len() as u64).sum::<u64>()), *i));
+        let mut acc = vec![];
+        for (_, x) in fams {
+            let live = x.copies.iter().filter(|c| mask.frac(c.iv) < 0.5).count();
+            if live < min_copies || live * 2 < x.copies.len() { continue; }
+            for c in &x.copies { mask.set(c.iv); }
+            acc.push(x);
+        }
+        let rest: Vec<Vec<Copy>> = acc.par_iter().with_max_len(1).map(|x| if x.searched < 1.0 { f.search_all(&x.cons, Some(&*mask), so) } else { vec![] }).collect();
+        for v in rest { for c in v { mask.set(c.iv); } }
+        out.extend(acc);
+    }
+    log(format!("{looked} windows of unexplained sequence swept: {} more families, {:.1} Mb masked", out.len(), mask.count() as f64 / 1e6));
+    out
+}

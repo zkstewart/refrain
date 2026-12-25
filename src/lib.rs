@@ -1,6 +1,7 @@
 pub mod align;
 pub mod annotate;
 pub mod band;
+pub mod codon;
 pub mod coding;
 pub mod confidence;
 pub mod denovo;

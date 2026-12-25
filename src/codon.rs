@@ -1,0 +1,140 @@
+//! What host coding sequence looks like in this genome. Codon pairs are counted in long open frames
+//! outside repeats, which are almost all genes, and compared with the hexamers of the rest of the
+//! genome. No annotation or protein database is involved, and every genome teaches its own model.
+
+use crate::index::for_kmers;
+use crate::seq::*;
+use rayon::prelude::*;
+
+/// Shortest open frame used for training, in codons.
+const LONG: usize = 200;
+/// Cost of reading through a stop codon or an ambiguous base (nats).
+const STOP: f32 = -7.0;
+const PAIRS: usize = 4096;
+
+pub struct Codons { s: Vec<f32>, /** codon pairs the model was trained on */ pub seen: u64 }
+
+/// The best coding stretch of a sequence.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stretch { pub score: f32, pub s: u32, pub e: u32, pub rev: bool }
+impl Stretch { pub fn len(&self) -> u32 { self.e - self.s } pub fn is_empty(&self) -> bool { self.e <= self.s } }
+
+fn stop(c: &[u8]) -> bool { matches!(c, [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) }
+
+impl Codons {
+    /// Learn from open frames of the unmasked genome. `None` when there is too little to learn from.
+    pub fn train(g: &Genome, mask: &Mask) -> Option<Codons> {
+        const TILE: usize = 1 << 20;
+        let n = g.span();
+        let zero = || (vec![0f64; PAIRS], vec![0f64; PAIRS]);
+        let (cod, non) = (0..n.div_ceil(TILE)).into_par_iter().map(|t| {
+            let (mut c, mut b) = zero();
+            let (lo, hi) = (t * TILE, ((t + 1) * TILE).min(n));
+            // open frames may cross tiles: read on, but count only frames that start here
+            let end = (hi + 30_000).min(n);
+            let s = &g.codes[lo..end];
+            let bad = |i: usize| s[i] > 3 || mask.get(lo + i);
+            let mut open: Vec<(usize, usize, bool)> = vec![];
+            for rev in [false, true] { for f in 0..3 {
+                let (mut a, mut i) = (f, f);
+                while i + 3 <= s.len() {
+                    let w = &s[i..i + 3];
+                    let halt = if rev { matches!(w, [3, 3, 0] | [1, 3, 0] | [3, 1, 0]) } else { stop(w) };
+                    if halt || bad(i) || bad(i + 2) || i + 6 > s.len() {
+                        if (i - a) / 3 >= LONG && lo + a < hi && (a > f || lo == 0) { open.push((a, i, rev)); }
+                        if lo + i >= hi { break; }
+                        a = i + 3;
+                    }
+                    i += 3;
+                }
+            } }
+            // a gene leaves the opposite strand open as well; the longer frame is the gene
+            open.sort_by_key(|x| (std::cmp::Reverse(x.1 - x.0), x.0, x.2));
+            let mut used = vec![false; hi - lo];
+            for k in 0..open.len() {
+                let (a, i, rev) = open[k];
+                if open[..k].iter().any(|x| x.1 > a + 60 && i > x.0 + 60) { continue; }
+                // the ends may lie outside the gene
+                for p in (a + 30..i.saturating_sub(33)).step_by(3) {
+                    let mut x = 0;
+                    if rev { for q in (0..6).rev() { x = x << 2 | comp(s[p + q]) as usize; } } else { for q in 0..6 { x = x << 2 | s[p + q] as usize; } }
+                    c[x] += 1.0;
+                }
+                for u in &mut used[a..i.min(hi - lo)] { *u = true; }
+            }
+            for_kmers(s, 0..hi - lo, 6, |p, x| if !used[p] {
+                b[x] += 1.0;
+                let mut r = 0;
+                let mut y = x;
+                for _ in 0..6 { r = r << 2 | (3 - (y & 3)); y >>= 2; }
+                b[r] += 1.0;
+            });
+            (c, b)
+        }).reduce(zero, |mut a, b| { for (x, y) in a.0.iter_mut().zip(&b.0) { *x += y; } for (x, y) in a.1.iter_mut().zip(&b.1) { *x += y; } a });
+        let seen = cod.iter().sum::<f64>() as u64;
+        if seen < 20_000 { return None; }
+        // probability of the second codon given the first, leaning on overall codon use where pairs are rare
+        let given = |v: &[f64]| -> Vec<f64> {
+            let mut one = [0f64; 64];
+            for (i, x) in v.iter().enumerate() { one[i & 63] += x; }
+            let t: f64 = one.iter().sum::<f64>().max(1.0);
+            (0..PAIRS).map(|i| { let r = &v[i & !63..(i & !63) + 64]; (v[i] + 20.0 * (one[i & 63] + 0.1) / (t + 6.4)) / (r.iter().sum::<f64>() + 20.0) }).collect()
+        };
+        let (p, q) = (given(&cod), given(&non));
+        let s = (0..PAIRS).map(|i| { let c = [(i >> 4 & 3) as u8, (i >> 2 & 3) as u8, (i & 3) as u8]; if stop(&c) { STOP } else { (p[i] / q[i]).ln() as f32 } }).collect();
+        Some(Codons { s, seen })
+    }
+
+    /// Best coding stretch over both strands and all frames, in nats.
+    pub fn best(&self, x: &[u8]) -> Stretch {
+        let mut o = Stretch::default();
+        let n = x.len();
+        let r = revcomp(x);
+        for (rev, x) in [(false, x), (true, &r[..])] {
+            for f in 0..3 {
+                let (mut c, mut from) = (0f32, f);
+                let mut i = f;
+                while i + 6 <= n {
+                    let w = &x[i..i + 6];
+                    c += if w.iter().any(|&b| b > 3) { STOP } else { self.s[w.iter().fold(0, |h, &b| h << 2 | b as usize)] };
+                    if c <= 0.0 { c = 0.0; from = i + 3; }
+                    else if c > o.score { o = if rev { Stretch { score: c, s: (n - i - 6) as u32, e: (n - from) as u32, rev } } else { Stretch { score: c, s: from as u32, e: i as u32 + 6, rev } }; }
+                    i += 3;
+                }
+            }
+        }
+        o
+    }
+}
+
+/// Score above which a stretch counts as coding.
+pub const CODING: f32 = 8.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Codons with a bias at every position, as in real genes; the opposite strand meets stops.
+    fn gene(r: &mut Rng, n: usize) -> Vec<u8> {
+        (0..n).flat_map(|_| loop { let c = [[0u8, 2, 2, 1, 3][r.below(5)], [0, 1, 3, 3, 0, 2][r.below(6)], [1, 1, 2, 3, 0][r.below(5)]]; if !stop(&c) { break c; } }).collect()
+    }
+
+    #[test]
+    fn learns_genes_and_finds_them() {
+        let mut r = Rng(9);
+        let mut s = r.seq(20_000);
+        for i in 0..120 { let c = gene(&mut r, 400); s.extend(if i % 2 == 0 { c } else { revcomp(&c) }); s.extend(r.seq(4000)); }
+        let g = Genome::from_seqs(&[("t".into(), s)]);
+        let m = Codons::train(&g, &Mask::new(g.span())).unwrap();
+        assert!(m.seen > 35_000);
+        for rev in [false, true] {
+            let e = gene(&mut r, 70);
+            let x = [r.seq(101), if rev { revcomp(&e) } else { e }, r.seq(100)].concat();
+            let b = m.best(&x);
+            assert!(b.score > 20.0 && b.rev == rev && b.s.abs_diff(101) < 90 && b.e.abs_diff(311) < 90, "{b:?}");
+        }
+        let n = (0..200).filter(|_| m.best(&r.seq(300)).score > CODING).count();
+        assert!(n <= 4, "{n}");
+        assert!(Codons::train(&Genome::from_seqs(&[("t".into(), r.seq(5000))]), &Mask::new(6000)).is_none());
+    }
+}

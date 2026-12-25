@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, coding, confidence, denovo, family::*, hotspots, index::*, library, lowcopy, ltr, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, family::*, hotspots, index::*, library, lowcopy, ltr, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -155,6 +155,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{:.2} Mb explained so far", mask.count() as f64 / 1e6));
     let fams = denovo::discover(&f, &mut mask, &denovo::DenovoOpts::default(), &so, &go, &|s| log.say(s));
     log.say(format!("{} families from recurring sequence", fams.len()));
+    let mut fams = fams;
+    fams.extend(denovo::sweep(&f, &mut mask, 4, &so, &go, &|s| log.say(s)));
 
     // where families end, and what that says about them
     let base = models.len();
@@ -169,6 +171,9 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     models.par_iter_mut().take(base).for_each(|m| {
         if let Some((c, _, _)) = protein::classify(&m.domains, m.cons.len()) { if c != "host" { m.class = c; } }
     });
+    // single-copy genes are what is left when everything that recurs is hidden
+    let codons = Codons::train(g, &mask);
+    match &codons { Some(c) => log.say(format!("codon use learned from {} codons", c.seen)), None => log.say("too few genes to learn codon use from") }
     let mut models = library::reduce(&f, models, &tmask, &|s| log.say(s));
     dump("2reduced", &models);
     let n = hotspots::excise(&f, &mut models, &tmask);
@@ -183,7 +188,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
     }
     // rewriting a consensus invalidates what was known about its ends
-    let (mut models, feats): (Vec<Model>, Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)>) = models.into_par_iter().with_max_len(2).map(|mut m| {
+    let (mut models, feats): (Vec<Model>, Vec<(String, Vec<Copy>)>) = models.into_par_iter().with_max_len(2).map(|mut m| {
         let (mut copies, searched) = f.search(&m.cons, Some(&tmask), &so);
         if m.ev.confidence == 0.0 && copies.len() >= 2 {
             let fam = Family { cons: m.cons.clone(), copies, searched, left: Boundary::default(), right: Boundary::default() };
@@ -201,13 +206,18 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
                 if c != "host" && !c.ends_with("Unknown") && (m.class == "Unknown" || order(&c) == order(&m.class)) { m.class = c; }
             }
         }
-        let x = confidence::features(g, &m, &copies, coding::selection(g, &m.cons, &copies).llr);
-        // an intact LTR element is proven by its structure, however few relatives it has
-        let own = if m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence } else { 0.0 };
-        m.ev.confidence = confidence::probability(&x).max(own);
         let id = m.id.clone();
-        (m, (id, x, copies))
+        (m, (id, copies))
     }).unzip();
+    let kin = confidence::kinship(&models, gc);
+    let feats: Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)> = models.par_iter_mut().zip(feats).zip(kin).with_max_len(4).map(|((m, (id, copies)), kin)| {
+        let gene = confidence::coding_share(g, codons.as_ref(), &copies);
+        let x = confidence::features(g, m, &copies, coding::selection(g, &m.cons, &copies).llr, gene, kin.as_ref());
+        // an intact LTR element is proven by its structure, unless it reads like a pair of host genes
+        let own = if (gene < 0.2 || confidence::proven(m)) && m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence } else { 0.0 };
+        m.ev.confidence = confidence::probability(&x).max(own);
+        (id, x, copies)
+    }).collect();
     if let Ok(p) = std::env::var("REFRAIN_FEATURES") {
         let mut o = format!("id\tclass\t{}\tcopies\n", confidence::NAMES.join("\t"));
         for (m, (id, x, c)) in models.iter().zip(&feats) {
