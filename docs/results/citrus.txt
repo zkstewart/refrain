@@ -1,0 +1,27 @@
+wall 13:42.23, cpu 11733.80 s, peak memory 2783252 kB
+truth 889301 features 159.86 Mb; prediction 268731 features 162.00 Mb (+1.82 Mb simple); genome 308.1 Mb
+overall  sens=0.9397  spec=0.9206  prec=0.9273  fdr=0.0727  f1=0.9335  acc=0.9305
+
+class            truth_Mb  found% same_cls%  other%   unk% |  pred_Mb in_truth% cls_prec%
+LTR/Copia           39.66    93.0      74.2    15.2    3.5 |    33.82      97.8      87.0
+LTR/Gypsy           38.24    96.8      84.9    10.5    1.4 |    37.85      97.5      85.8
+LTR/other            0.01   100.0       0.0   100.0    0.0 |     2.14      67.2       0.0
+Pararetrovirus       8.99    96.9      75.7    20.1    1.2 |     6.91      98.7      98.5
+LINE                 6.81    86.2      62.4    18.8    5.0 |     4.54      94.8      93.6
+SINE                 0.28    91.7      41.7     6.6   43.4 |     0.83      59.6      14.0
+DNA/hAT              7.14    86.8      65.1    14.0    7.7 |     7.64      92.8      60.8
+DNA/MULE             8.97    87.1      68.1    10.5    8.5 |    12.61      83.2      48.5
+DNA/CACTA            3.31    76.7      43.4    27.4    5.9 |     1.70      92.9      84.3
+DNA/PIF              1.74    81.3      44.3    17.8   19.2 |     3.84      80.1      20.1
+DNA/TcMar            0.68    92.2      33.6    50.1    8.5 |     0.58      81.3      39.2
+DNA/other            4.50    91.7       3.5    74.0   14.2 |     1.28      51.6      12.3
+Helitron             1.19    81.6      52.6    24.9    4.1 |     0.65      97.3      95.6
+Satellite           36.25   100.0     100.0     0.0    0.0 |    38.41      98.5      94.3
+Unknown              1.44    83.3       7.1    76.2      - |     9.18      58.3       1.1
+Host                 0.65    48.7       0.0    29.8   18.9 |     0.00         -         -
+
+agreement on shared bases: order 0.9178, superfamily where both name one 0.8883, all classes 0.8587
+CDS 29.23 Mb: masked by prediction 2.51%, by truth 2.91%, by prediction only 1.33%
+curated 3091 families; predicted 2353 families, 3.73 Mb, median 757 bp
+perfect=45 (1.5%)  good=111 (3.6%)  present=1208 (39.1%)  absent=1727 (55.9%)
+predicted families with >=50% of their length in the curated library: 1523 (64.7%); predictions covering >=80% of each found family: 1.77

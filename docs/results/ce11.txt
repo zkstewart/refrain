@@ -1,0 +1,25 @@
+wall 2:19.55, cpu 1636.07 s, peak memory 1082564 kB
+truth 84227 features 11.08 Mb; prediction 94637 features 16.31 Mb (+1.68 Mb simple); genome 100.3 Mb
+overall  sens=0.8810  spec=0.9254  prec=0.5986  fdr=0.4014  f1=0.7129  acc=0.9205
+
+class            truth_Mb  found% same_cls%  other%   unk% |  pred_Mb in_truth% cls_prec%
+LTR/Gypsy            0.08    80.6      78.2     2.1    0.4 |     0.07      90.8      90.7
+LTR/other            0.32    77.0      71.0     2.9    3.1 |     1.13      45.3      20.4
+LINE                 0.41    89.8      89.0     0.5    0.4 |     0.54      76.4      66.7
+SINE                 0.09    96.0       0.0     0.2   95.8 |     0.00         -         -
+DNA/hAT              0.52    89.3      46.5    10.6   32.1 |     0.51      81.2      47.0
+DNA/MULE             0.34    80.4       6.5    50.7   23.2 |     0.02      98.7      98.7
+DNA/CACTA            0.14    68.1       0.0    63.2    5.0 |     0.08      58.4       0.0
+DNA/PIF              0.02     9.1       9.0     0.1    0.0 |     0.65      36.3       0.2
+DNA/TcMar            1.75    92.6      47.3    26.2   19.0 |     1.74      64.8      47.6
+DNA/other            4.06    92.6      57.2    14.0   21.4 |     4.31      66.3      53.9
+Helitron             1.39    77.2       4.4    49.0   23.8 |     0.11      57.3      55.0
+Satellite            0.98    84.4      61.0     3.3   20.1 |     2.42      66.1      24.7
+Unknown              0.96    91.0      33.7    57.4      - |     4.72      50.9       6.9
+Host                 0.01     0.8       0.0     0.8    0.0 |     0.00         -         -
+
+agreement on shared bases: order 0.8787, superfamily where both name one 0.7023, all classes 0.6950
+CDS 25.01 Mb: masked by prediction 1.10%, by truth 0.31%, by prediction only 0.90%
+curated 173 families; predicted 692 families, 0.51 Mb, median 294 bp
+perfect=41 (23.7%)  good=12 (6.9%)  present=64 (37.0%)  absent=56 (32.4%)
+predicted families with >=50% of their length in the curated library: 219 (31.6%); predictions covering >=80% of each found family: 1.30
