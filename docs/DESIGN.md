@@ -1,35 +1,42 @@
-# Design of `refrain`
+# How `refrain` works
 
-One genome in; one finished annotation, classified library and masked genome out. A single compiled
-program with no external tools. Reasons and sources for the numbers are in `docs/research/`.
+One genome in; one finished annotation, classified library and masked genome out. A single compiled program with no external tools. The measurements and sources behind the numbers are in [research/](research/SYNTHESIS.md).
 
 ## Principle
-Every family type is recognised by the same kind of proof: *independent copies agree inside the
-element and stop agreeing at its ends*. Family-specific structure (LTR pair, TIR, TSD, hairpin,
-poly-A, protein domains) decides what an element is and refines where it ends; copy number alone is
-never proof. So there is one engine (`family.rs`: recruit, grow, place boundaries, call consensus)
-and several cheap proposers that feed it.
+
+Existing tools mostly either count copies (sensitive, but gene families and duplications pass) or search for structure (precise for some types, but short signals occur by chance everywhere). `refrain` asks one question of every candidate, whatever its type: **do independent copies agree inside the element and stop agreeing at its ends?**
+
+- *Independent*: copies that share their flanks are one insertion that was duplicated, and count once.
+- *Structure* (terminal repeats, target site duplications, tails, hairpins, encoded proteins) decides what an element is and where exactly it ends. It can also replace copies: one intact LTR element is proof enough.
+- Copy number alone is never proof.
+
+So there is one engine (`family.rs`), several cheap ways to propose candidates to it, and several independent judges.
 
 ## Stages
-1. **Tandem** (`tandem.rs`): microsatellites by lag-matching; longer periods by recurring k-mers and
-   lagged self-alignment. Reported, and hidden from later stages.
-2. **LTR** (`ltr.rs`): direct-repeat pairs chained from short k-mers; scored by summed log-odds (edge
-   change-points, terminal motif, anchored TSD, PBS, PPT, domains, copies sharing edges with
-   different flanks). Accepted elements are excised and the search repeated, to reach nested hosts.
-3. **Discovery** (`denovo.rs`): repeated k-mers of what is still unexplained, most frequent first.
-4. **Termini and class** (`termini.rs`): on the genomic copies, a TSD permutation test, edge
-   change-points, TIR, Helitron, tail and promoter tests; ends are moved to where evidence agrees.
-5. **Protein** (`protein.rs`): built-in profile HMM search of consensi (and of the genome, to propose
-   low-copy autonomous elements). Host-gene domains are evidence against.
-6. **Library** (`library.rs`): merge redundant models, split chimeras, join fragments whose copies are
-   repeatedly co-linear, reject duplications and host gene families.
-7. **Annotation** (`annotate.rs`): search the library with the shared index, choose one label per base
-   by maximum likelihood, join fragments across younger insertions, report nesting.
-8. **Confidence**: thresholds are set on composition-matched decoy sequence, so each family has an
-   estimated error rate.
+
+1. **Tandem repeats** (`tandem.rs`, `satellites.rs`). Microsatellites are runs of self-matches at a short lag. Longer periods are proposed by recurring k-mers and confirmed by aligning the sequence with itself one period on. Arrays that share a unit form satellite families. Arrays of two to four units stay available to later stages, because dispersed elements often land side by side. Arrays that read as protein throughout are repetitive genes and are not masked.
+2. **Intact LTR elements** (`ltr.rs`). Pairs of repeats are chained from short spaced seeds. Both edges, the terminal motif, target site duplication, primer binding site and polypurine tract are fitted together and summed as log-odds; none is required. The threshold comes from the same fit at displaced positions. Accepted elements are cut out and the search repeated, which reaches the older elements they interrupt. Pairs that enclose a LINE or a transposase, or whose "LTR" occurs alone hundreds of times as often as in pairs, are discarded.
+3. **Recurring sequence** (`denovo.rs`). K-mers of whatever is unexplained are taken most frequent first and grown into families: all copies are aligned at once to a consensus that is chosen base by base. Mismatches cost more when few copies remain, since a consensus fitted to three unrelated sequences still matches over half of them. Growth ends where many copies stop together, or where fewer than three remain.
+4. **Ends and class** (`termini.rs`). The main test compares both flanks of each copy for a target site duplication, and measures chance by pairing the left flank of one copy with the right flank of another. That null contains composition, target preference and shared flanks without modelling them. Edges are placed by change point. Inverted repeats, Helitron ends, tails, truncation and promoter boxes add log-likelihood.
+5. **Proteins** (`protein.rs`). A built-in profile search (Pfam, and profiles made from Dfam and the Citrus library) tells superfamilies apart by domain order, and recognises host genes.
+6. **Library** (`library.rs`, `hotspots.rs`). Redundant models are merged, broken ones joined when their copies are repeatedly adjacent, and chimeras split. Insertions hidden inside a consensus are cut out when copies of the host exist without them (an *empty site*), or when the inner stretch has many times the copies of its surroundings and sharp edges.
+7. **Rare elements** (`lowcopy.rs`). Transposon proteins in sequence that nothing explains.
+8. **Is it a repeat at all?** (`confidence.rs`). A logistic model over 21 kinds of evidence, fitted to reference annotations. Evidence against includes host domains, splice signals exactly at both ends (copies of an exon), long open frames without a transposon domain, and variation concentrated at third codon positions (`coding.rs`), the mark of selection on a gene.
+9. **Annotation** (`annotate.rs`). The library is searched against the genome with spaced seeds at three divergence levels. Each model's threshold comes from simulated sequence with the genome's own composition. One label per base is chosen by maximum likelihood, and pieces of one insertion are joined across younger ones.
+
+## What seems to be new
+
+The research found no reviewed tool that does the following:
+- One engine and one index for discovery and annotation of every class.
+- Empty sites *within one genome* as proof of a nested insertion, used to repair consensus sequences.
+- Permuted flanks as the null for target site duplications.
+- A confidence for every family that is separate from its class, and the rejected families with reasons.
+- Codon-phased variation and splice signals at the ends as evidence that a family is a gene.
+
+This is absence of evidence from a literature search, not proof of priority.
 
 ## Rules
-- Composition-corrected scores everywhere; null rates are computed from the data, not fixed.
-- Copies with the same flanks are one insertion (haplotypes, segmental duplications).
-- When evidence does not separate two classes, say "Unknown" (or the parent class), not a guess.
-- Results do not depend on thread count.
+
+- Scores are corrected for composition everywhere, and null rates are measured on the data.
+- When evidence does not separate two classes, the answer is "Unknown" or the parent class.
+- Results do not depend on the number of threads.
