@@ -100,10 +100,15 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
         if set.is_empty() { break; }
         for (i, c) in set { segs[i].class = Some(c); }
     }
-    // unclassified parts belong to the neighbour with which most copies connect them
+    // unclassified parts belong to the neighbour with which most copies connect them; but where all
+    // that is known is a pair of LTRs, that is what they are
     let mut j: Vec<usize> = (0..segs.len()).filter(|&i| split[i] && segs.get(i + 1).is_some_and(|x| x.m == segs[i].m) && segs[i].cross >= JOINED).collect();
     j.sort_by(|&a, &b| segs[b].cross.total_cmp(&segs[a].cross).then(a.cmp(&b)));
-    while let Some(&i) = j.iter().find(|&&i| segs[i].class.is_some() != segs[i + 1].class.is_some()) {
+    let spreads = |i: usize, segs: &[Seg]| {
+        let c = segs[i].class.as_ref().xor(segs[i + 1].class.as_ref());
+        c.is_some_and(|c| models[segs[i].m].class != "LTR/Unknown" || c.starts_with("LTR"))
+    };
+    while let Some(&i) = j.iter().find(|&&i| spreads(i, &segs)) {
         let c = segs[i].class.clone().or(segs[i + 1].class.clone());
         segs[i].class = c.clone();
         segs[i + 1].class = c;
@@ -143,9 +148,16 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
         let mut k = 0;
         let mut cuts: Vec<(u32, u32, Class)> = vec![];
         while k < v.len() {
-            // the end of a stretch of one class, with unclassified parts between its own
+            // the end of a stretch of one class, with shorter unclassified parts between its own (both
+            // LTRs may hold one insertion, and the interior is no part of it)
             let mut l = k;
-            for j in k + 1..v.len() { if v[j].class == v[k].class { l = j; } else if v[j].class.is_some() { break; } }
+            let mut own = v[k].e - v[k].s;
+            for j in k + 1..v.len() {
+                if v[j].class.is_none() { continue; }
+                if v[j].class != v[k].class || v[j].s - v[l].e > own + v[j].e - v[j].s { break; }
+                l = j;
+                own += v[j].e - v[j].s;
+            }
             if other(&v[k]) { if rare || inside || v[k..=l].iter().any(|x| x.coded) { cuts.push((v[k].s, v[l].e, v[k].class.clone().unwrap())); } }
             else if v[k].class.is_none() {
                 // connected with nothing: an element, but not known which
