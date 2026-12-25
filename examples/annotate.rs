@@ -1,5 +1,5 @@
 //! Annotate a FASTA with a library: `annotate genome.fa library.fa out.bed [--reverse] [--class-map tsv]`.
-//! Library names are `>id#class`. `--reverse` reverses (without complementing) the genome first, as a null test.
+//! Library names are `>id#class`; LTR limits are read from `parts=Ltr5:1-300,...` if present. `--reverse` reverses (without complementing) the genome first, as a null test.
 use refrain::{align::Scoring, annotate::*, seq::*, tandem, types::*};
 use std::io::Write;
 fn main() {
@@ -21,7 +21,14 @@ fn main() {
         let (id, class) = n.split_once('#').unwrap_or((n, "Unknown"));
         let class = map.get(id).cloned().unwrap_or(class.to_string());
         let period = (class.starts_with("Satellite") && cons.len() < 1000).then_some(cons.len() as u32);
-        Model { id: id.into(), class, cons, parts: vec![], domains: vec![], ev: Default::default(), period }
+        // structure as written in the library that refrain puts out
+        let parts = h.split_whitespace().find_map(|x| x.strip_prefix("parts=")).unwrap_or("").split(',').filter_map(|x| {
+            let (k, r) = x.split_once(':')?;
+            let (a, b) = r.split_once('-')?;
+            let k = match k { "Ltr5" => Part::Ltr5, "Internal" => Part::Internal, "Ltr3" => Part::Ltr3, _ => return None };
+            Some((k, a.parse::<u32>().ok()?.checked_sub(1)?, b.parse().ok()?))
+        }).collect();
+        Model { id: id.into(), class, cons, parts, domains: vec![], ev: Default::default(), period }
     }).collect();
     let to = tandem::TandemOpts::default();
     let ssr = tandem::simple(&g, &to);

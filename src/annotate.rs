@@ -580,8 +580,12 @@ impl Search<'_> {
 pub fn decoy(g: &Genome, skip: &Mask, size: usize, seed: u64) -> Genome {
     const WIN: u32 = 2000;
     const CHUNK: usize = 500; // windows per simulated sequence
-    let wins: Vec<Iv> = g.offs.iter().zip(&g.lens).flat_map(|(&o, &l)| (0..l / WIN).map(move |i| Iv::new(o + i * WIN, o + (i + 1) * WIN))).collect();
-    let bins: Vec<u8> = wins.par_iter().map(|w| if g.slice(*w).iter().filter(|&&c| c > 3).count() > 200 { 255 } else { gc_bin(g.slice(*w)) }).collect();
+    let wins: Vec<Iv> = g.offs.iter().zip(&g.lens).flat_map(|(&o, &l)| {
+        // a genome in small pieces has to be measured as well: a short sequence is one window
+        let n = if l >= 100 { (l / WIN).max(1) } else { 0 };
+        (0..n).map(move |i| Iv::new(o + i * WIN, o + ((i + 1) * WIN).min(l)))
+    }).collect();
+    let bins: Vec<u8> = wins.par_iter().map(|w| if g.slice(*w).iter().filter(|&&c| c > 3).count() > w.len() as usize / 10 { 255 } else { gc_bin(g.slice(*w)) }).collect();
     let good: Vec<usize> = (0..wins.len()).filter(|&i| bins[i] != 255).collect();
     if good.is_empty() { return Genome::from_seqs(&[]); }
     let count = |r: &[usize]| {
@@ -599,7 +603,7 @@ pub fn decoy(g: &Genome, skip: &Mask, size: usize, seed: u64) -> Genome {
     };
     let c = good.par_chunks(4096).map(count).reduce(|| vec![[0u32; 4]; NGC * 256], |mut a, b| { for (x, y) in a.iter_mut().zip(b) { for k in 0..4 { x[k] = x[k].saturating_add(y[k]); } } a });
     let cum: Vec<[f64; 3]> = c.iter().map(|x| { let n = x.iter().map(|&v| v as f64 + 1.0).sum::<f64>(); let f = |k: usize| (x[k] as f64 + 1.0) / n; [f(0), f(0) + f(1), f(0) + f(1) + f(2)] }).collect();
-    let total = size.min((good.len() * WIN as usize).max(4_000_000));
+    let total = size.min(good.iter().map(|&i| wins[i].len() as usize).sum::<usize>().max(4_000_000));
     let seqs: Vec<(String, Vec<u8>)> = (0..total.div_ceil(CHUNK * WIN as usize)).into_par_iter().map(|k| {
         let mut r = Rng(seed.wrapping_mul(1_000_003).wrapping_add(k as u64));
         let from = r.below(good.len());
@@ -676,14 +680,23 @@ fn seed_mask(g: &Genome, tandem: &[Array], simple: &[Array], lib: &Lib, models: 
     let big: Vec<&Array> = tandem.iter().filter(|a| a.copies >= 5.0 && a.iv.len() >= 1000 && !a.unit.is_empty()).collect();
     let units = Genome::from_seqs(&big.iter().map(|a| (String::new(), a.unit.iter().copied().cycle().take((2 * a.unit.len()).max(200)).collect())).collect::<Vec<_>>());
     let hits = Search { g: &units, lib, mats, skip: &Mask::new(units.span()), floor: 250 }.run();
+    // how much of each unit the alignments of one model cover together
+    let mut cover: std::collections::HashMap<(usize, u32), (u32, u32)> = Default::default();
+    for h in &hits {
+        let c = cover.entry((units.seq_of(h.s), lib.ent[h.ent as usize].model)).or_insert((0, 0));
+        c.0 += h.e.saturating_sub(h.s.max(c.1));
+        c.1 = c.1.max(h.e);
+    }
     let mut best: Vec<Option<(bool, i32, usize)>> = vec![None; big.len()];
     for (k, h) in hits.iter().enumerate() {
-        let md = &models[lib.ent[h.ent as usize].model as usize];
+        let id = lib.ent[h.ent as usize].model;
+        let md = &models[id as usize];
         let i = units.seq_of(h.s);
         let sat = md.period.is_some() || md.class.starts_with("Satellite");
-        // other models must explain most of the unit to claim an array
-        let whole = sat || (h.e - h.s) * 10 >= units.lens[i] * 8;
-        let x = (sat, if whole { h.score } else { 0 }, k);
+        // a satellite that is only a part of a longer unit has no claim to the rest of it; other
+        // models must explain most of the unit in one piece
+        let whole = if sat { cover[&(i, id)].0 * 2 >= units.lens[i] } else { (h.e - h.s) * 10 >= units.lens[i] * 8 };
+        let x = (sat && whole, if whole { h.score } else { 0 }, k);
         if best[i].is_none_or(|b| (x.0, x.1) > (b.0, b.1)) { best[i] = Some(x); }
     }
     let mut out = vec![];
@@ -804,7 +817,7 @@ impl Search<'_> {
         if r.score <= 0 { return None; }
         let ops = crop(&h.ops, h.qs, h.s, r.from, r.to);
         let a = Aln { score: 0, qs: r.from.0 as usize, qe: r.to.0 as usize, ts: 0, te: 0, ops };
-        let div = a.stats(q, &self.g.codes[r.from.1 as usize..r.to.1 as usize]).kimura() as f32;
+        let div = a.stats(q, &self.g.codes[r.from.1 as usize..r.to.1 as usize]).kimura() as f32 + 0.0; // no negative zero
         let score = (r.score as f64 * h.score as f64 / h.raw.max(1) as f64) as i32;
         Some(Seg { s: r.from.1, e: r.to.1, ent: h.ent, qs: r.from.0, qe: r.to.0, score, div, hit: id })
     }
@@ -841,7 +854,7 @@ fn ltrs(m: &Model, e: &Entry) -> Option<([(u32, u32); 2], u32)> {
 fn link(v: &mut [Seg], lib: &Lib, models: &[Model], density: &[f64], max_join: u32) -> Vec<u32> {
     let mut gap = vec![0u64; v.len()]; // running total of unlabelled bases
     for i in 1..v.len() { gap[i] = gap[i - 1] + v[i].s.saturating_sub(v[i - 1].e) as u64; }
-    let mut cand: Vec<(i64, u32, u32, i32, i32)> = vec![];
+    let mut cand: Vec<(i64, u32, u32, bool, i32, i32)> = vec![];
     for i in 0..v.len() {
         let e = &lib.ent[v[i].ent as usize];
         let m = &models[e.model as usize];
@@ -864,28 +877,37 @@ fn link(v: &mut [Seg], lib: &Lib, models: &[Model], density: &[f64], max_join: u
             // divergence varies between parts of one copy, the more so the older it is
             let spread = 0.03 + 0.1 * (a.div + b.div) as f64;
             let base = -(density[e.model as usize] * (dist + 200.0) + 1e-4).ln() - dd * dd / (2.0 * (spread * spread + 0.2 * near)) - if bare > 40.0 { 1.5 + bare / 2000.0 } else { 0.0 };
-            let mut best = (f64::MIN, 0, 0);
             for (x, da) in alt(a).into_iter().enumerate() {
                 for (y, db) in alt(b).into_iter().enumerate() {
                     if (x > 0 && da == 0) || (y > 0 && db == 0) { continue; }
                     let c = (b.qs as i64 + db as i64 - a.qe as i64 - da as i64) as f64;
-                    if c < -150.0 || b.qs as i64 + db as i64 <= a.qs as i64 + da as i64 { continue; }
+                    // each piece must reach further than the one before, whichever strand is read
+                    let shift = db as i64 - da as i64;
+                    if c < -150.0 || b.qs as i64 + shift <= a.qs as i64 || b.qe as i64 + shift <= a.qe as i64 { continue; }
                     let p = if c < -30.0 { 1.0 - c / 30.0 } else if c > 30.0 { 1.0 + c / 3000.0 } else { 0.0 };
-                    if base - p > best.0 { best = (base - p, da, db); }
+                    if base - p > 1.5 { cand.push((((p - base) * 1000.0) as i64, i as u32, j as u32, x + y > 0, da, db)); }
                 }
             }
-            if best.0 > 1.5 { cand.push(((-best.0 * 1000.0) as i64, i as u32, j as u32, best.1, best.2)); }
         }
     }
     cand.sort_unstable();
     let (mut next, mut prev) = (vec![NONE; v.len()], vec![NONE; v.len()]);
-    for (_, a, b, da, db) in cand {
+    let mut moved = vec![0i32; v.len()]; // how far each linked segment was moved to its other LTR
+    for (_, a, b, _, da, db) in cand {
         let (i, j) = (a as usize, b as usize);
-        if next[i] != NONE || prev[j] != NONE || (da != 0 && prev[i] != NONE) || (db != 0 && next[j] != NONE) { continue; }
+        if next[i] != NONE || prev[j] != NONE { continue; }
+        // a segment linked on one side has settled in one of the LTRs
+        if (prev[i] != NONE && da != moved[i]) || (next[j] != NONE && db != moved[j]) { continue; }
         let inside = |x: u32| x == NONE || (x > a && x < b);
         if (i + 1..j).any(|k| !inside(next[k]) || !inside(prev[k])) { continue; }
         next[i] = b; prev[j] = a;
-        for (k, d) in [(i, da), (j, db)] { let len = lib.ent[v[k].ent as usize].len as i64; v[k].qs = (v[k].qs as i64 + d as i64).clamp(0, len) as u32; v[k].qe = (v[k].qe as i64 + d as i64).clamp(0, len) as u32; }
+        for (k, d) in [(i, da), (j, db)] {
+            if moved[k] == d { continue; }
+            moved[k] = d;
+            let len = lib.ent[v[k].ent as usize].len as i64;
+            v[k].qs = (v[k].qs as i64 + d as i64).clamp(0, len) as u32;
+            v[k].qe = (v[k].qe as i64 + d as i64).clamp(0, len) as u32;
+        }
     }
     next
 }
@@ -928,8 +950,8 @@ fn assemble(mut v: Vec<Seg>, bounds: Iv, lib: &Lib, models: &[Model], density: &
         let e = &lib.ent[x.ent as usize];
         let m = &models[e.model as usize];
         let (ms, me) = if e.rev { (e.len - x.qe, e.len - x.qs) } else { (x.qs, x.qe) };
-        // units were repeated for searching
-        let (ms, me) = if m.period.is_some() { let n = m.cons.len() as u32; if me - ms >= n { (0, n) } else { (ms % n, ms % n + (me - ms)) } } else { (ms, me) };
+        // units were repeated for searching; a piece across a junction touches both ends of the unit
+        let (ms, me) = if m.period.is_some() { let n = m.cons.len() as u32; if ms % n + (me - ms) > n { (0, n) } else { (ms % n, ms % n + (me - ms)) } } else { (ms, me) };
         let same = out.last().is_some_and(|l: &Annot| {
             let gap = x.s.saturating_sub(l.iv.e);
             l.model == e.model && l.rev == e.rev && match m.period { Some(p) => gap <= 50.max(p / 2), None => last != usize::MAX && next[last] == i as u32 && gap <= 50 }
@@ -1100,6 +1122,31 @@ mod tests {
     }
 
     #[test]
+    fn an_ltr_fragment_settles_in_one_place() {
+        let mut m = model("x", Rng(9).seq(2700), "LTR/Gypsy");
+        m.parts = vec![(Part::Ltr5, 0, 600), (Part::Internal, 600, 2100), (Part::Ltr3, 2100, 2700)];
+        let m = [m];
+        let lib = Lib::new(&m, 1e6);
+        let seg = |s: u32, qs: u32, qe: u32| Seg { s, e: s + qe - qs, ent: 0, qs, qe, score: 1000, div: 0.1, hit: 0 };
+        // the middle piece may end the first copy or start the second, not both
+        let mut v = vec![seg(1000, 1900, 2050), seg(1200, 2200, 2400), seg(1600, 700, 1000)];
+        let next = link(&mut v, &lib, &m, &[1e-6], 100_000);
+        assert_eq!(next.iter().filter(|&&n| n != NONE).count(), 1);
+        assert!(v[1].qs == if next[0] == NONE { 100 } else { 2200 });
+    }
+
+    #[test]
+    fn a_repeated_part_is_another_copy() {
+        let m = [model("x", Rng(9).seq(2000), "LINE/L1")];
+        let lib = Lib::new(&m, 1e6);
+        let seg = |s: u32, qs: u32, qe: u32| Seg { s, e: s + qe - qs, ent: 0, qs, qe, score: 1000, div: 0.1, hit: 0 };
+        for (qs, qe, joined) in [(900, 980, false), (600, 700, false), (1010, 1100, true)] {
+            let mut v = vec![seg(1000, 600, 1000), seg(1500, qs, qe)];
+            assert_eq!(link(&mut v, &lib, &m, &[1e-6], 100_000)[0] == 1, joined, "{qs}-{qe}");
+        }
+    }
+
+    #[test]
     fn random_sequence_stays_unlabelled() {
         let mut r = Rng(3);
         let m: Vec<Model> = (0..20).map(|i| model(&i.to_string(), r.seq(2000), "Unknown")).collect();
@@ -1108,6 +1155,28 @@ mod tests {
         assert!(n < 500, "{n}");
         let t = thresholds(&g, &m, &[], &[], &opts());
         assert!(t.iter().all(|&t| (220..400).contains(&t)), "{t:?}");
+    }
+
+    #[test]
+    fn a_satellite_does_not_claim_a_longer_unit() {
+        let mut r = Rng(12);
+        let m = vec![model("sat", r.seq(170), "Satellite")];
+        let (inner, flank) = (r.seq(1300), r.seq(5000));
+        let unit = [inner, m[0].cons.clone()].concat();
+        let s = [flank.clone(), unit.repeat(10), flank].concat();
+        let g = Genome::from_seqs(&[("x".into(), s)]);
+        let a = Array { iv: Iv::new(g.offs[0] + 5000, g.offs[0] + 19_700), period: 1470, unit, copies: 10.0, ident: 1.0, score: 1000 };
+        let n: u32 = annotate(&g, &m, &[a], &[], &opts(), &|_| ()).iter().map(|a| a.iv.len()).sum();
+        assert!(n.abs_diff(1700) < 200, "{n}");
+    }
+
+    #[test]
+    fn small_contigs_are_simulated_too() {
+        let mut r = Rng(7);
+        let at: Vec<(String, Vec<u8>)> = (0..400).map(|i| (i.to_string(), r.seq(1500).into_iter().map(|c| if c == 1 { 0 } else { c }).collect())).collect();
+        let g = Genome::from_seqs(&at);
+        let d = decoy(&g, &Mask::new(g.span()), 1_000_000, 1);
+        assert!(d.total() == 1_000_000 && (d.gc() - g.gc()).abs() < 0.02, "{} {}", d.total(), d.gc());
     }
 
     #[test]
@@ -1156,5 +1225,85 @@ mod tests {
         let b = Best { score: 0, from: (0, 0), to: (600, 600) };
         let (x, s) = trim(&pack(&[(Op::M, 600)]), &q, &q, &t, b, &mats[6][1]);
         assert!(x.from.0 <= 5 && x.to.0.abs_diff(300) < 12 && s > 1500, "{:?}", x.to);
+    }
+
+    /// What must hold for any annotation, whatever the input.
+    fn check(g: &Genome, m: &[Model], v: &[Annot]) -> Result<(), String> {
+        for w in v.windows(2) { if w[1].iv.s < w[0].iv.e { return Err(format!("overlap {w:?}")); } }
+        let mut by: std::collections::BTreeMap<u32, Vec<usize>> = Default::default();
+        for (i, a) in v.iter().enumerate() {
+            let b = g.bounds(a.iv.s);
+            if a.iv.is_empty() || a.iv.s < b.s || a.iv.e > b.e { return Err(format!("outside its sequence {a:?} {b:?}")); }
+            if a.ms >= a.me || a.me as usize > m[a.model as usize].cons.len() { return Err(format!("model range {a:?} of {}", m[a.model as usize].cons.len())); }
+            by.entry(a.copy).or_default().push(i);
+        }
+        let mut depth = vec![0; v.len()];
+        for ids in by.values() {
+            for w in ids.windows(2) {
+                let (a, b) = (&v[w[0]], &v[w[1]]);
+                if (a.model, a.rev, g.seq_of(a.iv.s)) != (b.model, b.rev, g.seq_of(b.iv.s)) { return Err(format!("mixed copy {a:?} {b:?}")); }
+                let (x, y) = if a.rev { (b, a) } else { (a, b) };
+                if m[a.model as usize].period.is_none() && (y.ms < x.ms || y.me < x.me || y.ms + 170 < x.me) { return Err(format!("not colinear {a:?} {b:?}")); }
+                for d in &mut depth[w[0] + 1..w[1]] { *d += 1; }
+            }
+        }
+        for (a, d) in v.iter().zip(depth) { if a.nest as i32 != d { return Err(format!("nest {a:?} is {d}")); } }
+        Ok(())
+    }
+
+    /// Random libraries (with relatives, fragments, LTRs, satellites) and genomes (nesting, gaps, tiny contigs).
+    fn jumble(seed: u64) -> (Genome, Vec<Model>) {
+        let mut r = Rng(seed);
+        let mut m = vec![];
+        for i in 0..3 {
+            let ltr = { let n = 100 + r.below(500); r.seq(n) };
+            let inner = { let n = 300 + r.below(1500); r.seq(n) };
+            let (l, k) = (ltr.len() as u32, inner.len() as u32);
+            let mut x = model(&format!("ltr{i}"), [ltr.clone(), inner, ltr].concat(), "LTR/Gypsy");
+            x.parts = vec![(Part::Ltr5, 0, l), (Part::Internal, l, l + k), (Part::Ltr3, l + k, 2 * l + k)];
+            m.push(x);
+        }
+        for i in 0..4 { let n = 60 + r.below(1500); m.push(model(&format!("d{i}"), r.seq(n), "DNA/hAT")); }
+        for i in 0..2 { let n = 20 + r.below(300); m.push(model(&format!("s{i}"), r.seq(n), "Satellite")); }
+        let (c, a) = (r.mutate(&m[0].cons, 0.1, 0.02), r.mutate(&revcomp(&m[4].cons), 0.05, 0.0));
+        m.push(model("cousin", c, "LTR/Gypsy"));
+        m.push(model("anti", a, "Unknown"));
+        let piece = |r: &mut Rng| -> Vec<u8> {
+            let x = &m[r.below(m.len())];
+            let (sub, ind) = (r.f() * 0.25, r.f() * 0.04);
+            let whole = if x.period.is_some() { x.cons.repeat(2 + r.below(30)) } else { x.cons.clone() };
+            let mut c = r.mutate(&whole, sub, ind);
+            if r.below(2) == 0 { let s = r.below(c.len() / 2 + 1); c.drain(..s); }
+            if r.below(3) == 0 { let n = c.len() / 2 + r.below(c.len() / 2 + 1); c.truncate(n); }
+            if r.below(2) == 0 { revcomp(&c) } else { c }
+        };
+        let mut seqs = vec![];
+        for k in 0..12 {
+            let n = [30, 200, 5000, 20_000][r.below(4)];
+            let mut s = r.seq(n);
+            for _ in 0..n / 700 + 1 {
+                let c = if r.below(12) == 0 { vec![N; r.below(300)] } else { piece(&mut r) };
+                let at = r.below(s.len() + 1);
+                s.splice(at..at, c);
+            }
+            seqs.push((format!("c{k}"), s));
+        }
+        (Genome::from_seqs(&seqs), m)
+    }
+
+    #[test]
+    fn output_is_always_consistent() {
+        let n: u64 = std::env::var("FUZZ").ok().and_then(|x| x.parse().ok()).unwrap_or(4);
+        let bad: Vec<String> = (0..n).into_par_iter().filter_map(|i| {
+            let (g, m) = jumble(100 + i);
+            let sc = Scoring::new(0.18, 0.5);
+            let o = AnnotOpts { decoy: 1000, ..Default::default() };
+            let ssr = crate::tandem::simple(&g, &Default::default());
+            let mut sm = Mask::new(g.span());
+            for a in &ssr { sm.set(a.iv); }
+            let arr = if i % 2 == 0 { crate::tandem::arrays(&g, &sc, &sm, &Default::default()) } else { vec![] };
+            check(&g, &m, &annotate(&g, &m, &arr, &ssr, &o, &|_| ())).err().map(|e| format!("{i}: {e}"))
+        }).collect();
+        assert!(bad.is_empty(), "{} of {n}\n{}", bad.len(), bad[..bad.len().min(30)].join("\n"));
     }
 }
