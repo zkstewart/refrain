@@ -5,7 +5,7 @@ use crate::align::Scoring;
 use crate::family::*;
 use crate::index::KmerIndex;
 use crate::seq::*;
-use crate::tandem::Array;
+use crate::tandem::{self, Array};
 use crate::types::*;
 
 /// Bases a unit needs across the genome, or in one array, to be called a satellite.
@@ -14,7 +14,7 @@ const SINGLE: u32 = 3_000;
 
 /// Group arrays by unit; one model per family, holding a single unit (`period` = its length).
 pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
-    let mut ord: Vec<usize> = (0..arrays.len()).filter(|&i| arrays[i].unit.len() >= 10).collect();
+    let mut ord: Vec<usize> = (0..arrays.len()).filter(|&i| arrays[i].unit.len() >= 10 && !tandem::coding(g, &arrays[i])).collect();
     ord.sort_by_key(|&i| (std::cmp::Reverse(arrays[i].iv.len()), arrays[i].iv.s));
     if ord.is_empty() { return vec![]; }
     // units are circular: two rounds of each, at least 80 bp, contain every rotation
@@ -54,7 +54,7 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tandem::*;
+    use crate::tandem::{arrays, TandemOpts};
 
     #[test]
     fn arrays_group_by_unit() {

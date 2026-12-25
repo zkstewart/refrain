@@ -2,7 +2,7 @@
 //! soft-masked genome.
 
 use crate::seq::*;
-use crate::tandem::Array;
+use crate::tandem::{self, Array};
 use crate::types::*;
 use std::collections::BTreeMap;
 use std::io::{BufWriter, Write};
@@ -82,7 +82,7 @@ fn rows(r: &Results) -> Vec<Row> {
         let u = decode(&a.unit);
         let name = if a.unit.len() <= 12 { format!("({u})n") } else { format!("tandem_{}bp", a.period) };
         v.push(Row { iv: a.iv, rev: false, name, class: array_class(a).into(), score: a.score, div: 1.0 - a.ident, ms: 1, me: a.iv.len(), mlen: a.iv.len(), copy: base + n,
-            attrs: format!("Period={};Copies={:.1}{}", a.period, a.copies, if a.unit.len() > 12 && a.unit.len() <= 400 { format!(";Unit={u}") } else { String::new() }) });
+            attrs: format!("Period={};Copies={:.1}{}{}", a.period, a.copies, if tandem::coding(r.g, a) { ";Coding=yes" } else { "" }, if a.unit.len() > 12 && a.unit.len() <= 400 { format!(";Unit={u}") } else { String::new() }) });
         n += 1;
     }
     for &iv in r.low {
@@ -143,7 +143,8 @@ pub fn write_all(r: &Results, prefix: &str, mask: bool) -> std::io::Result<()> {
 
     if mask {
         let mut m = Mask::new(g.span());
-        for x in &rows { m.set(x.iv); }
+        // masking repetitive proteins would only hide genes from gene prediction
+        for x in rows.iter().filter(|x| !x.attrs.contains("Coding=yes")) { m.set(x.iv); }
         let mut o = Out::new(format!("{prefix}.masked.fasta"))?;
         let mut line = Vec::with_capacity(81);
         for i in 0..g.names.len() {
