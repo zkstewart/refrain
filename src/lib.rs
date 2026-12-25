@@ -4,3 +4,4 @@ pub mod family;
 pub mod index;
 pub mod seq;
 pub mod tandem;
+pub mod types;
