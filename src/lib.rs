@@ -4,6 +4,7 @@ pub mod denovo;
 pub mod family;
 pub mod index;
 pub mod output;
+pub mod relate;
 pub mod seq;
 pub mod tandem;
 pub mod types;
