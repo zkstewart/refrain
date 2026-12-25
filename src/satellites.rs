@@ -12,6 +12,14 @@ use crate::types::*;
 const TOTAL: u64 = 10_000;
 const SINGLE: u32 = 3_000;
 
+/// Copies that make an array long enough to be the work of tandem amplification. Dispersed elements
+/// often land next to each other in twos and threes.
+const LONG: f32 = 5.0;
+
+/// Whether an array should be kept from the search for dispersed repeats: long arrays, and short
+/// units, which cannot be dispersed elements.
+pub fn exclusive(a: &Array) -> bool { a.period < 60 || a.copies >= LONG }
+
 /// Group arrays by unit; one model per family, holding a single unit (`period` = its length).
 pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
     let mut ord: Vec<usize> = (0..arrays.len()).filter(|&i| arrays[i].unit.len() >= 10 && !tandem::coding(g, &arrays[i])).collect();
@@ -33,6 +41,7 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
         taken[a] = true;
         let q = turns(&seed.unit);
         let (mut bases, mut n, mut top) = (seed.iv.len() as u64, 1u32, seed.iv.len());
+        let mut long = if seed.copies >= LONG { bases } else { 0 };
         for c in f.search(&q, None, &so).0 {
             let j = lib.seq_of(c.iv.s);
             if taken[j] { continue; }
@@ -42,8 +51,9 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
             taken[j] = true;
             let l = arrays[ord[j]].iv.len();
             bases += l as u64; n += 1; top = top.max(l);
+            if arrays[ord[j]].copies >= LONG { long += l as u64; }
         }
-        if bases < TOTAL && top < SINGLE { continue; }
+        if (bases < TOTAL && top < SINGLE) || long * 2 < bases { continue; }
         let id = format!("sat{}_{}", out.len() + 1, seed.unit.len());
         out.push(Model { id, class: "Satellite".into(), cons: seed.unit.clone(), parts: vec![(Part::Unit, 0, seed.unit.len() as u32)], domains: vec![], period: Some(seed.unit.len() as u32),
             ev: Evidence { independent: n, confidence: 1.0, notes: vec![format!("{n} arrays, {bases} bp")], ..Default::default() } });

@@ -84,11 +84,11 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let simple = tandem::simple(g, &to);
     let mut smask = Mask::new(g.span());
     for a in &simple { smask.set(a.iv); }
-    let arrays = tandem::arrays(g, &sc, &smask, &to);
+    let (arrays, loose): (Vec<_>, Vec<_>) = tandem::arrays(g, &sc, &smask, &to).into_iter().partition(satellites::exclusive);
     let mut tmask = smask.clone();
     for a in &arrays { tmask.set(a.iv); }
     let low = tandem::low_complexity(g, &sc, &tmask);
-    log.say(format!("{} simple repeats, {} tandem arrays, {} low-complexity regions: {:.2} Mb", simple.len(), arrays.len(), low.len(), tmask.count() as f64 / 1e6));
+    log.say(format!("{} simple repeats, {} tandem arrays, {} low-complexity regions: {:.2} Mb", simple.len(), arrays.len() + loose.len(), low.len(), tmask.count() as f64 / 1e6));
 
 
     let k = if g.span() < 60_000_000 { 11 } else if g.span() < 1_500_000_000 { 12 } else { 13 };
@@ -103,7 +103,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let db = db;
 
     // some transposons lie in tandem arrays; what the unit encodes tells
-    let mut sats = satellites::families(g, &arrays);
+    let mut sats = { let mut all = arrays.clone(); all.extend(loose.iter().cloned()); all.sort_by_key(|a| a.iv); satellites::families(g, &all) };
     sats.par_iter_mut().filter(|m| m.cons.len() >= 500).for_each(|m| {
         let two = m.cons.repeat(2);
         if let Some((c, p, _)) = protein::classify(&db.search(&two, 1e-6, 1e6), m.cons.len()) { if c != "host" && c != "Unknown" && p >= 0.5 { m.class = c; m.ev.notes.push("transposon in tandem arrays".into()); } }
@@ -122,6 +122,17 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     // intact LTR retrotransposons
     let els = ltr::find(g, &sc, &tmask, &ltr::LtrOpts::default());
     let mut models = ltr::families(&f, &els, &tmask);
+    // two copies of another element can pass for a pair of LTRs; what lies between them, or how
+    // often the "LTR" occurs alone, gives them away
+    models.par_iter_mut().for_each(|m| m.domains = db.search(&m.cons, 1e-3, 1e6));
+    let n = models.len();
+    models.retain(|m| {
+        let count = |k: &str| m.ev.notes.iter().find_map(|x| x.strip_prefix(k)).and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0);
+        let alone = count("solo_ltr=") > 1000.0_f64.max(300.0 * count("intact="));
+        let foreign = protein::classify(&m.domains, m.cons.len()).is_some_and(|(c, p, _)| p >= 0.5 && ["LINE", "SINE", "DNA", "RC", "PLE"].contains(&c.split('/').next().unwrap_or("")));
+        !(alone || foreign)
+    });
+    if models.len() < n { log.say(format!("{} pairs of other elements discarded", n - models.len())); }
     log.say(format!("{} intact LTR elements in {} families", els.iter().filter(|e| e.accepted).count(), models.len()));
 
     // everything else that recurs
@@ -147,7 +158,6 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{} of them without evidence of being elements", n - ex.len()));
     models.extend(ex);
     models.par_iter_mut().take(base).for_each(|m| {
-        m.domains = db.search(&m.cons, 1e-3, 1e6);
         if let Some((c, _, _)) = protein::classify(&m.domains, m.cons.len()) { if c != "host" { m.class = c; } }
     });
     let mut models = library::reduce(&f, models, &tmask, &|s| log.say(s));
@@ -219,6 +229,10 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     models.extend(sats);
     let annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
     log.say(format!("{} annotated pieces", annots.len()));
+    // short arrays are reported where no dispersed element accounts for them
+    let mut arrays = arrays;
+    arrays.extend(loose);
+    arrays.sort_by_key(|a| a.iv);
     let r = output::Results { g, models: &models, annots: &annots, arrays: &arrays, simple: &simple, low: &low };
     output::write_all(&r, &cfg.prefix, cfg.masked.then_some(cfg.genome.as_str())).map_err(|e| format!("writing results: {e}"))?;
     log.say("done");

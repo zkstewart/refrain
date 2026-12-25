@@ -53,6 +53,33 @@ fn find(copies: &[Copy], n: usize, lo: usize, hi: usize) -> Option<(usize, usize
     (e > s + 50).then_some((s, e))
 }
 
+/// A common element attached to one end of a consensus: a terminal stretch with many times the
+/// copies of the rest and an abrupt inner edge. The gradual rise towards the 3' end of 5'-truncated
+/// families does not qualify. Returns the stretch.
+fn attached(copies: &[Copy], n: usize) -> Option<(usize, usize)> {
+    const FOLD: usize = 8;
+    const NEAR: usize = 15;
+    if n < 150 || copies.len() < 20 { return None; }
+    let depth = |p: usize| copies.iter().filter(|c| c.qs as usize <= p && p < c.qe as usize).count();
+    let mut best: Option<(usize, usize, usize)> = None;
+    for start in [true, false] {
+        let mut ends = vec![0usize; n + 1];
+        for c in copies { ends[(if start { c.qe } else { c.qs } as usize).min(n)] += 1; }
+        // the inner edge is where most copies stop
+        let near = |p: usize| ends[p.saturating_sub(NEAR)..(p + NEAR + 1).min(n + 1)].iter().sum::<usize>();
+        let Some(p) = (60..n - 60).max_by_key(|&p| (near(p), std::cmp::Reverse(p))) else { continue };
+        let (hot, cold) = if start { (depth(p - 30), depth((p + 30).min(n - 1))) } else { (depth((p + 30).min(n - 1)), depth(p - 30)) };
+        if hot >= 20 && hot >= FOLD * cold.max(1) && near(p) * 2 >= hot - cold && best.is_none_or(|x| hot > x.0) {
+            // median of the ends near the edge
+            let mut v: Vec<usize> = copies.iter().map(|c| if start { c.qe } else { c.qs } as usize).filter(|x| x.abs_diff(p) <= NEAR).collect();
+            v.sort_unstable();
+            let p = v[v.len() / 2];
+            best = Some(if start { (hot, 0, p) } else { (hot, p, n) });
+        }
+    }
+    best.map(|x| (x.1, x.2))
+}
+
 /// Positions in `lo..hi` where copies reach from both sides but hardly any runs across.
 fn junctions(copies: &[Copy], n: usize, lo: usize, hi: usize) -> Vec<usize> {
     const REACH: u32 = 40;
@@ -95,31 +122,52 @@ fn insertion(f: &Finder, cons: &[u8], copies: &[Copy], lo: usize, hi: usize, mas
     best.map(|x| (x.1, x.2))
 }
 
-/// Cut hidden insertions out of the models. What is cut becomes a model of its own, to be examined
-/// and compared with the rest of the library. Returns the number of insertions removed.
+/// Cut hidden insertions and attached elements out of the models. What is cut becomes a model of its
+/// own, to be examined and compared with the rest of the library. Returns the number of cuts.
 pub fn excise(f: &Finder, models: &mut Vec<Model>, mask: &Mask) -> usize {
+    let mut n = pass(f, models, mask, 0);
+    // pieces may be composite themselves
+    for _ in 0..2 {
+        let from = models.len() - n.min(models.len());
+        if n == 0 || from == models.len() { break; }
+        let mut pieces = models.split_off(from);
+        let more = pass(f, &mut pieces, mask, 1);
+        models.extend(pieces);
+        n += more;
+        if more == 0 { break; }
+    }
+    n
+}
+
+fn pass(f: &Finder, models: &mut Vec<Model>, mask: &Mask, level: usize) -> usize {
     let so = SearchOpts::default();
     let cut: Vec<(Model, Vec<Model>)> = std::mem::take(models).into_par_iter().with_max_len(1).map(|mut m| {
         let mut out = vec![];
-        if m.period.is_some() || m.cons.len() < 600 { return (m, out); }
+        if m.period.is_some() || m.cons.len() < 150 { return (m, out); }
         for round in 0..8 {
             let (copies, _) = f.search(&m.cons, Some(mask), &so);
             // terminal repeats have solo copies and are covered twice by complete ones
             let inner = m.parts.iter().find(|p| p.0 == Part::Internal).map_or((0, m.cons.len()), |p| (p.1 as usize, (p.2 as usize).min(m.cons.len())));
-            let Some((s, e)) = insertion(f, &m.cons, &copies, inner.0, inner.1, mask).or_else(|| find(&copies, m.cons.len(), inner.0, inner.1)) else { break };
+            let Some((s, e)) = insertion(f, &m.cons, &copies, inner.0, inner.1, mask).or_else(|| find(&copies, m.cons.len(), inner.0, inner.1))
+                .or_else(|| if m.parts.iter().any(|p| p.0 == Part::Internal) { None } else { attached(&copies, m.cons.len()) }) else { break };
             let piece = m.cons[s..e].to_vec();
             m.cons.drain(s..e);
             let gone = (e - s) as u32;
             for p in &mut m.parts { if p.1 as usize >= e { p.1 -= gone; } if p.2 as usize >= e { p.2 -= gone; } }
+            if m.cons.len() < 50 { m.cons.clear(); }
             m.domains.clear();
             if !m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence = 0.0; }
             m.ev.notes.push(format!("insertion of {gone} bp removed"));
-            out.push(Model { id: format!("{}n{}", m.id, round + 1), class: "Unknown".into(), cons: piece, parts: vec![], domains: vec![], ev: Evidence { notes: vec![format!("from inside {}", m.id)], ..Default::default() }, period: None });
+            out.push(Model { id: format!("{}{}{}", m.id, if level == 0 { "n" } else { "m" }, round + 1), class: "Unknown".into(), cons: piece, parts: vec![], domains: vec![], ev: Evidence { notes: vec![format!("from inside {}", m.id)], ..Default::default() }, period: None });
         }
         (m, out)
     }).collect();
-    let mut n = 0;
-    for (m, v) in cut { models.push(m); n += v.len(); models.extend(v); }
+    // pieces go last, so that the caller can tell them apart by position
+    let (host, piece): (Vec<Model>, Vec<Vec<Model>>) = cut.into_iter().unzip();
+    models.extend(host.into_iter().filter(|m| !m.cons.is_empty()));
+    let piece: Vec<Model> = piece.into_iter().flatten().collect();
+    let n = piece.len();
+    models.extend(piece);
     n
 }
 
@@ -168,5 +216,11 @@ mod tests {
         let mut v = vec![model(&host)];
         v[0].parts.clear();
         assert_eq!(excise(&f, &mut v, &mask), 0);
+        // a common element attached to the start of a rare one
+        let both: Vec<u8> = [&guest[..], &host[..800]].concat();
+        let mut v = vec![model(&both)];
+        v[0].parts.clear();
+        assert_eq!(excise(&f, &mut v, &mask), 1);
+        assert!(v[0].cons.len().abs_diff(800) <= 6 && v[1].cons.len().abs_diff(600) <= 6, "{} {}", v[0].cons.len(), v[1].cons.len());
     }
 }
