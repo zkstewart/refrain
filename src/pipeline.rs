@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, coding, confidence, denovo, family::*, index::*, library, lowcopy, ltr, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, coding, confidence, denovo, family::*, hotspots, index::*, library, lowcopy, ltr, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -90,8 +90,6 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let low = tandem::low_complexity(g, &sc, &tmask);
     log.say(format!("{} simple repeats, {} tandem arrays, {} low-complexity regions: {:.2} Mb", simple.len(), arrays.len(), low.len(), tmask.count() as f64 / 1e6));
 
-    let sats = satellites::families(g, &arrays);
-    log.say(format!("{} satellite families", sats.len()));
 
     let k = if g.span() < 60_000_000 { 11 } else if g.span() < 1_500_000_000 { 12 } else { 13 };
     let ix = KmerIndex::build(g, k, None);
@@ -103,6 +101,14 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         db.extend(more);
     }
     let db = db;
+
+    // some transposons lie in tandem arrays; what the unit encodes tells
+    let mut sats = satellites::families(g, &arrays);
+    sats.par_iter_mut().filter(|m| m.cons.len() >= 500).for_each(|m| {
+        let two = m.cons.repeat(2);
+        if let Some((c, p, _)) = protein::classify(&db.search(&two, 1e-6, 1e6), m.cons.len()) { if c != "host" && c != "Unknown" && p >= 0.5 { m.class = c; m.ev.notes.push("transposon in tandem arrays".into()); } }
+    });
+    log.say(format!("{} satellite families", sats.len()));
 
     // what the user already knows need not be discovered again
     let user = match &cfg.library { Some(p) => read_library(p)?, None => vec![] };
@@ -144,7 +150,17 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         m.domains = db.search(&m.cons, 1e-3, 1e6);
         if let Some((c, _, _)) = protein::classify(&m.domains, m.cons.len()) { if c != "host" { m.class = c; } }
     });
-    let models = library::reduce(&f, models, &tmask, &|s| log.say(s));
+    let mut models = library::reduce(&f, models, &tmask, &|s| log.say(s));
+    let n = hotspots::excise(&f, &mut models, &tmask);
+    if n > 0 {
+        log.say(format!("{n} hidden insertions cut out of consensi"));
+        // most of them are known families; the rest join the library
+        let new: Vec<bool> = models.iter().map(|m| m.ev.notes.first().is_some_and(|x| x.starts_with("from inside"))).collect();
+        let old: Vec<bool> = new.iter().map(|x| !x).collect();
+        let l = relate::links(&models, &new, &old, gc);
+        let mut i = 0;
+        models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
+    }
     // rewriting a consensus invalidates what was known about its ends
     let (mut models, feats): (Vec<Model>, Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)>) = models.into_par_iter().with_max_len(2).map(|mut m| {
         let (mut copies, searched) = f.search(&m.cons, Some(&tmask), &so);
@@ -179,7 +195,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
 
     let mut models = models;
-    let rare = lowcopy::propose(&f, &db, &mask, &tmask);
+    let rare = lowcopy::propose(&f, &db, &mask);
     log.say(format!("{} rare elements from their proteins", rare.len()));
     models.extend(rare);
     if !user.is_empty() {

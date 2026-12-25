@@ -5,6 +5,7 @@ pub mod coding;
 pub mod confidence;
 pub mod denovo;
 pub mod family;
+pub mod hotspots;
 pub mod index;
 pub mod library;
 pub mod lowcopy;

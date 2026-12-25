@@ -13,7 +13,9 @@ use rayon::prelude::*;
 /// look the same.
 const BITS: f32 = 60.0;
 
-pub fn propose(f: &Finder, db: &protein::Db, mask: &Mask, tandem: &Mask) -> Vec<Model> {
+/// `mask` covers all sequence already explained; growth must not run into it, or the model would
+/// take over the neighbouring family.
+pub fn propose(f: &Finder, db: &protein::Db, mask: &Mask) -> Vec<Model> {
     let hits = db.search_genome(f.g, Some(mask), 1e-4);
     let loci: Vec<protein::Locus> = protein::loci(f.g, &hits, 3000).into_iter()
         .filter(|l| l.class != "host" && l.class != "Unknown" && l.confidence >= 0.5 && l.iv.len() <= 15_000)
@@ -23,7 +25,7 @@ pub fn propose(f: &Finder, db: &protein::Db, mask: &Mask, tandem: &Mask) -> Vec<
     let go = GrowOpts { max_len: 15_000, ..Default::default() };
     let mut v: Vec<Model> = loci.par_iter().with_max_len(1).map(|l| {
         let seed = f.g.get(l.iv, l.rev);
-        let fam = f.build(&seed, Some(tandem), &so, &go, false).filter(|x| x.copies.len() >= 3 && x.cons.len() >= seed.len() / 2 && f.independent_support(x, 1e-3) >= 3);
+        let fam = f.build(&seed, Some(mask), &so, &go, false).filter(|x| x.copies.len() >= 3 && x.cons.len() >= seed.len() / 2 && f.independent_support(x, 1e-3) >= 3);
         let (cons, n, note) = match fam { Some(x) => (x.cons, x.copies.len() as u32, "grown from coding sequence"), None => (seed, 1, "coding part of a rare element") };
         let bits: f32 = l.domains.iter().map(|d| d.bits).sum();
         let ev = Evidence { independent: n, confidence: (0.7 + bits / 1000.0).min(0.95), notes: vec![note.into()], ..Default::default() };
