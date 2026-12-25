@@ -114,7 +114,13 @@ pub fn discover(f: &Finder, mask: &mut Mask, o: &DenovoOpts, so: &SearchOpts, go
         if batch.is_empty() { continue; }
         nb += 1;
         let m = &*mask;
-        let mut fams: Vec<(usize, Option<Family>)> = batch.par_iter().enumerate().with_max_len(1).map(|(i, v)| (i, from_seed(f, v, k, m, so, go))).collect();
+        let mut fams: Vec<(usize, Option<Family>)> = batch.par_iter().enumerate().with_max_len(1).map(|(i, v)| {
+            let t = std::time::Instant::now();
+            let x = from_seed(f, v, k, m, so, go);
+            let e = t.elapsed().as_secs_f64();
+            if e > 1.0 { eprintln!("   slow seed {i}: {e:.1}s occ {} -> {:?}", v.len(), x.as_ref().map(|x| (x.cons.len(), x.copies.len(), x.searched))); }
+            (i, x)
+        }).collect();
         fams.sort_by_key(|(i, x)| (std::cmp::Reverse(x.as_ref().map_or(0, |x| x.copies.iter().map(|c| c.iv.len() as u64).sum::<u64>())), *i));
         let mut acc = vec![];
         for (i, fam) in fams {
@@ -131,7 +137,7 @@ pub fn discover(f: &Finder, mask: &mut Mask, o: &DenovoOpts, so: &SearchOpts, go
         // sampled families still have unseen copies: mask those too
         let rest: Vec<Vec<Copy>> = acc.par_iter().with_max_len(1).map(|x| if x.searched < 1.0 { f.search_all(&x.cons, Some(&*mask), so) } else { vec![] }).collect();
         for v in rest { for c in v { mask.set(c.iv); } }
-        if nb % 20 == 0 { log(format!("  batch {nb}: seed {at} of {}, {} families, {:.1} Mb masked", list.len(), out.len() + acc.len(), mask.count() as f64 / 1e6)); }
+        if nb % 20 == 0 || nb < 4 { log(format!("  batch {nb}: seed {at} of {}, {} families, {:.1} Mb masked", list.len(), out.len() + acc.len(), mask.count() as f64 / 1e6)); }
         out.extend(acc);
     }
     out

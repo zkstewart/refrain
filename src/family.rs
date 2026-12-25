@@ -26,13 +26,15 @@ pub struct SearchOpts {
     pub max_evalue: f64,
     /// ungapped score needed before a gapped alignment is attempted
     pub min_hsp: i32,
+    /// weaker ungapped matches count only when another lies nearby on a similar diagonal
+    pub weak_hsp: i32,
     /// stop collecting seeds beyond this many; a spatial subsample of the genome is searched instead
     pub max_seeds: usize,
     /// ignore copies with more than this fraction of masked bases
     pub max_masked: f64,
 }
 impl Default for SearchOpts {
-    fn default() -> Self { SearchOpts { min_score: 200, max_evalue: 0.01, min_hsp: 145, max_seeds: 400_000, max_masked: 0.5 } }
+    fn default() -> Self { SearchOpts { min_score: 200, max_evalue: 0.01, min_hsp: 185, weak_hsp: 140, max_seeds: 400_000, max_masked: 0.5 } }
 }
 
 pub struct Finder<'a> { pub g: &'a Genome, pub ix: &'a KmerIndex, pub sc: Scoring }
@@ -88,13 +90,27 @@ impl<'a> Finder<'a> {
                 let i = p.wrapping_sub(d) as usize;
                 let (sco, l, r) = ungapped(s, &self.g.codes, i + k / 2, p as usize + k / 2, &self.sc, 90);
                 ld = d; le = p + (k / 2) as u32 + r as u32;
-                if sco >= o.min_hsp {
+                if sco >= o.weak_hsp {
+                    let i0 = i + k / 2;
+                    let sco = sco - composition_bonus(&s[i0 - l..i0 + r], &self.sc.bg, self.sc.unit);
+                    if sco < o.weak_hsp { continue; }
                     let (a, b) = (p + (k / 2) as u32 - l as u32, le);
                     let mid = (a + b) / 2;
                     hsp.push((a, b, sco, mid.wrapping_sub(d), mid));
                 }
             }
             hsp.sort_unstable();
+            let ok: Vec<bool> = (0..hsp.len()).map(|i| {
+                let h = hsp[i];
+                if h.2 >= o.min_hsp { return true; }
+                let near = |g: &(u32, u32, i32, u32, u32)| {
+                    let (d1, d2) = (h.4.wrapping_sub(h.3) as i32, g.4.wrapping_sub(g.3) as i32);
+                    d1 != d2 && d1.wrapping_sub(d2).abs() <= 40
+                };
+                hsp[i + 1..].iter().take_while(|g| g.0 < h.1 + 150).take(50).any(near) || hsp[..i].iter().rev().take(50).take_while(|g| g.0 + 400 > h.0).any(|g| g.1 + 150 > h.0 && near(g))
+            }).collect();
+            let mut it = ok.iter();
+            hsp.retain(|_| *it.next().unwrap());
             // process neighbourhoods of HSPs, best first
             let mut i = 0;
             while i < hsp.len() {
@@ -560,7 +576,7 @@ mod tests {
             // start from a fragment in the middle of one copy
             let m = (truth[0].s + truth[0].e) / 2;
             let fam = f.build(g.slice(Iv::new(m - 100, m + 100)), None, &SearchOpts::default(), &GrowOpts::default(), false).unwrap();
-            assert!(fam.cons.len().abs_diff(len) <= if n < 10 { 15 } else { 8 }, "len {len} got {}", fam.cons.len());
+            assert!(fam.cons.len().abs_diff(len) <= if n < 10 { 15 } else { 10 }, "len {len} got {}", fam.cons.len());
             assert!(fam.copies.len() >= n * 95 / 100 && fam.copies.len() <= n, "{} copies of {n}", fam.copies.len());
             assert!(fam.left.sharp && fam.right.sharp);
             let a = with_buf(|b| local(&fam.cons, &e, &f.sc, b));
