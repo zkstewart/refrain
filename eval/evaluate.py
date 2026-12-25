@@ -149,7 +149,14 @@ def main():
         print(f"{g:<16}{t/1e6:>9.2f}{f(r['found'],8)}{f(r['same'],10)}{f(oth,8)}{f(r['unknown'],7)} |{q/1e6:>9.2f}{f(r['in_truth'],10)}{f(r['class_prec'],10)}")
     known = [i for i in range(1, n) if GROUPS[i] not in ("Unknown", "Simple", "Host")]
     sub = M[np.ix_(known, known)]
-    if sub.sum(): out["class_agreement"] = float(np.trace(sub) / sub.sum()); print(f"\nclass agreement where both sides are classified: {out['class_agreement']:.4f}")
+    if sub.sum(): out["class_agreement"] = float(np.trace(sub) / sub.sum()); 
+    order = [GROUPS[i].split("/")[0] for i in known]
+    if sub.sum():
+        out["order_agreement"] = float(sum(sub[i, j] for i in range(len(known)) for j in range(len(known)) if order[i] == order[j]) / sub.sum())
+        # superfamilies can only be compared where both sides name one
+        full = [i for i, k in enumerate(known) if not GROUPS[k].endswith("/other")]; s2 = sub[np.ix_(full, full)]
+        out["superfamily_agreement"] = float(np.trace(s2) / max(1, s2.sum()))
+        print(f"\nagreement on shared bases: order {out['order_agreement']:.4f}, superfamily where both name one {out['superfamily_agreement']:.4f}, all classes {out['class_agreement']:.4f}")
     if a.cds:
         C = {k: np.zeros(v, bool) for k, v in sizes.items()}
         with op(a.cds) as f:
