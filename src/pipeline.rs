@@ -172,6 +172,14 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
             copies = if n.cons == fam.cons { fam.copies } else { f.search(&n.cons, Some(&tmask), &so).0 };
             m = n;
         }
+        // models from which an insertion was cut lost their domains with it
+        if m.domains.is_empty() {
+            m.domains = db.search(&m.cons, 1e-3, 1e6);
+            if let Some((c, _, _)) = protein::classify(&m.domains, m.cons.len()) {
+                let order = |c: &str| c.split('/').next().unwrap_or("").to_string();
+                if c != "host" && !c.ends_with("Unknown") && (m.class == "Unknown" || order(&c) == order(&m.class)) { m.class = c; }
+            }
+        }
         let x = confidence::features(g, &m, &copies, coding::selection(g, &m.cons, &copies).llr);
         // an intact LTR element is proven by its structure, however few relatives it has
         let own = if m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence } else { 0.0 };

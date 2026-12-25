@@ -5,7 +5,7 @@ use crate::family::*;
 use crate::seq::*;
 use crate::types::*;
 
-pub const NAMES: [&str; 20] = ["independent", "full_length", "edge_low", "edge_high", "tsd", "structure", "te_domains", "host_domains", "selection", "spread", "identity", "length", "full_share", "coverage_even", "low_copy", "te_any", "open_frame", "splice", "selection_no_te", "unclassed"];
+pub const NAMES: [&str; 21] = ["independent", "full_length", "edge_low", "edge_high", "tsd", "structure", "te_domains", "host_domains", "selection", "spread", "identity", "length", "full_share", "coverage_even", "low_copy", "te_any", "open_frame", "splice", "selection_no_te", "unclassed", "genome_size"];
 
 /// Evidence in the order of `NAMES`, scaled to roughly 0..3.
 pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32) -> [f32; NAMES.len()] {
@@ -46,6 +46,9 @@ pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32) -> [f32;
         splice(g, m, copies),
         if te > 25.0 { 0.0 } else { (selection / 10.0).min(3.0) },
         if m.class == "Unknown" { 1.0 } else { 0.0 },
+        // the same number of copies means less in a larger genome; not extrapolated beyond the sizes
+        // the weights were fitted on
+        (g.total().clamp(47_000_000, 500_000_000) as f32 / 1e8).ln() / 2.0,
     ]
 }
 
@@ -92,8 +95,8 @@ fn splice(g: &Genome, m: &Model, copies: &[Copy]) -> f32 {
 }
 
 /// Intercept and weights in the order of `NAMES`.
-const BIAS: f32 = -1.007;
-const W: [f32; NAMES.len()] = [1.226, 0.855, -0.560, 0.835, 0.234, 1.201, 1.202, -1.356, -0.455, 2.624, 0.686, -0.143, -0.828, -2.825, 0.568, 0.830, 0.0, 0.0, 0.0, 0.0];
+const BIAS: f32 = -2.008;
+const W: [f32; NAMES.len()] = [1.354, 0.497, -0.163, 0.453, 0.398, 1.882, 0.496, -1.118, 0.834, 2.806, 0.683, -0.092, -0.547, -3.125, 1.666, 1.958, 0.421, -0.432, -1.155, 0.755, -1.810];
 
 pub fn probability(x: &[f32; NAMES.len()]) -> f32 {
     let z = BIAS + x.iter().zip(&W).map(|(a, b)| a * b).sum::<f32>();
