@@ -68,7 +68,7 @@ def intervals(path, cmap):
             t = l.rstrip("\n").split("\t")
             if len(t) >= 9 and t[3].isdigit() and t[4].isdigit():
                 a = dict(x.split("=", 1) for x in t[8].split(";") if "=" in x)
-                if a.get("Parent"): continue
+                if a.get("Parent") or a.get("Coding") == "yes": continue   # parts; repetitive proteins, which are not masked
                 c = a.get("Classification") or a.get("classification") or a.get("class") or t[2]
                 yield float(t[5]) if t[5] not in (".", "") else 0.0, t[0], int(t[3]) - 1, int(t[4]), c
             elif len(t) >= 4 and t[1].isdigit() and t[2].isdigit():
