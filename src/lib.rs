@@ -7,6 +7,7 @@ pub mod denovo;
 pub mod family;
 pub mod index;
 pub mod library;
+pub mod lowcopy;
 pub mod ltr;
 pub mod output;
 pub mod pipeline;
