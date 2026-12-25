@@ -7,7 +7,7 @@ case $NAME in
   citrus)  G=$D/citrus/14Q044.hap1.fasta; T="$D/citrus/14Q044.hap1.fasta.out.gz --class-map $D/citrus/Citrus_repeats_class_family.tsv"; C=$D/genes/$NAME.host.bed; L=$D/citrus/Citrus_repeatedSequences_library_v1.fasta;;
   rice)    G=$D/work/MSU7_all.con.fa; T=$D/benchmarks/rice/Rice_MSU7.fasta.std7.0.1.out.gz; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/rice/rice7.0.1.liban;;
   dm6)     G=$D/work/dm6.fa; T=$D/benchmarks/dm6/dm6.dfam4.out.gz; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/dm6/dfam4.0_curated.dmel_lineage.fa;;
-  ce11)    G=$D/work/ce11.fa; T=$D/benchmarks/ce11/ce11.fa.out.gz; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/ce11/dfam4.0_curated.cele_lineage.fa;;
+  ce11)    G=$D/work/ce11.fa; T=$D/benchmarks/ce11/ce11.dfam4.out.gz; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/ce11/dfam4.0_curated.cele_lineage.fa;;
   hg38)    G=$D/work/hg38_2122.fa; T=$D/benchmarks/hg38/hg38.chr21_22.fa.out.gz; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/hg38/dfam4.0_curated.human_lineage.fa;;
   tair)    G=$D/work/tair.fa; T=$D/work/tair_te.bed; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/arabidopsis/athrep.updated.nonredun.fasta;;
   *) echo "unknown benchmark $NAME" >&2; exit 1;;

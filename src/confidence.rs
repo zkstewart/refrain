@@ -7,13 +7,10 @@ use crate::relate::{self, Link};
 use crate::seq::*;
 use crate::types::*;
 
-pub const NAMES: [&str; 29] = ["independent", "full_length", "edge_low", "edge_high", "tsd", "structure", "te_domains", "host_domains", "selection", "spread", "identity", "length", "full_share", "coverage_even", "low_copy", "te_any", "open_frame", "splice", "selection_no_te", "unclassed", "genome_size", "reads_as_gene", "reads_as_gene_te", "places", "kin", "kin_score", "beside", "between", "beside_excess"];
-
-/// Position of the coding share among them.
-pub const GENE: usize = 21;
+pub const NAMES: [&str; 25] = ["independent", "full_length", "edge_low", "edge_high", "tsd", "structure", "te_domains", "host_domains", "selection", "spread", "identity", "length", "full_share", "coverage_even", "low_copy", "te_any", "open_frame", "splice", "selection_no_te", "unclassed", "reads_as_gene", "reads_as_gene_te", "places", "kin", "kin_score"];
 
 /// Evidence in the order of `NAMES`, scaled to roughly 0..3.
-pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32, coding: f32, kin: Option<&Link>, company: Company) -> [f32; NAMES.len()] {
+pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32, coding: f32, kin: Option<&Link>) -> [f32; NAMES.len()] {
     let e = &m.ev;
     let n = e.independent.max(1) as f32;
     let bits = |host: bool| m.domains.iter().filter(|d| (d.role == "host") == host && d.evalue < 1e-5).map(|d| d.bits).sum::<f32>();
@@ -55,7 +52,6 @@ pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32, coding: 
         if m.class == "Unknown" { 1.0 } else { 0.0 },
         // the same number of copies means less in a larger genome; not extrapolated beyond the sizes
         // the weights were fitted on
-        (g.total().clamp(47_000_000, 500_000_000) as f32 / 1e8).ln() / 2.0,
         // coding sequence like that of the host's own genes; expected in transposons that encode proteins
         if te > 25.0 { 0.0 } else { (coding * 2.0).min(1.5) },
         if te > 25.0 { (coding * 2.0).min(1.5) } else { 0.0 },
@@ -63,9 +59,6 @@ pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32, coding: 
         // resemblance to families whose nature is proven
         kin.map_or(0.0, |k| k.cover),
         kin.map_or(0.0, |k| (k.score as f32 / 300.0).ln().clamp(0.0, 3.0) + 0.3),
-        company.beside,
-        company.between,
-        company.beside - company.chance,
     ]
 }
 
@@ -81,28 +74,6 @@ pub fn kinship(models: &[Model], gc: f64) -> Vec<Option<Link>> {
     let p: Vec<bool> = models.iter().map(proven).collect();
     let all = vec![true; models.len()];
     relate::links(models, &all, &p, gc).into_iter().map(|v| v.into_iter().next()).collect()
-}
-
-/// Where a family's copies lie relative to well-established elements. Missing parts of elements lie
-/// against them; chance duplications do not.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Company { /** share of copies touching another element */ pub beside: f32, /** share touching one on both sides */ pub between: f32, /** share expected at random places */ pub chance: f32 }
-
-/// `solid` holds the annotation of the established families: start, end, model, sorted by start.
-pub fn company(copies: &[Copy], solid: &[(u32, u32, u32)], own: u32, chance: f32) -> Company {
-    const NEAR: u32 = 40;
-    if copies.is_empty() { return Company::default(); }
-    let step = copies.len().div_ceil(300).max(1);
-    let (mut n, mut one, mut two) = (0, 0, 0);
-    for c in copies.iter().step_by(step) {
-        let touch = |lo: u32, hi: u32| {
-            let i = solid.partition_point(|x| x.1 <= lo);
-            solid[i..].iter().take_while(|x| x.0 < hi).any(|x| x.2 != own)
-        };
-        let (l, r) = (touch(c.iv.s.saturating_sub(NEAR), c.iv.s), touch(c.iv.e, c.iv.e.saturating_add(NEAR)));
-        n += 1; one += (l || r) as u32; two += (l && r) as u32;
-    }
-    Company { beside: one as f32 / n as f32, between: two as f32 / n as f32, chance }
 }
 
 /// Share of a family's sequence, over a sample of its copies, that reads as host coding sequence.
@@ -161,16 +132,11 @@ fn splice(g: &Genome, m: &Model, copies: &[Copy]) -> f32 {
     ((sense.max(anti) - 0.35) / 0.65).max(0.0)
 }
 
-/// Intercept and weights in the order of `NAMES`, for the first judgement, which knows nothing about
-/// a family's neighbours yet, and for the final one.
-const BIAS: [f32; 2] = [-7.019, -7.019];
-const W: [[f32; NAMES.len()]; 2] = [
-    [-1.339, -0.391, -0.523, 0.292, 0.587, 1.741, 0.522, -0.854, 0.070, 0.028, 1.263, 0.220, 0.273, 0.449, 0.214, 1.090, 0.208, 0.021, -0.604, 1.362, -1.891, -1.180, 0.097, 4.884, 0.757, 0.528, 0.0, 0.0, 0.0],
-    [-1.339, -0.391, -0.523, 0.292, 0.587, 1.741, 0.522, -0.854, 0.070, 0.028, 1.263, 0.220, 0.273, 0.449, 0.214, 1.090, 0.208, 0.021, -0.604, 1.362, -1.891, -1.180, 0.097, 4.884, 0.757, 0.528, 0.0, 0.0, 0.0],
-];
+/// Intercept and weights in the order of `NAMES`.
+const BIAS: f32 = -8.177;
+const W: [f32; NAMES.len()] = [-1.345, -0.204, -0.412, 0.283, 0.480, 1.658, 0.846, -1.277, -0.623, 0.396, 1.177, 0.300, -0.334, 0.869, 0.095, 1.489, 0.025, 0.016, -0.576, 1.149, -1.429, -0.521, 4.586, 1.389, 0.740];
 
-/// Probability that a family is genuine; `last` selects the final judgement.
-pub fn probability(x: &[f32; NAMES.len()], last: bool) -> f32 {
-    let z = BIAS[last as usize] + x.iter().zip(&W[last as usize]).map(|(a, b)| a * b).sum::<f32>();
+pub fn probability(x: &[f32; NAMES.len()]) -> f32 {
+    let z = BIAS + x.iter().zip(&W).map(|(a, b)| a * b).sum::<f32>();
     1.0 / (1.0 + (-z).exp())
 }
