@@ -14,9 +14,16 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.metrics import roc_auc_score
 R = __file__.rsplit("/", 2)[0] + "/data/"; CM = R + "citrus/Citrus_repeats_class_family.tsv"
-C_ = (R + "citrus/14Q044.hap1.fasta.out.gz", CM, R + "genes/citrus.host.bed"); O = (R + "benchmarks/rice/Rice_MSU7.fasta.std7.0.1.out.gz", None, R + "genes/rice.host.bed"); D = (R + "benchmarks/dm6/dm6.fa.out.gz", None, R + "genes/dm6.host.bed")
+C_ = (R + "citrus/14Q044.hap1.fasta.out.gz", CM, R + "genes/citrus.host.bed"); O = (R + "benchmarks/rice/Rice_MSU7.fasta.std7.0.1.out.gz", None, R + "genes/rice.host.bed"); D = (R + "benchmarks/dm6/dm6.dfam4.out.gz", None, R + "genes/dm6.host.bed")
 SETS = {"citrus": (R + "citrus/14Q044.hap1.fasta", *C_), "dev2": (R + "citrus/dev2.fasta", *C_), "rice": (R + "work/MSU7_all.con.fa", *O), "rice2": (R + "work/rice2.fa", *O), "dm6": (R + "work/dm6.fa", *D), "dm6_2LX": (R + "work/dm6_2LX.fa", *D),
         "tair": (R + "work/tair.fa", R + "work/tair_te.bed", None, R + "genes/tair.host.bed"), "ce11": (R + "work/ce11.fa", R + "benchmarks/ce11/ce11.fa.out.gz", None, R + "genes/ce11.host.bed")}
+
+
+class Sets(dict):
+    def __missing__(self, n): p = R + "sim/" + n; return (p + ".fasta", p + ".truth.bed", None, p + ".genes.bed")   # a simulated genome
+
+
+SETS = Sets(SETS)
 
 
 def read(name, path):
@@ -42,7 +49,7 @@ def main():
         head, rows = read(n, p)
         for x, f, h, b, i, c in rows: X.append(x); F.append(f); H.append(h); B.append(b); G.append(n); I.append((i, c))
     X, F, H, B, G = map(np.array, (X, F, H, B, G)); Y = F >= .5; use = Y | (F <= .2)
-    base = {"rice2": "rice", "dev2": "citrus", "dm6_2LX": "dm6"}; O_ = np.array([base.get(g, g) for g in G])
+    base = {"rice2": "rice", "dev2": "citrus", "dm6_2LX": "dm6"}; O_ = np.array([base.get(g, "simulated" if g not in dict(SETS) else g) for g in G])
     W = np.sqrt(np.minimum(B, 200_000) / 2000) * np.where(Y, 1, np.where(H > .1, 2.5, .6))
     models = {"logistic": lambda: LogisticRegression(C=1.0, max_iter=20000)}
     for d, n in ((3, 150), (4, 200)): models[f"trees {n}x{d}"] = lambda d=d, n=n: GradientBoostingClassifier(n_estimators=n, max_depth=d, learning_rate=.06, subsample=.6, min_samples_leaf=25, random_state=1)
@@ -50,7 +57,7 @@ def main():
         print(f"== {m}")
         for g in sorted(set(O_)):
             if len(set(O_)) < 2: break
-            tr, te = (O_ != g) & use, G == g; f = make().fit(X[tr], Y[tr], sample_weight=W[tr]); p = f.predict_proba(X[te])[:, 1]; u = use[te]
+            tr, te = (O_ != g) & use, (G == g) | ((g == "simulated") & (O_ == g)); f = make().fit(X[tr], Y[tr], sample_weight=W[tr]); p = f.predict_proba(X[te])[:, 1]; u = use[te]
             good, bad, cds = (F * B)[te], ((1 - F) * B)[te], (H * B)[te]
             print(f" {g}: AUC {roc_auc_score(Y[te][u], p[u]):.3f}, by bases {roc_auc_score(Y[te][u], p[u], sample_weight=B[te][u]):.3f}; " + "; ".join(
                 f"p>={c}: true {100*good[p>=c].sum()/good.sum():.1f} false {100*bad[p>=c].sum()/bad.sum():.0f} cds {100*cds[p>=c].sum()/max(1,cds.sum()):.0f}" for c in (.3, .5, .7)))

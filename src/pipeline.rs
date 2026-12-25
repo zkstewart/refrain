@@ -161,19 +161,25 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     // where families end, and what that says about them
     let base = models.len();
     let ex: Vec<Model> = fams.par_iter().with_max_len(4).enumerate().map(|(i, x)| describe(&f, &db, format!("D{}", base + i + 1), x, &tmask)).collect();
-    let n = ex.len();
-    // a few similar places without any sign of an element are duplications; sorting them out is the
-    // costliest part of building the library and never saves them
-    let ex: Vec<Model> = ex.into_iter().filter(|m| m.class != "Unknown" || m.ev.independent > 3 || m.ev.tsd_llr > 7.0 || m.domains.iter().any(|d| d.role != "host" && d.evalue < 1e-5)).collect();
-    log.say(format!("{} of them without evidence of being elements", n - ex.len()));
-    models.extend(ex);
-    dump("1raw", &models);
-    models.par_iter_mut().take(base).for_each(|m| {
+    models.par_iter_mut().for_each(|m| {
         if let Some((c, _, _)) = protein::classify(&m.domains, m.cons.len()) { if c != "host" { m.class = c; } }
     });
     // single-copy genes are what is left when everything that recurs is hidden
     let codons = Codons::train(g, &mask);
     match &codons { Some(c) => log.say(format!("codon use learned from {} codons", c.seen)), None => log.say("too few genes to learn codon use from") }
+    // a first, lenient judgement: building the library from thousands of hopeless families takes
+    // long, and they end up in chimeras with real ones
+    let n = ex.len();
+    let all: Vec<Model> = models.iter().cloned().chain(ex).collect();
+    let kin = confidence::kinship(&all, gc);
+    let ex: Vec<Model> = all.into_par_iter().zip(kin).enumerate().skip(base).with_max_len(8).filter_map(|(i, (m, kin))| {
+        let c = &fams[i - base].copies;
+        let x = confidence::features(g, &m, c, coding::selection(g, &fams[i - base].cons, c).llr, confidence::coding_share(g, codons.as_ref(), c), kin.as_ref());
+        (confidence::proven(&m) || confidence::probability(&x) >= 0.1).then_some(m)
+    }).collect();
+    log.say(format!("{} of them unlikely to be elements", n - ex.len()));
+    models.extend(ex);
+    dump("1raw", &models);
     let mut models = library::reduce(&f, models, &tmask, &|s| log.say(s));
     dump("2reduced", &models);
     let n = hotspots::excise(&f, &mut models, &tmask);

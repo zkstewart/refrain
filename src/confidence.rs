@@ -18,7 +18,9 @@ pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32, coding: 
     // copies gathered in few places are tandem or segmental duplications rather than insertions
     let mut p: Vec<u32> = copies.iter().map(|c| c.iv.s).collect();
     p.sort_unstable();
-    let places = p.windows(2).filter(|w| w[1] - w[0] > 50_000).count() + 1;
+    // (in a small genome even scattered copies lie close together)
+    let apart = (g.total() / 2000).clamp(4_000, 50_000) as u32;
+    let places = p.windows(2).filter(|w| w[1] - w[0] > apart).count() + 1;
     let len = m.cons.len() as f32;
     let id = copies.iter().map(|c| c.ident).sum::<f32>() / copies.len().max(1) as f32;
     // how evenly copies cover the consensus: low when a few long copies carry most of its length
@@ -132,8 +134,8 @@ fn splice(g: &Genome, m: &Model, copies: &[Copy]) -> f32 {
 }
 
 /// Intercept and weights in the order of `NAMES`.
-const BIAS: f32 = -2.008;
-const W: [f32; NAMES.len()] = [1.354, 0.497, -0.163, 0.453, 0.398, 1.882, 0.496, -1.118, 0.834, 2.806, 0.683, -0.092, -0.547, -3.125, 1.666, 1.958, 0.421, -0.432, -1.155, 0.755, -1.810, 0.0, 0.0, 0.0, 0.0, 0.0];
+const BIAS: f32 = -7.019;
+const W: [f32; NAMES.len()] = [-1.339, -0.391, -0.523, 0.292, 0.587, 1.741, 0.522, -0.854, 0.070, 0.028, 1.263, 0.220, 0.273, 0.449, 0.214, 1.090, 0.208, 0.021, -0.604, 1.362, -1.891, -1.180, 0.097, 4.884, 0.757, 0.528];
 
 pub fn probability(x: &[f32; NAMES.len()]) -> f32 {
     let z = BIAS + x.iter().zip(&W).map(|(a, b)| a * b).sum::<f32>();
