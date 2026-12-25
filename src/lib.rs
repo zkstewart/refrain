@@ -5,6 +5,7 @@ pub mod codon;
 pub mod coding;
 pub mod confidence;
 pub mod denovo;
+pub mod exons;
 pub mod family;
 pub mod hotspots;
 pub mod index;

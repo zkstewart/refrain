@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, family::*, hotspots, index::*, library, lowcopy, ltr, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, hotspots, index::*, library, lowcopy, ltr, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -260,7 +260,11 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
     }
     models.extend(sats);
-    let annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
+    let mut annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
+    if let Some(m) = &codons {
+        let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);
+        log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));
+    }
     log.say(format!("{} annotated pieces", annots.len()));
     // short arrays are reported where no dispersed element accounts for them
     let mut arrays = arrays;
