@@ -156,7 +156,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let fams = denovo::discover(&f, &mut mask, &denovo::DenovoOpts::default(), &so, &go, &|s| log.say(s));
     log.say(format!("{} families from recurring sequence", fams.len()));
     let mut fams = fams;
-    fams.extend(denovo::sweep(&f, &mut mask, 4, &so, &go, &|s| log.say(s)));
+    fams.extend(denovo::sweep(&f, &mut mask, 3, &so, &go, &|s| log.say(s)));
 
     // where families end, and what that says about them
     let base = models.len();
@@ -174,8 +174,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let kin = confidence::kinship(&all, gc);
     let ex: Vec<Model> = all.into_par_iter().zip(kin).enumerate().skip(base).with_max_len(8).filter_map(|(i, (m, kin))| {
         let c = &fams[i - base].copies;
-        let x = confidence::features(g, &m, c, coding::selection(g, &fams[i - base].cons, c).llr, confidence::coding_share(g, codons.as_ref(), c), kin.as_ref());
-        (confidence::proven(&m) || confidence::probability(&x) >= 0.1).then_some(m)
+        let x = confidence::features(g, &m, c, coding::selection(g, &fams[i - base].cons, c).llr, confidence::coding_share(g, codons.as_ref(), c), kin.as_ref(), Default::default());
+        (confidence::proven(&m) || confidence::probability(&x, false) >= 0.05).then_some(m)
     }).collect();
     log.say(format!("{} of them unlikely to be elements", n - ex.len()));
     models.extend(ex);
@@ -216,14 +216,30 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         (m, (id, copies))
     }).unzip();
     let kin = confidence::kinship(&models, gc);
-    let feats: Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)> = models.par_iter_mut().zip(feats).zip(kin).with_max_len(4).map(|((m, (id, copies)), kin)| {
+    let mut feats: Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)> = models.par_iter().zip(feats).zip(&kin).with_max_len(4).map(|((m, (id, copies)), kin)| {
         let gene = confidence::coding_share(g, codons.as_ref(), &copies);
-        let x = confidence::features(g, m, &copies, coding::selection(g, &m.cons, &copies).llr, gene, kin.as_ref());
-        // an intact LTR element is proven by its structure, unless it reads like a pair of host genes
-        let own = if (gene < 0.2 || confidence::proven(m)) && m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence } else { 0.0 };
-        m.ev.confidence = confidence::probability(&x).max(own);
-        (id, x, copies)
+        (id, confidence::features(g, m, &copies, coding::selection(g, &m.cons, &copies).llr, gene, kin.as_ref(), Default::default()), copies)
     }).collect();
+    // families beyond doubt are placed first; the others are then judged by the company they keep
+    let solid: Vec<usize> = (0..models.len()).filter(|&i| models[i].class != "host" && confidence::probability(&feats[i].1, false) >= 0.95).collect();
+    let placed: Vec<(u32, u32, u32)> = {
+        let v: Vec<Model> = solid.iter().map(|&i| models[i].clone()).collect();
+        let o = annotate::AnnotOpts { decoy: 8_000_000, ..Default::default() };
+        let mut a: Vec<(u32, u32, u32)> = annotate::annotate(g, &v, &arrays, &simple, &o, &|_| ()).iter().map(|a| (a.iv.s, a.iv.e, solid[a.model as usize] as u32)).collect();
+        a.sort_unstable();
+        a
+    };
+    let chance = (placed.iter().map(|x| (x.1 - x.0) as u64).sum::<u64>() as f64 / g.acgt().max(1) as f64) as f32;
+    log.say(format!("{} families beyond doubt cover {:.1} % of the genome", solid.len(), chance * 100.0));
+    models.par_iter_mut().zip(&mut feats).enumerate().with_max_len(16).for_each(|(i, (m, (_, x, copies)))| {
+        let c = confidence::company(copies, &placed, i as u32, chance);
+        let n = confidence::NAMES.len();
+        x[n - 3..].copy_from_slice(&[c.beside, c.between, c.beside - c.chance]);
+        // an intact LTR element is proven by its structure, unless it reads like a pair of host genes
+        let gene = x[confidence::GENE] / 2.0;
+        let own = if (gene < 0.2 || confidence::proven(m)) && m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence } else { 0.0 };
+        m.ev.confidence = confidence::probability(x, true).max(own);
+    });
     if let Ok(p) = std::env::var("REFRAIN_FEATURES") {
         let mut o = format!("id\tclass\t{}\tcopies\n", confidence::NAMES.join("\t"));
         for (m, (id, x, c)) in models.iter().zip(&feats) {

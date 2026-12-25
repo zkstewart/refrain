@@ -50,7 +50,7 @@ fn main() {
     let kin = kinship(&v, g.gc());
     let o: Vec<String> = v.into_par_iter().zip(kin).with_max_len(1).map(|(x, kin)| {
         let (c, _) = f.search(&x.cons, Some(&m), &SearchOpts::default());
-        let y = features(&g, &x, &c, coding::selection(&g, &x.cons, &c).llr, coding_share(&g, codons.as_ref(), &c), kin.as_ref());
+        let y = features(&g, &x, &c, coding::selection(&g, &x.cons, &c).llr, coding_share(&g, codons.as_ref(), &c), kin.as_ref(), Default::default());
         let mut l = format!("{}\t{}\t{}\t", x.id, x.class, y.iter().map(|v| format!("{v:.4}")).collect::<Vec<_>>().join("\t"));
         for y in c.iter().take(200) { let (s, q) = g.local(y.iv.s); l += &format!("{}:{}-{},", g.names[s], q, q + y.iv.len()); }
         l
