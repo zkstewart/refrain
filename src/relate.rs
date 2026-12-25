@@ -58,9 +58,11 @@ pub fn transfer(models: &mut [Model], gc: f64, rounds: usize) -> usize {
             // an element known from one copy may be a composite: only as a whole does it speak for others
             let fit = |x: &Link| { let m = &models[x.b]; (match note(m, "intact=").as_deref() { Some("1") => x.cover_b >= 0.5 && !m.ev.notes.iter().any(|n| n.starts_with("insertion of")), _ => true }) && !(primer && m.class.contains("Copia")) };
             let order = models[i].class.strip_suffix("Unknown").unwrap_or("");
-            for x in v.iter().filter(|x| (x.cover >= 0.5 || (order.is_empty() && x.bases >= 400)) && models[x.b].class.starts_with(order) && fit(x)) { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
+            for x in v.iter().filter(|x| (x.cover >= 0.5 || (order.is_empty() && x.cover >= 0.3 && x.bases >= 400)) && models[x.b].class.starts_with(order) && fit(x)) { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
             let tot: i64 = votes.values().sum();
             let Some((c, s)) = votes.into_iter().max_by_key(|x| x.1) else { continue };
+            // a whole element of another kind inside makes this a composite, whose name would be a guess
+            if order.is_empty() && v.iter().any(|x| x.cover_b >= 0.8 && x.cover < 0.8 && models[x.b].class != c) { continue; }
             if s * 10 >= tot * 7 { set.push((i, c.to_string(), format!("class from {}", models[v[0].b].id))); }
         }
         if set.is_empty() { break; }
@@ -89,5 +91,10 @@ mod tests {
         assert_eq!(transfer(&mut m, 0.5, 3), 1);
         assert_eq!((m[4].class.as_str(), m[5].class.as_str()), ("LTR/Gypsy", "LTR/Unknown"));
         assert_eq!((m[2].class.as_str(), m[3].class.as_str()), ("DNA/hAT", "Unknown"));
+        // most of it resembles one class, but all of another element lies inside
+        let small = r.seq(200);
+        m.push(model("s", "DNA/TcMar", small.clone()));
+        m.push(model("c", "Unknown", [m[0].cons[..400].to_vec(), small].concat()));
+        assert_eq!((transfer(&mut m, 0.5, 3), m[7].class.as_str()), (0, "Unknown"));
     }
 }

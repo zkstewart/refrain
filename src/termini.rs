@@ -676,6 +676,20 @@ fn regrow(f: &Finder, fam: &Family, mask: &Mask, left: bool, right: bool) -> Opt
     Some((Family { cons, copies, searched, left: fam.left, right: fam.right }, add[0], add[1]))
 }
 
+/// Copies free of tandem repeats, longest first; of very many a sample spread over all lengths and
+/// dominated by complete copies.
+fn sample<'a>(f: &Finder, copies: &'a [Copy], mask: &Mask) -> Vec<Cp<'a>> {
+    let clean = |c: &&Copy| { let w = Iv::new(c.iv.s.saturating_sub(25), (c.iv.e + 25).min(f.g.span() as u32)); mask.frac(w) < 0.5 };
+    let mut all: Vec<Cp> = copies.iter().filter(clean).map(|c| Cp { c, l: false, r: false }).collect();
+    all.sort_by_key(|c| (std::cmp::Reverse(c.c.qe - c.c.qs), -c.c.score, c.c.iv.s));
+    if all.len() > 3 * MAX_COPIES {
+        let k = all.len();
+        let mut i = 0;
+        all.retain(|_| { i += 1; i <= 2 * MAX_COPIES || (i * MAX_COPIES / k) != ((i - 1) * MAX_COPIES / k) });
+    }
+    all
+}
+
 /// One examination; `shrink` allows ends inside the consensus where nearly all copies stop.
 fn examine_at(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize, shrink: bool) -> Termini {
     let n = fam.cons.len() as i32;
@@ -683,17 +697,8 @@ fn examine_at(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize,
     if n < 30 || fam.copies.len() < 2 { return out; }
     if depth < 2 { if let Some(t) = dimer(f, fam, mask, repair, depth + 1) { return t; } }
     let cx = Ctx { f, n, repair };
-    // copies free of tandem repeats, with at least one end near an end of the consensus
-    let clean = |c: &&Copy| { let w = Iv::new(c.iv.s.saturating_sub(25), (c.iv.e + 25).min(f.g.span() as u32)); mask.frac(w) < 0.5 };
-    let mut all: Vec<Cp> = fam.copies.iter().filter(clean).map(|c| Cp { c, l: false, r: false }).collect();
+    let mut all = sample(f, &fam.copies, mask);
     if all.len() < 2 { return out; }
-    all.sort_by_key(|c| (std::cmp::Reverse(c.c.qe - c.c.qs), -c.c.score, c.c.iv.s));
-    // work on a sample spread over all lengths, dominated by complete copies
-    if all.len() > 3 * MAX_COPIES {
-        let k = all.len();
-        let mut i = 0;
-        all.retain(|_| { i += 1; i <= 2 * MAX_COPIES || (i * MAX_COPIES / k) != ((i - 1) * MAX_COPIES / k) });
-    }
     let (mut ql, mut qr) = if !shrink || direct_repeat(&fam.cons, &f.sc).is_some() { (0, n) } else { (cx.start_edge(&all, false), cx.start_edge(&all, true)) };
     if qr - ql < 30 { ql = 0; qr = n; }
     let (mut el, mut er) = (Edge::default(), Edge::default());
@@ -852,6 +857,15 @@ fn examine_at(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize,
         } }
     }
 
+    for flip in [false, true] {
+        let w = &wide[pad as usize..(pad + len) as usize];
+        let v = helitron2(&if flip { revcomp(w) } else { w.to_vec() });
+        if v < 4.0 { continue; }
+        let v = v - 0.7 * (top_tsd - 6.0).max(0.0) - if tdr.is_some() { 8.0 } else { 0.0 } + (el.llr.min(er.llr) - 6.0).clamp(-6.0, 0.0);
+        hp = (0.0, 0, 0);
+        keep(&mut hyps, Hyp { class: "RC/Helitron", s: v, dl: S as usize, dr: S as usize, k: 0, tsd: 0.0, flip, tir: 0.0, notes: vec!["subterminal inverted repeat (Helitron2)".into()], var: false });
+    }
+
     // non-LTR retrotransposons
     let core = &wide[pad as usize..(pad + len) as usize];
     for flip in [false, true] {
@@ -952,6 +966,232 @@ fn decide<'h>(out: &mut Termini, hyps: &'h [Hyp]) -> Option<&'h Hyp> {
         out.margin = over;
     } else { out.class = Some(best.class.to_string()); }
     Some(best)
+}
+
+// ---- ends shared between families --------------------------------------------------------------
+
+/// Columns kept outside and inside an end when ends of different families are compared.
+const EOUT: usize = 12;
+const EIN: usize = 60;
+
+/// One end of a family, read inwards from `EOUT` bases outside.
+#[derive(Clone, Debug)]
+pub struct End { pub model: usize, pub right: bool, pub llr: f64, pub s: Vec<u8> }
+
+/// What the ends of families with an established class say about one end, or both ends of a family:
+/// for each class, best first, the log-likelihood ratio (nats) that the end descends from one of
+/// theirs, and the family with the most similar end.
+#[derive(Clone, Debug, Default)]
+pub struct Kin { pub class: Vec<(Class, f64)>, pub from: Option<usize>, top: f64 }
+
+impl Kin {
+    /// Class, score and lead of the best class over all others.
+    pub fn best(&self) -> Option<(&str, f64, f64)> { self.class.first().map(|b| (b.0.as_str(), b.1, b.1 - self.class.get(1).map_or(0.0, |x| x.1))) }
+
+    fn sort(&mut self) { self.class.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0))); }
+
+    /// The stronger of two ends for each class.
+    fn join(&self, o: &Kin) -> Kin {
+        let (mut k, o) = if self.top >= o.top { (self.clone(), o) } else { (o.clone(), self) };
+        for x in &o.class { match k.class.iter_mut().find(|y| y.0 == x.0) { Some(y) => y.1 = y.1.max(x.1), None => k.class.push(x.clone()) } }
+        k.sort();
+        k
+    }
+
+    /// The best class at a level where it stands out: superfamily or, failing that, order.
+    fn name(&self, min: f64) -> Option<Class> {
+        let (c, s, lead) = self.best()?;
+        if s < min { return None; }
+        if lead >= SURE { return Some(c.to_string()); }
+        let order = |c: &str| c.split('/').next().unwrap().to_string();
+        let o = order(c);
+        let rival = self.class.iter().find(|x| order(&x.0) != o).map_or(0.0, |x| x.1);
+        (["DNA", "LTR"].contains(&o.as_str()) && s - rival >= SURE).then(|| format!("{o}/Unknown"))
+    }
+}
+
+/// The ends of a family as its copies show them.
+pub fn ends(f: &Finder, model: usize, cons: &[u8], copies: &[Copy], mask: &Mask) -> Vec<End> {
+    let n = cons.len() as i32;
+    if n < 40 || copies.len() < 3 { return vec![]; }
+    let cx = Ctx { f, n, repair: false };
+    let mut all = sample(f, copies, mask);
+    let mut v = vec![];
+    let (mut q, mut e) = ([0, n], [Edge::default(), Edge::default()]);
+    for i in 0..2 { e[i] = cx.edge(&all, i == 1, q[i]); q[i] = e[i].q; }
+    if q[1] - q[0] < 40 { return vec![]; }
+    for c in &mut all { c.l = cx.reach(c.c, false, q[0]).0 >= -20; c.r = cx.reach(c.c, true, q[1]).0 >= -20; }
+    let few: Vec<Cp> = cx.independent(&all, q[0], q[1]).into_iter().map(|i| Cp { c: all[i].c, l: true, r: true }).collect();
+    for (i, right) in [(0, false), (1, true)] {
+        let x = cx.edge(&few, right, q[i]);
+        if x.at_risk == 0 || x.open { continue; }
+        let s = (0..EOUT + EIN).map(|j| {
+            let j = EOUT as i32 - 1 - j as i32; // outward column
+            let b = x.cols.get((j + IN) as usize).copied().unwrap_or(N);
+            let p = if right { x.q + j } else { x.q - 1 - j };
+            let b = if b > 3 && p >= 0 && p < n { cons[p as usize] } else { b };
+            if right { comp(b) } else { b }
+        }).collect();
+        v.push(End { model, right, llr: x.llr, s });
+    }
+    v
+}
+
+/// Log-odds (nats, corrected for the places tried) for the ends of a Helitron2 or Helentron: the
+/// first 11 to 20 bases return as an inverted copy 22 to 45 bases before the other end, with a
+/// hairpin behind it. `s` is the element in its own orientation. Of the consensi in Repbase 148 of
+/// 2,202 Helitrons, and 18 of 123,453 others, score 5.5 or more: a likelihood ratio of about 6 nats.
+fn helitron2(s: &[u8]) -> f64 {
+    if s.len() < 150 { return 0.0; }
+    let r = revcomp(&s[s.len() - 90..]);
+    let mut bg = [2f64; 4];
+    for &b in s[..30].iter().chain(&r) { if b < 4 { bg[b as usize] += 1.0; } }
+    let t: f64 = bg.iter().sum();
+    let pair = |i: usize, j: usize| {
+        let (mut v, mut best, mut len) = (0.0, 0.0, 0);
+        for (k, (&a, &b)) in s[i..i + 30].iter().zip(&r[j..j + 30]).enumerate() {
+            v += if a == b && a < 4 { ln(0.93 * t / bg[a as usize]) } else { -2.5 };
+            if v > best { best = v; len = k + 1; } else if v < best - 5.0 { break; }
+        }
+        (best, len)
+    };
+    // an inverted repeat at both very ends is another kind of transposon
+    if (0..4).any(|i| (0..4).any(|j| pair(i, j).0 > 8.0)) { return 0.0; }
+    let (mut best, mut at) = ((0.0, 0), 0);
+    for i in 0..7 { for j in 22..46 { let p = pair(i, j); if p.0 > best.0 { best = p; at = j; } } }
+    if !(10..=20).contains(&best.1) { return 0.0; }
+    // the stem ends 8 to 30 bases before the end
+    let tail = revcomp(&r[..at + 4]);
+    let h = (6..at.saturating_sub(10)).map(|e| hairpin(&tail[..tail.len() - e]).0).fold(0.0, f64::max);
+    if h <= 0.0 { return 0.0; }
+    best.0 - 10.0 + h
+}
+
+/// Log-odds of an end (read inwards from column `i`) for being the 3' end of a Helitron: CTRR before
+/// a T, and the hairpin.
+fn helitron3(s: &[u8], i: usize, bg: &[f64; 4]) -> f64 {
+    let m = motif(&s[i..], "YYAG", bg, 0.93) + motif(&s[i - 1..], "A", bg, 0.9);
+    if m < 3.0 { return m; }
+    m + hairpin(&revcomp(&s[i + 4..(i + 49).min(s.len())])).0
+}
+
+/// The first 20 bases from `i` in two bits each.
+fn pack(s: &[u8], i: usize) -> u64 { s[i..i + 20].iter().fold(0, |x, &c| x << 2 | (c & 3) as u64) }
+
+/// Compare ends with those of families of known class (`class[model]`). Ends of the same family are
+/// not compared.
+pub fn compare(query: &[End], known: &[End], class: &[&str], gc: f64) -> Vec<Kin> {
+    use rayon::prelude::*;
+    let words: Vec<[u64; 5]> = known.iter().map(|e| std::array::from_fn(|a| pack(&e.s, EOUT + a - 2))).collect();
+    let all = [(1.0 - gc) / 2.0, gc / 2.0, gc / 2.0, (1.0 - gc) / 2.0];
+    let p: f64 = 0.85;
+    query.par_iter().map(|u| {
+        // agreement is worth less where the sequence is made of few letters
+        let mut bg = all.map(|x| 10.0 * x);
+        for &c in &u.s[EOUT..EOUT + 30] { if c < 4 { bg[c as usize] += 1.0; } }
+        let t: f64 = bg.iter().sum();
+        let bg = bg.map(|x| x / t);
+        let hit: Vec<f64> = bg.iter().map(|q| ln(p / q).max(0.1)).collect();
+        let miss: Vec<f64> = bg.iter().map(|q| ln((1.0 - p) / (1.0 - q)).min(-1.0)).collect();
+        let mut by: std::collections::BTreeMap<&str, f64> = Default::default();
+        let mut from = (0.0, None);
+        let own: [u64; 19] = std::array::from_fn(|d| pack(&u.s, EOUT + d - 8));
+        for (e, w) in known.iter().zip(&words) {
+            if e.model == u.model { continue; }
+            let mut t = 0.0;
+            for (a, y) in w.iter().enumerate() { for (d, x) in own.iter().enumerate() {
+                // most pairs share nothing: look at the first 12 and 20 bases before aligning
+                let z = x ^ y;
+                let z = !(z | z >> 1) & 0x55_5555_5555;
+                if z.count_ones() < 12 && (z >> 16).count_ones() < 8 { continue; }
+                let (d, i, j) = (d as i32 - 8, EOUT + d - 8, EOUT + a - 2);
+                let (mut s, mut best) = (0.0, 0.0);
+                for (x, y) in u.s[i..].iter().zip(&e.s[j..]) {
+                    if *x > 3 || *y > 3 { s -= 0.5; } else { s += if x == y { hit[*x as usize] } else { miss[*x as usize] }; }
+                    if s > best { best = s; } else if s < best - 6.0 { break; }
+                }
+                let v = best - drift(d);
+                if v > 3.0 { t += v.exp(); }
+                if v > from.0 { from = (v, Some(e.model)); }
+            } }
+            if t > 0.0 { *by.entry(class[e.model]).or_default() += t; }
+        }
+        // what is known about the ends of a superfamily wherever it occurs counts as one more family
+        for d in -8i32..=10 {
+            let w = &u.s[(EOUT as i32 + d) as usize..];
+            for x in SUPS { for m in x.motifs.iter().filter(|m| m.len() > 6) { *by.entry(x.name).or_default() += (motif(w, m, &bg, 0.88) + x.prior - drift(d)).exp(); } }
+            *by.entry("RC/Helitron").or_default() += (helitron3(&u.s, (EOUT as i32 + d) as usize, &bg) - drift(d)).exp();
+        }
+        let mut k = Kin { class: by.into_iter().map(|(c, t)| (c.to_string(), ln(t).max(0.0))).collect(), from: from.1, top: from.0 };
+        k.sort();
+        k
+    }).collect()
+}
+
+/// Smallest margin (nats) over the next class at which an end names one.
+const SURE: f64 = 3.0;
+
+/// Name families after those with which they share an end. Families that lost their middle or one
+/// end, and most non-autonomous ones, resemble their relatives nowhere else. Returns for each model
+/// the class its ends call for, with the model it was learned from.
+///
+/// The score needed is measured: the same ends, and stretches from inside the same families, read
+/// backwards show how often a match arises by chance; at most one call in a hundred may be of that kind.
+pub fn pool(f: &Finder, models: &[Model], copies: &[&[Copy]], mask: &Mask, log: &dyn Fn(String)) -> Vec<Option<(Class, usize)>> {
+    use rayon::prelude::*;
+    let own: Vec<End> = models.par_iter().zip(copies).with_max_len(4).enumerate().map(|(i, (m, c))| ends(f, i, &m.cons, c, mask)).collect::<Vec<_>>().concat().into_iter().filter(|e| e.llr >= 6.0).collect();
+    let gc = f.g.gc();
+    let names: Vec<&str> = models.iter().map(|m| m.class.as_str()).collect();
+    // a piece of an LTR element named by its proteins does not have the ends of one, and of a LINE
+    // only the tail is an end; where it starts depends on the copies
+    let whole = |m: &Model| m.ev.ltr_len > 0 || m.ev.notes.iter().any(|n| n.starts_with("intact="));
+    let tail = |e: &End| { let t: Vec<u8> = e.s[EOUT - 4..].iter().map(|&c| comp(c)).collect(); (0..8).any(|i| tail_run(&t[i..], None, &[0.3, 0.2, 0.2, 0.3]).0 > 5.0) };
+    let witness = |e: &End| match names[e.model] { "host" => false, c if c.ends_with("Unknown") => false, c if c.starts_with("LTR") => whole(&models[e.model]), c if c.starts_with("LINE") => tail(e), _ => true };
+    let mut known: Vec<End> = own.iter().filter(|e| witness(e)).cloned().collect();
+    // an end that resembles those of another class belongs to an element inside or next to this one
+    for _ in 0..4 {
+        let k = compare(&known, &known, &names, gc);
+        let n = known.len();
+        known = known.into_iter().zip(k).filter(|(e, k)| k.best().is_none_or(|b| b.1 < 12.0 || b.2 < SURE || b.0 == names[e.model])).map(|x| x.0).collect();
+        if known.len() == n { break; }
+    }
+    let mut out: Vec<Option<(Class, usize)>> = vec![None; models.len()];
+    let open: Vec<End> = own.iter().filter(|e| names[e.model].ends_with("Unknown")).cloned().collect();
+    if open.is_empty() { return out; }
+    // one family, one group: its ends stand next to each other
+    let groups: Vec<std::ops::Range<usize>> = (0..open.len()).filter(|&i| i == 0 || open[i - 1].model != open[i].model).map(|i| i..if open.get(i + 1).is_some_and(|e| e.model == open[i].model) { i + 2 } else { i + 1 }).collect();
+    let both = |k: &[Kin]| if let [a, b] = k { a.join(b) } else { k[0].clone() };
+    let clear = |k: &Kin| k.best().filter(|b| b.2 >= SURE).map(|b| b.1);
+    let single = compare(&open, &known, &names, gc);
+    let k: Vec<Kin> = groups.iter().map(|p| both(&single[p.clone()])).collect();
+    // read backwards, a sequence keeps its composition and its runs but is no relative
+    let mut r = Rng(1);
+    let mut chance: Vec<f64> = vec![];
+    let turns = (2000 / groups.len()).clamp(4, 100);
+    for turn in 0..turns {
+        let null: Vec<End> = open.iter().map(|e| {
+            let c = &models[e.model].cons;
+            let mut s = if turn == 0 || c.len() < 200 { e.s[EOUT..].to_vec() } else { let p = r.below(c.len() - EOUT - EIN); c[p..p + EOUT + EIN].to_vec() };
+            s.reverse(); s.resize(EOUT + EIN, N);
+            End { s, ..e.clone() }
+        }).collect();
+        let n = compare(&null, &known, &names, gc);
+        chance.extend(groups.iter().filter_map(|p| clear(&both(&n[p.clone()]))));
+    }
+    let hits: Vec<f64> = k.iter().filter_map(clear).collect();
+    let above = |v: &[f64], t: f64| v.iter().filter(|x| **x >= t).count() as f64;
+    let Some(t) = (10..40).map(f64::from).find(|&t| (above(&chance, t) + 1.0) / turns as f64 <= 0.01 * above(&hits, t)) else { return out };
+    for (p, k) in groups.iter().zip(&k) {
+        let m = open[p.start].model;
+        // what is known already is refined, not contradicted; the two ends may not disagree. A tail
+        // like that of a LINE makes no LINE
+        let order = names[m].strip_suffix("Unknown").unwrap_or("");
+        let Some(c) = k.name(t).filter(|c| c.starts_with(order) && c != names[m] && !(order.is_empty() && c.starts_with("LINE"))) else { continue };
+        if single[p.clone()].iter().any(|x| x.name(t).is_some_and(|y| !y.ends_with("Unknown") && y != c)) { continue; }
+        out[m] = Some((c, k.from.unwrap_or(m)));
+    }
+    log(format!("ends shared with {} known ones name {} families (score {t}; by chance {:.1})", known.len(), out.iter().flatten().count(), above(&chance, t) / turns as f64));
+    out
 }
 
 /// Most common offset between equal 10-mers of a sequence within a range, by votes in bins of 8.
@@ -1120,6 +1360,47 @@ mod tests {
             assert_eq!((t.new_start, t.new_end, t.flipped), (0, 0, q != e));
             assert!(t.parts.iter().any(|p| p.0 == Part::Hairpin));
         }
+    }
+
+    #[test]
+    fn helitron2_is_known_by_its_displaced_inverted_repeat() {
+        let mut r = Rng(12);
+        // subterminal repeat 2 bases from the 5' end and 40 before the 3' end, hairpin between
+        let sub = encode(b"ACCCGTTACTCGTG");
+        let mk = |r: &mut Rng, back: Vec<u8>| [encode(b"TT"), sub.clone(), r.seq(420), back, encode(b"CTGATAGTCGGGGAACTCGACTATAGCTTCTCTTG")].concat();
+        let (e, plain) = (mk(&mut r, revcomp(&sub)), { let x = r.seq(14); mk(&mut r, x) });
+        let mut call = |e: &[u8]| {
+            let g = plant(&mut r, e, 25, 0.06, |_| 0, None, |_, _| 0);
+            let (a, b) = (run(&g, e, false), run(&g, &revcomp(e), false));
+            (a, b)
+        };
+        let (a, b) = call(&e);
+        assert_eq!((a.class.as_deref(), a.flipped, b.class.as_deref(), b.flipped), (Some("RC/Helitron"), false, Some("RC/Helitron"), true), "{a:?}");
+        assert_eq!(call(&plain).0.class, None);
+    }
+
+    #[test]
+    fn families_are_named_after_those_that_share_their_ends() {
+        let mut r = Rng(31);
+        let (hat, mule) = (r.seq(28), r.seq(28));
+        let el = |r: &mut Rng, a: &[u8], b: &[u8], n: usize| [r.mutate(a, 0.05, 0.0), r.seq(n), revcomp(&r.mutate(b, 0.05, 0.0))].concat();
+        let (x, y, z) = (r.seq(28), r.seq(28), r.seq(28));
+        // known: one of each class; open: a deletion derivative of each, one that kept a single end,
+        // one with an end of either class, two that share nothing
+        let q = [el(&mut r, &hat, &hat, 700), el(&mut r, &mule, &mule, 700), el(&mut r, &hat, &hat, 250), el(&mut r, &mule, &mule, 250),
+            el(&mut r, &x, &hat, 300), el(&mut r, &hat, &mule, 300), el(&mut r, &y, &z, 300), r.seq(400)];
+        let mut s = r.seq(1000);
+        for e in &q { for _ in 0..12 { s.extend(r.mutate(e, 0.08, 0.005)); let l = 300 + r.below(300); s.extend(r.seq(l)); } }
+        let g = Genome::from_seqs(&[("t".into(), s)]);
+        let ix = KmerIndex::build(&g, 9, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let copies: Vec<Vec<Copy>> = q.iter().map(|q| f.search(q, None, &SearchOpts::default()).0).collect();
+        let model = |i: usize, c: &str| Model { id: i.to_string(), class: c.into(), cons: q[i].clone(), parts: vec![], domains: vec![], ev: Evidence::default(), period: None };
+        let m: Vec<Model> = (0..8).map(|i| model(i, ["DNA/hAT", "DNA/MULE-MuDR"].get(i).unwrap_or(&"Unknown"))).collect();
+        let c: Vec<&[Copy]> = copies.iter().map(|x| &x[..]).collect();
+        let v = pool(&f, &m, &c, &Mask::new(g.span()), &|_| ());
+        let names: Vec<Option<&str>> = v.iter().map(|x| x.as_ref().map(|x| x.0.as_str())).collect();
+        assert_eq!(names, [None, None, Some("DNA/hAT"), Some("DNA/MULE-MuDR"), Some("DNA/hAT"), None, None, None]);
     }
 
     #[test]
