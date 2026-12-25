@@ -21,9 +21,9 @@ def group(c):
     """Map any common class/family label onto one evaluation group."""
     l = c.lower()
     if any(s in l for s in ("simple", "low_comp", "microsat", "ssr")): return "Simple"
-    if "eve" == l.split("/")[-1] or "caulimo" in l or "pararetro" in l: return "Pararetrovirus"
+    if "eve" == l.split("/")[-1] or "caulimo" in l or "pararetro" in l or "evirus" in l or "ertbv" in l: return "Pararetrovirus"
     if "host" in l or l in ("rrna", "trna", "snrna", "scrna", "srprna", "rna"): return "Host"
-    if "satellite" in l or l.startswith("sat") or "rdna" in l or "telomer" in l or "centromer" in l or "tandem" in l: return "Satellite"
+    if "satellite" in l or l.startswith("sat") or "rdna" in l or "telomer" in l or "centromer" in l or "tandem" in l or l.startswith("centro"): return "Satellite"
     if "helitron" in l or l.startswith("rc"): return "Helitron"
     if "sine" in l: return "SINE"
     if "line" in l.split("/")[0] or "penelope" in l or l.startswith("ple"): return "LINE"
@@ -33,9 +33,9 @@ def group(c):
     if l.startswith(("dna", "tir", "mite")):
         if "hat" in l: return "DNA/hAT"
         if "mule" in l or "mudr" in l or "mutator" in l: return "DNA/MULE"
-        if "cmc" in l or "cacta" in l or "en-spm" in l or "enspm" in l: return "DNA/CACTA"
-        if "pif" in l or "harbinger" in l or "tourist" in l: return "DNA/PIF"
-        if "tcmar" in l or "mariner" in l or "stowaway" in l: return "DNA/TcMar"
+        if "cmc" in l or "cacta" in l or "en-spm" in l or "enspm" in l or "cactg" in l: return "DNA/CACTA"
+        if "pif" in l or "harbinger" in l or "tourist" in l or "/pile" in l or "/pole" in l: return "DNA/PIF"
+        if "tcmar" in l or "mariner" in l or "stow" in l or "/mle" in l or "tc1" in l: return "DNA/TcMar"
         return "DNA/other"
     return "Unknown"
 

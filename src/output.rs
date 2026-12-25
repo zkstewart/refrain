@@ -1,0 +1,176 @@
+//! Output files: GFF3, RepeatMasker-style .out, classified library, family table, summary and
+//! soft-masked genome.
+
+use crate::seq::*;
+use crate::tandem::Array;
+use crate::types::*;
+use std::collections::BTreeMap;
+use std::io::{BufWriter, Write};
+
+/// Everything a run produces.
+pub struct Results<'a> {
+    pub g: &'a Genome,
+    pub models: &'a [Model],
+    pub annots: &'a [Annot],
+    pub arrays: &'a [Array],
+    pub simple: &'a [Array],
+    pub low: &'a [Iv],
+}
+
+/// A file that only takes its final name once complete, so an interrupted run never leaves
+/// something that looks finished.
+struct Out { w: BufWriter<std::fs::File>, tmp: String, path: String }
+impl Out {
+    fn new(path: String) -> std::io::Result<Out> {
+        let tmp = format!("{path}.incomplete");
+        Ok(Out { w: BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?), tmp, path })
+    }
+    fn done(mut self) -> std::io::Result<()> { self.w.flush()?; std::fs::rename(&self.tmp, &self.path) }
+}
+
+pub const SUFFIXES: [&str; 6] = ["gff3", "out", "library.fasta", "families.tsv", "summary.txt", "masked.fasta"];
+
+/// GFF3 feature type (Sequence Ontology term) for a class.
+fn so_term(c: &str) -> &'static str {
+    let l = c.to_ascii_lowercase();
+    if l.starts_with("ltr/copia") { "Copia_LTR_retrotransposon" }
+    else if l.starts_with("ltr/gypsy") { "Gypsy_LTR_retrotransposon" }
+    else if l.starts_with("ltr") { "LTR_retrotransposon" }
+    else if l.starts_with("line") { "LINE_element" }
+    else if l.starts_with("sine") { "SINE_element" }
+    else if l.contains("helitron") { "helitron" }
+    else if l.starts_with("dna") || l.starts_with("tir") { "terminal_inverted_repeat_element" }
+    else if l.starts_with("pararetro") { "endogenous_retroviral_sequence" }
+    else if l.starts_with("satellite") { "satellite_DNA" }
+    else if l.starts_with("simple") { "microsatellite" }
+    else if l.starts_with("low") { "low_complexity_region" }
+    else if l.starts_with("rrna") { "rRNA_gene" }
+    else { "repeat_region" }
+}
+
+/// Class label of a tandem array that no library model describes.
+pub fn array_class(a: &Array) -> &'static str { if a.period < 10 { "Simple_repeat" } else { "Satellite" } }
+
+struct Row { iv: Iv, rev: bool, name: String, class: String, score: i32, div: f32, ms: u32, me: u32, mlen: u32, copy: u32, attrs: String }
+
+fn rows(r: &Results) -> Vec<Row> {
+    let mut v: Vec<Row> = vec![];
+    for a in r.annots {
+        let m = &r.models[a.model as usize];
+        v.push(Row { iv: a.iv, rev: a.rev, name: m.id.clone(), class: m.class.clone(), score: a.score, div: a.div, ms: a.ms, me: a.me, mlen: m.cons.len() as u32, copy: a.copy,
+            attrs: format!("Insertion=I{};Nesting={}", a.copy, a.nest) });
+    }
+    let mut covered = Mask::new(r.g.span());
+    for a in r.annots { covered.set(a.iv); }
+    let base = r.annots.iter().map(|a| a.copy + 1).max().unwrap_or(0);
+    let mut n = 0;
+    for a in r.arrays.iter().chain(r.simple) {
+        // arrays already labelled through a satellite family are not listed twice
+        if covered.frac(a.iv) > 0.5 { continue; }
+        covered.set(a.iv);
+        let u = decode(&a.unit);
+        let name = if a.unit.len() <= 12 { format!("({u})n") } else { format!("tandem_{}bp", a.period) };
+        v.push(Row { iv: a.iv, rev: false, name, class: array_class(a).into(), score: a.score, div: 1.0 - a.ident, ms: 1, me: a.iv.len(), mlen: a.iv.len(), copy: base + n,
+            attrs: format!("Period={};Copies={:.1}{}", a.period, a.copies, if a.unit.len() > 12 && a.unit.len() <= 400 { format!(";Unit={u}") } else { String::new() }) });
+        n += 1;
+    }
+    for &iv in r.low {
+        if covered.frac(iv) > 0.5 { continue; }
+        v.push(Row { iv, rev: false, name: "low_complexity".into(), class: "Low_complexity".into(), score: iv.len() as i32, div: 0.0, ms: 1, me: iv.len(), mlen: iv.len(), copy: base + n, attrs: String::new() });
+        n += 1;
+    }
+    v.sort_by(|a, b| (a.iv, &a.name).cmp(&(b.iv, &b.name)));
+    v
+}
+
+pub fn write_all(r: &Results, prefix: &str, mask: bool) -> std::io::Result<()> {
+    let rows = rows(r);
+    let g = r.g;
+
+    let mut o = Out::new(format!("{prefix}.gff3"))?;
+    writeln!(o.w, "##gff-version 3")?;
+    for (n, l) in g.names.iter().zip(&g.lens) { writeln!(o.w, "##sequence-region {n} 1 {l}")?; }
+    for (i, x) in rows.iter().enumerate() {
+        let (s, p) = g.local(x.iv.s);
+        writeln!(o.w, "{}\trefrain\t{}\t{}\t{}\t{}\t{}\t.\tID=R{};Name={};Classification={};Target={} {} {};Divergence={:.3}{}{}",
+            g.names[s], so_term(&x.class), p + 1, p + x.iv.len(), x.score, if x.rev { '-' } else { '+' }, i + 1, x.name, x.class, x.name, x.ms.max(1), x.me, x.div,
+            if x.attrs.is_empty() { "" } else { ";" }, x.attrs)?;
+    }
+    o.done()?;
+
+    let mut o = Out::new(format!("{prefix}.out"))?;
+    writeln!(o.w, "   SW   perc perc perc  query     position in query           matching   repeat          position in repeat\nscore   div. del. ins.  sequence  begin end          (left)   repeat     class/family  begin  end    (left)  ID\n")?;
+    for x in &rows {
+        let (s, p) = g.local(x.iv.s);
+        let (b, e) = (p + 1, p + x.iv.len());
+        let left = format!("({})", x.mlen.saturating_sub(x.me));
+        let (c1, c2, c3) = if x.rev { (left, x.me.to_string(), x.ms.to_string()) } else { (x.ms.to_string(), x.me.to_string(), left) };
+        writeln!(o.w, "{:>6} {:>5.1}  0.0  0.0  {} {} {} ({}) {} {} {} {} {} {} {}", x.score, x.div * 100.0, g.names[s], b, e, g.lens[s] - e, if x.rev { 'C' } else { '+' }, x.name, x.class, c1, c2, c3, x.copy + 1)?;
+    }
+    o.done()?;
+
+    let mut o = Out::new(format!("{prefix}.library.fasta"))?;
+    for m in r.models { write_fasta(&mut o.w, &format!("{}#{} confidence={:.2} independent_copies={}", m.id, m.class, m.ev.confidence, m.ev.independent), &m.cons)?; }
+    o.done()?;
+
+    // per-family table
+    let mut fam: Vec<(u64, std::collections::HashSet<u32>, f64)> = vec![Default::default(); r.models.len()];
+    for a in r.annots { let f = &mut fam[a.model as usize]; f.0 += a.iv.len() as u64; f.1.insert(a.copy); f.2 += a.div as f64 * a.iv.len() as f64; }
+    let mut o = Out::new(format!("{prefix}.families.tsv"))?;
+    writeln!(o.w, "family\tclass\tlength\tinsertions\tbases\tmean_divergence\tconfidence\tindependent_copies\tfull_length\ttsd_length\ttsd_llr\tedge5_llr\tedge3_llr\ttir_length\tltr_length\tdomains\tnotes")?;
+    for (m, f) in r.models.iter().zip(&fam) {
+        let mut d: Vec<String> = vec![];
+        for x in &m.domains { let s = format!("{}:{}", x.class, x.role); if !d.contains(&s) { d.push(s); } }
+        writeln!(o.w, "{}\t{}\t{}\t{}\t{}\t{:.4}\t{:.2}\t{}\t{}\t{}\t{:.1}\t{:.1}\t{:.1}\t{}\t{}\t{}\t{}", m.id, m.class, m.cons.len(), f.1.len(), f.0, if f.0 > 0 { f.2 / f.0 as f64 } else { 0.0 },
+            m.ev.confidence, m.ev.independent, m.ev.full_length, m.ev.tsd_len, m.ev.tsd_llr, m.ev.edge5_llr, m.ev.edge3_llr, m.ev.tir_len, m.ev.ltr_len, d.join(","), m.ev.notes.join("; "))?;
+    }
+    o.done()?;
+
+    let mut o = Out::new(format!("{prefix}.summary.txt"))?;
+    o.w.write_all(summary(r, &rows).as_bytes())?;
+    o.done()?;
+
+    if mask {
+        let mut m = Mask::new(g.span());
+        for x in &rows { m.set(x.iv); }
+        let mut o = Out::new(format!("{prefix}.masked.fasta"))?;
+        let mut line = Vec::with_capacity(81);
+        for i in 0..g.names.len() {
+            writeln!(o.w, ">{}", g.names[i])?;
+            let (s, e) = (g.offs[i] as usize, (g.offs[i] + g.lens[i]) as usize);
+            for c in (s..e).step_by(80) {
+                line.clear();
+                for p in c..(c + 80).min(e) { let b = DEC[g.codes[p] as usize]; line.push(if m.get(p) { b.to_ascii_lowercase() } else { b }); }
+                line.push(b'\n');
+                o.w.write_all(&line)?;
+            }
+        }
+        o.done()?;
+    }
+    Ok(())
+}
+
+fn summary(r: &Results, rows: &[Row]) -> String {
+    use std::fmt::Write;
+    let n = r.g.acgt().max(1) as f64;
+    let mut t: BTreeMap<&str, BTreeMap<&str, (std::collections::HashSet<u32>, u64)>> = BTreeMap::new();
+    let mut m = Mask::new(r.g.span());
+    let mut inter = Mask::new(r.g.span());
+    for x in rows {
+        let top = x.class.split('/').next().unwrap();
+        let e = t.entry(top).or_default().entry(&x.class).or_default();
+        e.0.insert(x.copy); e.1 += x.iv.len() as u64;
+        m.set(x.iv);
+        if !matches!(top, "Satellite" | "Simple_repeat" | "Low_complexity") { inter.set(x.iv); }
+    }
+    let mut s = String::new();
+    let _ = writeln!(s, "sequences: {}\ntotal length: {} bp ({} bp excluding N)\nGC: {:.2} %\nfamilies: {}\n", r.g.names.len(), r.g.total(), r.g.acgt(), r.g.gc() * 100.0, r.models.len());
+    let _ = writeln!(s, "{:<28}{:>12}{:>16}{:>10}", "class", "insertions", "bases", "% genome");
+    for (top, sub) in &t {
+        let (c, b) = sub.values().fold((0, 0), |a, x| (a.0 + x.0.len(), a.1 + x.1));
+        let _ = writeln!(s, "{top:<28}{c:>12}{b:>16}{:>10.2}", b as f64 / n * 100.0);
+        if sub.len() > 1 || !sub.contains_key(top) { for (k, x) in sub { let _ = writeln!(s, "  {k:<26}{:>12}{:>16}{:>10.2}", x.0.len(), x.1, x.1 as f64 / n * 100.0); } }
+    }
+    let _ = writeln!(s, "\ninterspersed repeats: {} bp ({:.2} %)\nall repeats: {} bp ({:.2} %)", inter.count(), inter.count() as f64 / n * 100.0, m.count(), m.count() as f64 / n * 100.0);
+    s
+}

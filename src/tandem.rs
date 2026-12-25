@@ -97,6 +97,21 @@ pub fn canonical(u: &[u8]) -> Vec<u8> {
     best.unwrap()
 }
 
+/// Low-complexity sequence that is not periodic enough to be a tandem repeat: windows whose base and
+/// dinucleotide composition is far from the genome's own.
+pub fn low_complexity(g: &Genome, sc: &Scoring, known: &Mask) -> Vec<Iv> {
+    const W: usize = 40;
+    const NEED: i32 = 230; // score units (23 nats)
+    let v: Vec<Iv> = tiles(g, 1 << 20, 0).into_par_iter().flat_map_iter(|(s, e, _, _)| {
+        let c = g.slice(Iv::new(s, e));
+        (0..c.len().saturating_sub(W)).step_by(8).filter_map(|i| {
+            let iv = Iv::new(s + i as u32, s + (i + W) as u32);
+            (known.count_in(iv) == 0 && composition_bonus(&c[i..i + W], &sc.bg, sc.unit) >= NEED).then_some(iv)
+        }).collect::<Vec<_>>()
+    }).collect();
+    merge(v, 0)
+}
+
 const K: usize = 8;
 
 /// Minisatellites and satellites with periods above the microsatellite range.

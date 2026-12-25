@@ -1,7 +1,9 @@
 pub mod align;
+pub mod coding;
 pub mod denovo;
 pub mod family;
 pub mod index;
+pub mod output;
 pub mod seq;
 pub mod tandem;
 pub mod types;
