@@ -260,7 +260,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
             n.ev.notes.extend(std::mem::take(&mut m.ev.notes));
             if m.class != "Unknown" { n.class = m.class.clone(); }
             *m = n;
-            judge(m, &fam.copies, None);
+            let copies = if m.cons == fam.cons { fam.copies } else { f.search(&m.cons, Some(&tmask), &so).0 };
+            judge(m, &copies, None);
         }
         // it was accepted as a part, and stays so
         m.ev.confidence = m.ev.confidence.max(trust);
