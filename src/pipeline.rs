@@ -196,13 +196,18 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     // rewriting a consensus invalidates what was known about its ends
     let (mut models, feats): (Vec<Model>, Vec<(String, Vec<Copy>)>) = models.into_par_iter().with_max_len(2).map(|mut m| {
         let (mut copies, searched) = f.search(&m.cons, Some(&tmask), &so);
-        if m.ev.confidence == 0.0 && copies.len() >= 2 {
+        // with better ends, a second look finds what the first missed, and calls that the ends alone
+        // supported have to stand it
+        let (stale, weak) = (m.ev.confidence == 0.0, m.domains.is_empty() && ["Unknown", "SINE/Unknown", "LINE/Unknown"].contains(&m.class.as_str()));
+        if (stale || weak) && copies.len() >= 2 {
             let fam = Family { cons: m.cons.clone(), copies, searched, left: Boundary::default(), right: Boundary::default() };
             let mut n = describe(&f, &db, m.id.clone(), &fam, &tmask);
-            n.ev.notes.extend(m.ev.notes);
-            if n.class == "Unknown" { n.class = m.class; }
-            copies = if n.cons == fam.cons { fam.copies } else { f.search(&n.cons, Some(&tmask), &so).0 };
-            m = n;
+            if weak && !stale && n.class == "Unknown" { m.class = n.class; copies = fam.copies; } else {
+                n.ev.notes.extend(m.ev.notes);
+                if n.class == "Unknown" && !weak { n.class = m.class; }
+                copies = if n.cons == fam.cons { fam.copies } else { f.search(&n.cons, Some(&tmask), &so).0 };
+                m = n;
+            }
         }
         // models from which an insertion was cut lost their domains with it
         if m.domains.is_empty() {
@@ -236,14 +241,20 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     dump("4described", &models);
     // composites first, so that they do not pass on a wrong class
     let changed = hotspots::overrule(&mut models, gc);
+    let mut hit = vec![false; models.len()];
     if !changed.is_empty() {
         log.say(format!("{} LTR elements known from one or two copies freed of parts of other families", changed.len()));
-        let mut hit = vec![false; models.len()];
         for i in changed { hit[i] = true; }
-        models.par_iter_mut().zip(hit).filter(|x| x.1).for_each(|(m, _)| {
+        models.par_iter_mut().zip(&hit).filter(|x| *x.1).for_each(|(m, _)| {
             m.domains = db.search(&m.cons, 1e-3, 1e6);
             m.class = protein::classify(&m.domains, m.cons.len()).map(|x| x.0).filter(|c| c.starts_with("LTR") || c.starts_with("Pararetro")).unwrap_or("LTR/Unknown".into());
         });
+    }
+    // families that share an end share a class, whatever lies between their ends
+    let copies: Vec<&[Copy]> = feats.iter().zip(&hit).map(|(x, h)| if *h { &[][..] } else { &x.2[..] }).collect();
+    let named = termini::pool(&f, &models, &copies, &tmask, &|s| log.say(s));
+    for i in 0..models.len() {
+        if let Some((c, from)) = &named[i] { let why = format!("ends as {}", models[*from].id); models[i].class = c.clone(); models[i].ev.notes.push(why); }
     }
     let n = relate::transfer(&mut models, gc, 3);
     log.say(format!("{} families in the library; class of {n} from relatives", models.len()));
