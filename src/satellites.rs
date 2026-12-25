@@ -8,6 +8,7 @@ use crate::seq::*;
 use crate::tandem::{self, Array};
 use crate::types::*;
 use rayon::prelude::*;
+use std::collections::HashMap;
 
 /// Bases a unit needs across the genome, or in one array, to be called a satellite.
 const TOTAL: u64 = 10_000;
@@ -33,7 +34,7 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
     let f = Finder { g: &lib, ix: &ix, sc: Scoring::new(0.2, g.gc()) };
     let so = SearchOpts { min_score: 200, max_evalue: 1e-3, max_seeds: usize::MAX, max_masked: 1.0, ..Default::default() };
     // related units of every array: most of the longer unit aligns
-    let near: Vec<Vec<usize>> = ord.par_iter().map(|&i| {
+    let near = |i: usize| -> Vec<usize> {
         let unit = &arrays[i].unit;
         let mut v: Vec<usize> = f.search(&turns(unit), None, &so).0.iter().filter_map(|c| {
             let j = lib.seq_of(c.iv.s);
@@ -43,17 +44,28 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
         v.sort_unstable();
         v.dedup();
         v
-    }).collect();
+    };
     let mut taken = vec![false; ord.len()];
     let mut out = vec![];
     // the longest array left leads the next family
+    // only leaders need their relatives: comparing every array with every other would take time and
+    // memory with the square of the number of arrays of one satellite
+    let (mut ready, mut at, mut size): (HashMap<usize, Vec<usize>>, usize, usize) = (HashMap::new(), 0, 1);
     for a in 0..ord.len() {
         if taken[a] { continue; }
+        if a >= at {
+            let mut next = vec![];
+            at = a;
+            while at < ord.len() && next.len() < size { if !taken[at] { next.push(at); } at += 1; }
+            ready = next.into_par_iter().with_max_len(1).map(|k| (k, near(ord[k]))).collect();
+            size = (2 * size).min(64);
+        }
+        let kin = ready.remove(&a).unwrap_or_default();
         taken[a] = true;
         let seed = &arrays[ord[a]];
         let (mut bases, mut n, mut top) = (0u64, 0u32, 0);
         let mut long = 0;
-        for j in std::iter::once(a).chain(near[a].iter().copied().filter(|&j| j != a)) {
+        for j in std::iter::once(a).chain(kin.iter().copied().filter(|&j| j != a)) {
             if j != a && taken[j] { continue; }
             taken[j] = true;
             let x = &arrays[ord[j]];

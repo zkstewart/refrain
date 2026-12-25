@@ -511,7 +511,7 @@ impl Search<'_> {
             let s: i32 = q[a..a + n as usize].iter().zip(&t[p as usize..e as usize]).map(|(&a, &b)| sc.m[a as usize][b as usize]).sum();
             if cur == 0 { from = p; }
             cur = (cur + s - top.get((p / BIN).wrapping_sub(base) as usize).map_or(0, |t| t * n / BIN as i32)).max(0);
-            if cur > gain { gain = cur; mid = (from + e) / 2; }
+            if cur > gain { gain = cur; mid = from + (e - from) / 2; }
             p = e;
         }
         (gain, mid)

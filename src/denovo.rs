@@ -44,6 +44,8 @@ fn seeds(f: &Finder, k: usize, min: u32, mask: &Mask) -> Vec<Seed> {
     let s = f.ix.k;
     let ext = k - s;
     let g = f.g;
+    let low = |x: u64| { let s: Vec<u8> = (0..k).map(|i| (x >> (2 * i)) as u8 & 3).collect(); tri_entropy(&s) < 2.6 };
+    // decided bucket by bucket: k-mers that occur twice by chance outnumber the seeds many times over
     let mut v: Vec<Seed> = (0..1usize << (2 * s)).into_par_iter().with_min_len(1 << 12).flat_map_iter(|b| {
         let mut e: Vec<u64> = f.ix.get(b).iter().filter_map(|&p| {
             let p = p as usize;
@@ -52,27 +54,19 @@ fn seeds(f: &Finder, k: usize, min: u32, mask: &Mask) -> Vec<Seed> {
         }).collect();
         e.sort_unstable();
         let mut o = vec![];
-        let mut i = 0;
-        while i < e.len() {
-            let j = i + e[i..].partition_point(|&y| y == e[i]);
-            o.push(Seed { x: (b as u64) << (2 * ext) | e[i], n: (j - i) as u32 });
-            i = j;
+        for r in e.chunk_by(|a, b| a == b) {
+            let (x, n) = ((b as u64) << (2 * ext) | r[0], r.len() as u32);
+            // with three or more copies one strand always repeats
+            if n < min.div_ceil(2) || low(x) { continue; }
+            let y = rc(x, k);
+            let m = if y == x { 0 } else { f.ix.get((y >> (2 * ext)) as usize).iter().filter(|&&p| { let p = p as usize; p + k <= g.span() && code(&g.codes[p..p + k]) == Some(y) && !mask.get(p) && !mask.get(p + k - 1) }).count() as u32 };
+            // the strand with more occurrences represents the seed; ties go to the smaller code
+            if m > n || (m == n && y < x) || n + m < min { continue; }
+            o.push(Seed { x, n: n + m });
         }
-        // singletons can still reach the threshold with their reverse strand, but only a repeated
-        // k-mer on at least one strand is kept: with three or more copies one strand always repeats
-        o.retain(|s| s.n >= min.div_ceil(2));
         o
     }).collect();
-    let low = |x: u64| { let s: Vec<u8> = (0..k).map(|i| (x >> (2 * i)) as u8 & 3).collect(); tri_entropy(&s) < 2.6 };
-    v.par_iter_mut().for_each(|s| {
-        if low(s.x) { s.n = 0; return; }
-        let r = rc(s.x, k);
-        if r == s.x { return; }
-        let m = f.ix.get((r >> (2 * ext)) as usize).iter().filter(|&&p| { let p = p as usize; p + k <= g.span() && code(&g.codes[p..p + k]) == Some(r) && !mask.get(p) && !mask.get(p + k - 1) }).count() as u32;
-        // the strand with more occurrences represents the seed; ties go to the smaller code
-        if m > s.n || (m == s.n && r < s.x) { s.n = 0; } else { s.n += m; }
-    });
-    v.retain(|s| s.n >= min);
+    v.shrink_to_fit();
     v.par_sort_unstable_by_key(|s| (std::cmp::Reverse(s.n), s.x));
     v
 }

@@ -271,7 +271,7 @@ fn confirm(g: &Genome, sc: &Scoring, o: &TandemOpts, b: Iv, at: u32, d: u32) -> 
 /// reduce units that are themselves repeats of a shorter one.
 fn unit_consensus(g: &Genome, sc: &Scoring, iv: Iv, d: u32) -> Option<(Vec<u8>, f32)> {
     let span = iv.len().min((d * 40).max(3000));
-    let s = (iv.s + iv.e) / 2 - span / 2;
+    let s = iv.s + iv.len() / 2 - span / 2;
     let t = g.slice(Iv::new(s, s + span));
     let mid = t.len() / 2;
     let at = mid.min(t.len() - d as usize);

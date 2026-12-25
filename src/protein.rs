@@ -586,6 +586,8 @@ impl Db {
         }
         let base = |p: u32| if mask.is_some_and(|m| m.get(p as usize)) { N } else { g.codes[p as usize] };
         let v: Vec<Vec<Domain>> = tiles.par_iter().map_init(Work::default, |w, &(core, t)| {
+            // gaps of an assembly take as long as sequence would
+            if (t.s..t.e).all(|p| base(p) > 3) { return vec![]; }
             let h = self.region((t.s..t.e).map(base), (t.s..t.e).rev().map(|p| comp(base(p))), t.len() as usize, max_evalue / z, true, w);
             self.prune(h).into_iter().map(|h| self.domain(h, t.s, z))
                 .filter(|d| { let c = d.s + (d.e - d.s) / 2; core.s <= c && c < core.e }).collect()

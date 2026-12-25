@@ -107,7 +107,7 @@ impl<'a> Finder<'a> {
                     let sco = sco - composition_bonus(&s[i0 - l..i0 + r], &self.sc.bg, self.sc.unit);
                     if sco < o.weak_hsp { continue; }
                     let (a, b) = (p + (k / 2) as u32 - l as u32, le);
-                    let mid = (a + b) / 2;
+                    let mid = a + (b - a) / 2;
                     hsp.push((a, b, sco, mid.wrapping_sub(d), mid));
                 }
             }

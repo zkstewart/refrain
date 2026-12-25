@@ -212,7 +212,11 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     // long, and they end up in chimeras with real ones
     let n = ex.len();
     let all: Vec<Model> = models.iter().cloned().chain(ex).collect();
-    let kin = confidence::kinship(&all, gc);
+    // proven families pass whatever they resemble; aligning them all with each other would take most
+    // of the time
+    let sure: Vec<bool> = all.iter().map(confidence::proven).collect();
+    let ask: Vec<bool> = sure.iter().enumerate().map(|(i, p)| i >= base && !p).collect();
+    let kin: Vec<Option<relate::Link>> = relate::links(&all, &ask, &sure, gc).into_iter().map(|v| v.into_iter().next()).collect();
     let ex: Vec<Model> = all.into_par_iter().zip(kin).enumerate().skip(base).with_max_len(8).filter_map(|(i, (m, kin))| {
         let c = &fams[i - base].copies;
         // copies are aligned to the consensus from before its ends were placed
@@ -350,6 +354,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let mut models = models;
     let rare = lowcopy::propose(&f, &db, &mask);
     log.say(format!("{} rare elements from their proteins", rare.len()));
+    drop((ix, fams, mask)); // four bytes per base and more, which the annotation can use
     models.extend(rare);
     if !user.is_empty() {
         // discovered families that the given library already describes give way to it
@@ -362,7 +367,6 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
     }
     models.extend(sats);
-    drop(ix); // large, and the final search has its own
     let mut annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
     if let Some(m) = &codons {
         let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);
