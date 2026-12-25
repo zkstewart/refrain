@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, hotspots, index::*, library, lowcopy, ltr, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, hotspots, index::*, library, lowcopy, ltr, ltrclass, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -221,12 +221,16 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         (m, (id, copies))
     }).unzip();
     let kin = confidence::kinship(&models, gc);
-    let feats: Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)> = models.par_iter_mut().zip(feats).zip(kin).with_max_len(4).map(|((m, (id, copies)), kin)| {
-        let gene = confidence::coding_share(g, codons.as_ref(), &copies);
-        let x = confidence::features(g, m, &copies, coding::selection(g, &m.cons, &copies).llr, gene, kin.as_ref());
+    let judge = |m: &mut Model, copies: &[Copy], kin: Option<&relate::Link>| {
+        let gene = confidence::coding_share(g, codons.as_ref(), copies);
+        let x = confidence::features(g, m, copies, coding::selection(g, &m.cons, copies).llr, gene, kin);
         // an intact LTR element is proven by its structure, unless it reads like a pair of host genes
         let own = if (gene < 0.2 || confidence::proven(m)) && m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence } else { 0.0 };
         m.ev.confidence = confidence::probability(&x).max(own);
+        x
+    };
+    let feats: Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)> = models.par_iter_mut().zip(feats).zip(kin).with_max_len(4).map(|((m, (id, copies)), kin)| {
+        let x = judge(m, &copies, kin.as_ref());
         (id, x, copies)
     }).collect();
     if let Ok(p) = std::env::var("REFRAIN_FEATURES") {
@@ -240,24 +244,50 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     }
     dump("4described", &models);
     // composites first, so that they do not pass on a wrong class
+    let mut copies: Vec<Vec<Copy>> = feats.into_iter().map(|x| x.2).collect();
+    // what is left of a model has the class of the proteins left in it
+    let renew = |m: &mut Model| {
+        m.domains = db.search(&m.cons, 1e-3, 1e6);
+        if m.class.starts_with("LTR") { m.class = protein::classify(&m.domains, m.cons.len()).map(|x| x.0).filter(|c| c.starts_with("LTR/") || c.starts_with("Pararetro")).unwrap_or("LTR/Unknown".into()); }
+    };
+    let flags = |v: &[usize], n: usize| { let mut h = vec![false; n]; for &i in v { h[i] = true; } h };
     let changed = hotspots::overrule(&mut models, gc);
-    let mut hit = vec![false; models.len()];
     if !changed.is_empty() {
         log.say(format!("{} LTR elements known from one or two copies freed of parts of other families", changed.len()));
-        for i in changed { hit[i] = true; }
-        models.par_iter_mut().zip(&hit).filter(|x| *x.1).for_each(|(m, _)| {
-            m.domains = db.search(&m.cons, 1e-3, 1e6);
-            m.class = protein::classify(&m.domains, m.cons.len()).map(|x| x.0).filter(|c| c.starts_with("LTR") || c.starts_with("Pararetro")).unwrap_or("LTR/Unknown".into());
-        });
+        let hit = flags(&changed, models.len());
+        models.par_iter_mut().zip(&mut copies).zip(hit).filter(|x| x.1).for_each(|((m, c), _)| { renew(m); *c = f.search(&m.cons, Some(&tmask), &so).0; });
     }
+    let old = models.len();
+    let (from, doubt) = ltrclass::dissect(&mut models, &copies, gc);
+    let cut = flags(&from, old);
+    log.say(format!("{} parts of other classes separated from {} families", from.len(), cut.iter().filter(|x| **x).count()));
+    models.par_iter_mut().zip(&cut).filter(|x| *x.1).for_each(|(m, _)| renew(m));
+    let trust: Vec<f32> = from.iter().map(|&i| models[i].ev.confidence).collect();
+    copies.extend(models[old..].par_iter_mut().zip(trust).with_max_len(1).map(|(m, trust)| {
+        let (mut copies, searched) = f.search(&m.cons, Some(&tmask), &so);
+        if copies.len() >= 2 {
+            let fam = Family { cons: m.cons.clone(), copies, searched, left: Boundary::default(), right: Boundary::default() };
+            let mut n = describe(&f, &db, m.id.clone(), &fam, &tmask);
+            n.ev.notes.extend(std::mem::take(&mut m.ev.notes));
+            if m.class != "Unknown" { n.class = m.class.clone(); }
+            *m = n;
+            copies = if m.cons == fam.cons { fam.copies } else { f.search(&m.cons, Some(&tmask), &so).0 };
+            judge(m, &copies, None);
+        }
+        // it was accepted as a part, and stays so
+        m.ev.confidence = m.ev.confidence.max(trust);
+        copies
+    }).collect::<Vec<_>>());
+    dump("5dissected", &models);
     // families that share an end share a class, whatever lies between their ends
-    let copies: Vec<&[Copy]> = feats.iter().zip(&hit).map(|(x, h)| if *h { &[][..] } else { &x.2[..] }).collect();
-    let named = termini::pool(&f, &models, &copies, &tmask, &|s| log.say(s));
-    for i in 0..models.len() {
-        if let Some((c, from)) = &named[i] { let why = format!("ends as {}", models[*from].id); models[i].class = c.clone(); models[i].ev.notes.push(why); }
+    let seen: Vec<&[Copy]> = copies.iter().enumerate().map(|(i, c)| if i < old && cut[i] { &[][..] } else { &c[..] }).collect();
+    let named = termini::pool(&f, &models, &seen, &tmask, &|s| log.say(s));
+    for (i, x) in named.into_iter().enumerate() {
+        if let Some((c, from)) = x { let why = format!("ends as {}", models[from].id); models[i].class = c; models[i].ev.notes.push(why); }
     }
-    let n = relate::transfer(&mut models, gc, 3);
-    log.say(format!("{} families in the library; class of {n} from relatives", models.len()));
+    let n = relate::transfer(&mut models, &doubt, gc, 3);
+    let e = ltrclass::classify(&mut models);
+    log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
     let (models, out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
     log.say(format!("{} families kept, {} left out as uncertain or host genes", models.len(), out.len()));
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;

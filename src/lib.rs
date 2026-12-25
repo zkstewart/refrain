@@ -12,6 +12,7 @@ pub mod index;
 pub mod library;
 pub mod lowcopy;
 pub mod ltr;
+pub mod ltrclass;
 pub mod output;
 pub mod pipeline;
 pub mod protein;

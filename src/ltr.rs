@@ -226,6 +226,13 @@ fn pbs_at(s: &[u8], ks: &[u32]) -> (u8, u8) {
     let Some(x) = pack(s) else { return (12, 0) };
     ks.iter().enumerate().map(|(i, k)| { let y = x ^ k; (((y | y >> 1) & 0x555555).count_ones() as u8, i as u8) }).min().unwrap_or((12, 0))
 }
+/// Best primer binding site at the start of an interior: mismatches, offset, and index of the site.
+pub fn primer(inner: &[u8]) -> Option<(u8, usize, u8)> {
+    let ks = pbs_kmers();
+    (0..=PBS_OFF).filter(|&o| o + 12 <= inner.len()).map(|o| { let (m, i) = pbs_at(&inner[o..o + 12], &ks); (m, o, i) }).min()
+}
+/// Amino acid of the tRNA behind a primer binding site.
+pub fn trna(i: u8) -> &'static str { PBS[i as usize].0.trim_start_matches('i') }
 /// Most purines in any 10 of the 15 bases before the end of `s`.
 fn purines(s: &[u8]) -> usize {
     let r = s.iter().rev().take(15).fold(0u32, |x, &c| x << 1 | (c == 0 || c == 2) as u32);
