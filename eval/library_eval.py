@@ -17,7 +17,8 @@ def fasta(p, skip):
     for l in open(p):
         if l[0] == ">":
             n = l[1:].split()[0]
-            if skip and any(s in n.lower() for s in skip): n = None
+            # compare the class after "#", not the whole name: "SINE/tRNA" is not a tRNA gene
+            if skip and "#" in n and n.split("#")[-1].lower().split("/")[0] in skip: n = None
             if n: L[n] = []
         elif n: L[n].append(l.strip())
     return {k: "".join(v) for k, v in L.items()}
@@ -33,7 +34,7 @@ def merge(iv):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--curated", required=True); p.add_argument("--pred", required=True)
-    p.add_argument("--skip", default="simple_repeat,low_complexity,satellite,rrna,trna", help="ignore names containing these")
+    p.add_argument("--skip", default="simple_repeat,low_complexity,satellite,rrna,trna,centro", help="top-level classes to ignore")
     p.add_argument("--threads", default="8"); p.add_argument("--by-class", action="store_true")
     a = p.parse_args(); sk = a.skip.split(",")
     C, P = fasta(a.curated, sk), fasta(a.pred, sk)
