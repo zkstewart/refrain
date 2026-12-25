@@ -48,8 +48,9 @@ pub fn transfer(models: &mut [Model], doubt: &[Vec<Iv>], gc: f64, rounds: usize)
     let mut doubt = doubt.to_vec();
     doubt.resize(models.len(), vec![]);
     for _ in 0..rounds {
-        let known: Vec<bool> = models.iter().map(|m| !vague(&m.class)).collect();
-        let unk: Vec<bool> = known.iter().map(|k| !k).collect();
+        // a gene may hold a transposon, which is no gene for that
+        let known: Vec<bool> = models.iter().map(|m| !vague(&m.class) && m.class != "host").collect();
+        let unk: Vec<bool> = models.iter().map(|m| vague(&m.class)).collect();
         // stretches that may not testify are blanked out while models are compared
         let hidden: Vec<usize> = (0..models.len()).filter(|&i| known[i] && !doubt[i].is_empty()).collect();
         let whole: Vec<Vec<u8>> = hidden.iter().map(|&i| models[i].cons.clone()).collect();
@@ -127,5 +128,25 @@ mod tests {
         assert_eq!(transfer(&mut m, &[vec![Iv::new(0, 900)]], 0.5, 3), 1);
         assert_eq!(m.iter().map(|m| m.class.as_str()).collect::<Vec<_>>(), ["DNA/hAT", "DNA/hAT", "Unknown", "Unknown"]);
         assert!(m.iter().all(|m| m.cons.iter().all(|&c| c < 4)));
+    }
+
+    #[test]
+    fn a_gene_with_a_mite_in_it_does_not_make_the_mite_a_gene() {
+        let mut r = Rng(9);
+        let mite = r.seq(400);
+        let gene = [r.seq(2000), r.mutate(&mite, 0.08, 0.0), r.seq(1500)].concat();
+        let mut m = vec![model("g", "host", gene), model("mite", "Unknown", mite)];
+        m[1].ev.independent = 500; m[1].ev.confidence = 1.0;
+        transfer(&mut m, &[], 0.5, 3);
+        assert_eq!(m[1].class, "Unknown");
+    }
+
+    #[test]
+    fn bare_orders_are_refined() {
+        let mut r = Rng(10);
+        let a = r.seq(3000);
+        let mut m = vec![model("a", "LINE/L1", a.clone()), model("b", "LINE/Unknown", r.mutate(&a[1000..2500], 0.08, 0.0)), model("c", "Unknown", r.mutate(&a[1200..2300], 0.08, 0.0))];
+        transfer(&mut m, &[], 0.5, 3);
+        assert_eq!(m[1].class, "LINE/L1");
     }
 }

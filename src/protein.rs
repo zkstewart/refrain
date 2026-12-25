@@ -976,6 +976,7 @@ pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<Strin
     let strength = 1.0 - (-(own.max(0.0)) / 15.0).exp();
     let small = if len > 0 && loci.iter().map(|(t, _)| (t.e - t.s) as usize).sum::<usize>() * 50 < len { 0.7 } else { 1.0 };
     let conf = post as f32 * strength * small * (own / (own + other + host).max(1.0));
+    if ["DNA", "LTR", "LINE", "SINE"].contains(&class.as_str()) { class += "/Unknown"; }
     Some((class, conf, why))
 }
 

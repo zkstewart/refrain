@@ -75,11 +75,12 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
         // without proteins it was the ends that gave the class
         let by_ends = m.class != "Unknown" && !m.class.starts_with("LTR") && !m.domains.iter().any(|d| d.class == m.class);
         for (k, w) in at.windows(2).enumerate() {
-            let class = if by_ends && (k == 0 || k + 2 == at.len()) { Some(m.class.clone()) } else if at.len() == 2 { (!vague(&m.class)).then(|| m.class.clone()) } else {
+            let edge = by_ends && (k == 0 || k + 2 == at.len());
+            let class = if edge { Some(m.class.clone()) } else if at.len() == 2 { (!vague(&m.class)).then(|| m.class.clone()) } else {
                 let d: Vec<Domain> = m.domains.iter().zip(&mids).filter(|x| (w[0]..w[1]).contains(x.1)).map(|x| x.0.clone()).collect();
                 protein::classify(&d, (w[1] - w[0]) as usize).filter(|(c, p, _)| *p >= 0.5 && (c.contains('/') || c == "Pararetrovirus") && !vague(c)).map(|x| x.0)
             };
-            let coded = class.is_some() && !by_ends;
+            let coded = class.is_some() && !edge;
             segs.push(Seg { m: i, s: w[0], e: w[1], class, coded, cross: j.get(k).map_or(0.0, |x| x.1) });
         }
     }
@@ -88,7 +89,7 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
     // short similarities count when they confirm what the model says
     for _ in 0..3 {
         let ask: Vec<bool> = segs.iter().zip(&split).map(|(x, s)| *s && x.class.is_none()).collect();
-        let tell: Vec<bool> = segs.iter().map(|x| x.class.as_deref().is_some_and(|c| !vague(c))).collect();
+        let tell: Vec<bool> = segs.iter().map(|x| x.class.as_deref().is_some_and(|c| !vague(c) && c != "host")).collect();
         let l = links(&as_models, &ask, &tell, gc);
         let mut set = vec![];
         for (i, v) in l.iter().enumerate() {
@@ -137,7 +138,7 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
         }
         // something has to be left that is what the model says it is
         if !vague(&c) && !v.iter().any(|x| x.class.as_deref() == Some(&c)) { continue; }
-        doubt[i] = v.iter().filter(|x| x.class.is_none()).map(|x| Iv::new(x.s, x.e)).collect();
+        doubt[i] = v.iter().filter(|x| x.class.is_none() || !vague(&c) && x.class.as_ref() != Some(&c)).map(|x| Iv::new(x.s, x.e)).collect();
         // several intact copies prove that it all belongs together, whatever it is
         if intact(&models[i]).is_some_and(|x| x >= 3) { continue; }
         let other = |x: &Seg| x.class.as_ref().is_some_and(|k| if vague(&c) || !k.contains('/') { order(k) != order(&c) } else { *k != c });
@@ -163,7 +164,9 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
                 // connected with nothing: an element, but not known which
                 l = k;
                 while l + 1 < v.len() && v[l + 1].class.is_none() && v[l].cross >= JOINED { l += 1; }
-                if rare && k > 0 && l + 1 < v.len() && v[k - 1].cross < JOINED && v[l].cross < JOINED { cuts.push((v[k].s, v[l].e, "Unknown".into())); }
+                // no insertion holds an edge of the LTRs around it
+                let edge = models[i].parts.iter().any(|p| { let x = match p.0 { Part::Ltr5 => p.2, Part::Ltr3 => p.1, _ => return false }; v[k].s + 30 < x && x + 30 < v[l].e });
+                if rare && !edge && k > 0 && l + 1 < v.len() && v[k - 1].cross < JOINED && v[l].cross < JOINED { cuts.push((v[k].s, v[l].e, "Unknown".into())); }
             } else { l = k; }
             k = l + 1;
         }
@@ -330,6 +333,50 @@ mod tests {
         let (mut v, c) = composite(&mut Rng(3));
         v[0].ev.notes[0] = "intact=4".into();
         assert!(dissect(&mut v, &c, 0.5).0.is_empty());
+    }
+
+    #[test]
+    fn interior_between_two_insertions_stays() {
+        // both LTRs (700) hold the same MITE at 200..450; copies of the element elsewhere lack it
+        let mut r = Rng(3);
+        let (ltr, inner, mite) = (r.seq(450), r.seq(6000), r.seq(250));
+        let l = [&ltr[..200], &mite, &ltr[200..]].concat();
+        let mut m = model("ltr", "LTR/Unknown", [&l[..], &inner, &l].concat());
+        m.parts = vec![(Part::Ltr5, 0, 700), (Part::Internal, 700, 6700), (Part::Ltr3, 6700, 7400)];
+        m.ev.notes = vec!["intact=1".into()];
+        let own = [copies(1, 0, 7400), copies(8, 0, 200), copies(60, 200, 450), copies(8, 450, 6900), copies(60, 6900, 7150), copies(8, 7150, 7400)].concat();
+        let mut v = vec![m];
+        dissect(&mut v, &[own], 0.5);
+        assert!(v[0].cons.len() >= 6500, "own interior cut out as {}", v[1].class);
+    }
+
+    #[test]
+    fn parts_of_another_class_do_not_testify() {
+        // a DNA/hAT model grown from many copies holds a part that resembles a Copia family
+        let mut r = Rng(5);
+        let (a, b, c) = (r.seq(2000), r.seq(500), r.seq(700));
+        let mut m = model("x", "DNA/hAT", [&a[..], &b, &c].concat());
+        m.domains = vec![domain("DNA/hAT", 400, 1400)];
+        let cop = model("copia", "LTR/Copia", [r.seq(3000), r.mutate(&b, 0.05, 0.0)].concat());
+        // z resembles only the rest of the foreign part
+        let z = model("z", "Unknown", r.mutate(&c, 0.05, 0.0));
+        let mut v = vec![m, cop, z];
+        let own = [copies(20, 0, 2000), copies(20, 2000, 3200)].concat();
+        let (_, doubt) = dissect(&mut v, &[own, vec![], vec![]], 0.5);
+        crate::relate::transfer(&mut v, &doubt, 0.5, 3);
+        assert_ne!(v[2].class, "DNA/hAT");
+    }
+
+    #[test]
+    fn inner_proteins_count_where_ends_gave_the_class() {
+        // class from the ends; the inner part encodes a Copia polyprotein and copies never cross
+        let mut r = Rng(6);
+        let mut m = model("x", "DNA/MULE-MuDR", r.seq(5000));
+        m.domains = vec![domain("LTR/Copia", 1500, 3500)];
+        let mut v = vec![m];
+        let own = [copies(20, 0, 1000), copies(20, 1000, 4000), copies(20, 4000, 5000)].concat();
+        let (from, doubt) = dissect(&mut v, &[own], 0.5);
+        assert!(!from.is_empty() || !doubt[0].is_empty());
     }
 
     /// Families of two superfamilies that differ in the ends of LTR and interior, a quarter of these

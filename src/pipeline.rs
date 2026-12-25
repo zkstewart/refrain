@@ -258,9 +258,18 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         models.par_iter_mut().zip(&mut copies).zip(hit).filter(|x| x.1).for_each(|((m, c), _)| { renew(m); *c = f.search(&m.cons, Some(&tmask), &so).0; });
     }
     let old = models.len();
-    let (from, doubt) = ltrclass::dissect(&mut models, &copies, gc);
+    let (mut from, mut doubt) = ltrclass::dissect(&mut models, &copies, gc);
     let cut = flags(&from, old);
     log.say(format!("{} parts of other classes separated from {} families", from.len(), cut.iter().filter(|x| **x).count()));
+    // most parts are known families
+    let new: Vec<bool> = (0..models.len()).map(|i| i >= old).collect();
+    let l = relate::links(&models, &new, &new.iter().map(|x| !x).collect::<Vec<_>>(), gc);
+    let keep: Vec<bool> = (0..models.len()).map(|i| !l[i].iter().any(|x| x.cover >= 0.8 && x.b != from[i - old] && models[x.b].class != "host")).collect();
+    let pick = |i: &mut usize| { *i += 1; keep[*i - 1] };
+    let (mut i, mut j, mut k) = (0, old, 0);
+    models.retain(|_| pick(&mut i));
+    from.retain(|_| pick(&mut j));
+    doubt.retain(|_| pick(&mut k));
     models.par_iter_mut().zip(&cut).filter(|x| *x.1).for_each(|(m, _)| renew(m));
     let trust: Vec<f32> = from.iter().map(|&i| models[i].ev.confidence).collect();
     copies.extend(models[old..].par_iter_mut().zip(trust).with_max_len(1).map(|(m, trust)| {
@@ -274,8 +283,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
             copies = if m.cons == fam.cons { fam.copies } else { f.search(&m.cons, Some(&tmask), &so).0 };
             judge(m, &copies, None);
         }
-        // it was accepted as a part, and stays so
-        m.ev.confidence = m.ev.confidence.max(trust);
+        // it was accepted as a part, and stays so; but a single stretch of unknown nature is no family
+        if copies.len() >= 2 || m.class != "Unknown" { m.ev.confidence = m.ev.confidence.max(trust); }
         copies
     }).collect::<Vec<_>>());
     dump("5dissected", &models);
@@ -285,6 +294,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     for (i, x) in named.into_iter().enumerate() {
         if let Some((c, from)) = x { let why = format!("ends as {}", models[from].id); models[i].class = c; models[i].ev.notes.push(why); }
     }
+    drop(copies);
     let n = relate::transfer(&mut models, &doubt, gc, 3);
     let e = ltrclass::classify(&mut models);
     log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
@@ -307,6 +317,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
     }
     models.extend(sats);
+    drop(ix); // large, and the final search has its own
     let mut annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
     if let Some(m) = &codons {
         let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);

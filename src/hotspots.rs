@@ -196,7 +196,9 @@ pub fn overrule(models: &mut [Model], gc: f64) -> Vec<usize> {
         for c in f.search(&m.cons, None, &so).0 {
             let iv = Iv::new(c.qs.max(inner.s), c.qe.min(inner.e));
             if iv.len() < 80 { continue; }
-            if models[strong[lib.seq_of(c.iv.s)]].class == m.class { own.push(iv); } else { other.push(iv); }
+            // a relative that would name an unclassified element is no intruder
+            let k = &models[strong[lib.seq_of(c.iv.s)]].class;
+            if *k == m.class || m.class == "LTR/Unknown" && k.starts_with("LTR/") { own.push(iv); } else { other.push(iv); }
         }
         let own = merge(own, 0);
         let mut o = vec![];
@@ -247,6 +249,24 @@ mod tests {
         a.ev.notes[0] = "intact=5".into();
         let mut v = vec![a, model("tir", "DNA/CMC-EnSpm", tir, 50)];
         assert!(overrule(&mut v, 0.5).is_empty());
+    }
+
+    #[test]
+    fn relatives_do_not_hollow_out_an_unclassified_element() {
+        let mut r = Rng(5);
+        let (ltr, body, ltr2) = (r.seq(400), r.seq(5000), r.seq(500));
+        let model = |id: &str, class: &str, cons: Vec<u8>, ind: u32| Model { id: id.into(), class: class.into(), cons, parts: vec![], domains: vec![], ev: Evidence { independent: ind, confidence: 1.0, ..Default::default() }, period: None };
+        let mut a = model("rare", "LTR/Unknown", [&ltr[..], &r.mutate(&body, 0.12, 0.005), &ltr].concat(), 1);
+        let n = a.cons.len() as u32;
+        a.parts = vec![(Part::Ltr5, 0, 400), (Part::Internal, 400, n - 400), (Part::Ltr3, n - 400, n)];
+        a.ev.notes.push("intact=2".into());
+        let mut b = model("common", "LTR/Gypsy", [&ltr2[..], &body, &ltr2].concat(), 40);
+        b.ev.notes.push("intact=12".into());
+        let mut v = vec![a, b];
+        overrule(&mut v, 0.5);
+        crate::relate::transfer(&mut v, &[], 0.5, 3);
+        assert!(v[0].cons.len() > 5000);
+        assert_eq!(v[0].class, "LTR/Gypsy");
     }
 
     #[test]
