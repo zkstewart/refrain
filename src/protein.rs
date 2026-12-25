@@ -544,9 +544,9 @@ impl Db {
         Ok(Db { prof, led })
     }
 
-    /// Number of profiles.
     /// Add the profiles of another database.
     pub fn extend(&mut self, o: Db) { self.prof.extend(o.prof); self.led.extend(o.led); }
+    /// Number of profiles.
     pub fn len(&self) -> usize { self.prof.len() }
     pub fn is_empty(&self) -> bool { self.prof.is_empty() }
 
@@ -650,32 +650,51 @@ impl Db {
             }
             seeds.sort_unstable_by_key(|x| (std::cmp::Reverse(x.score), x.prof, x.s));
             let mut done: HashMap<usize, Vec<usize>> = HashMap::new();
+            let note = |done: &mut HashMap<usize, Vec<usize>>, i: usize, h: &Hit| {
+                let (s, e) = if rev { (len - h.e, len - h.s) } else { (h.s, h.e) };
+                for b in s >> 10..=e >> 10 { done.entry(b).or_default().push(i); }
+            };
             let first = hits.len();
-            for q in &seeds {
-                let p = &self.prof[q.prof as usize];
-                let near = done.get(&(q.s >> 10)).into_iter().chain(done.get(&(q.e >> 10))).flatten();
-                let known = near.map(|&i| &hits[i]).any(|h| {
-                    let (s, e) = if rev { (len - h.e, len - h.s) } else { (h.s, h.e) };
-                    e.min(q.e).saturating_sub(s.max(q.s)) * 2 > (q.e - q.s).min(e - s)
-                        && (h.prof == q.prof || lean && (self.prof[h.prof as usize].class == p.class || (q.score as f32) < 0.4 * 40.0 * h.bits))
-                });
-                if known { continue; }
-                let reach = 3 * (p.m.min(REACH) + 20);
-                let from = hits.len();
-                self.align(q.prof, &st, (q.s, q.e), q.s.saturating_sub(reach), (q.e + reach).min(st.cod.len()), rev, len, pmax, w, &mut hits);
-                for i in from..hits.len() {
-                    let (s, e) = if rev { (len - hits[i].e, len - hits[i].s) } else { (hits[i].s, hits[i].e) };
-                    for b in s >> 10..=e >> 10 { done.entry(b).or_default().push(i); }
+            // Seeds that a hit already explains are set aside. That hit may itself be dropped for a better
+            // one which does not reach the seed, so they are looked at again with the hits that last.
+            let mut todo: Vec<&Seed> = seeds.iter().collect();
+            let mut lasting = vec![];
+            for _ in 0..4 {
+                let (mut wait, before) = (vec![], hits.len());
+                for q in todo {
+                    let p = &self.prof[q.prof as usize];
+                    let near = || done.get(&(q.s >> 10)).into_iter().chain(done.get(&(q.e >> 10))).flatten().filter(|&&i| {
+                        let h = &hits[i];
+                        let (s, e) = if rev { (len - h.e, len - h.s) } else { (h.s, h.e) };
+                        e.min(q.e).saturating_sub(s.max(q.s)) * 2 > (q.e - q.s).min(e - s)
+                    });
+                    if near().any(|&i| hits[i].prof == q.prof) { continue; }
+                    if lean && near().filter(|&&i| lasting.get(i - first) != Some(&false)).any(|&i| {
+                        // filter scores are in 1/40 bit and exceed the final ones by up to 25 bits
+                        let h = &hits[i];
+                        let least = if self.prof[h.prof as usize].class == p.class { h.bits + 25.0 } else { 0.4 * h.bits };
+                        (q.score as f32) < 40.0 * least
+                    }) { wait.push(q); continue; }
+                    let reach = 3 * (p.m.min(REACH) + 20);
+                    let from = hits.len();
+                    self.align(q.prof, &st, (q.s, q.e), q.s.saturating_sub(reach), (q.e + reach).min(st.cod.len()), rev, len, pmax, w, &mut hits);
+                    for i in from..hits.len() { note(&mut done, i, &hits[i]); }
                 }
-            }
-            // neighbouring seeds of one profile may have led to the same alignment
-            let mut new = hits.split_off(first);
-            new.sort_by(|a, b| (a.prof, a.s).cmp(&(b.prof, b.s)).then(b.bits.total_cmp(&a.bits)));
-            for h in new {
-                match hits[first..].last_mut() {
-                    Some(l) if l.prof == h.prof && h.s < l.e && (l.e.min(h.e) - h.s) * 2 > (h.e - h.s).min(l.e - l.s) => if h.bits > l.bits { *l = h; },
-                    _ => hits.push(h),
+                if hits.len() == before { break; }
+                // neighbouring seeds of one profile may have led to the same alignment
+                let mut new = hits.split_off(first);
+                new.sort_by(|a, b| (a.prof, a.s).cmp(&(b.prof, b.s)).then(b.bits.total_cmp(&a.bits)));
+                for h in new {
+                    match hits[first..].last_mut() {
+                        Some(l) if l.prof == h.prof && h.s < l.e && (l.e.min(h.e) - h.s) * 2 > (h.e - h.s).min(l.e - l.s) => if h.bits > l.bits { *l = h; },
+                        _ => hits.push(h),
+                    }
                 }
+                if wait.is_empty() { break; }
+                done.clear();
+                for (i, h) in hits.iter().enumerate().skip(first) { note(&mut done, i, h); }
+                lasting = self.lasting(&hits[first..]);
+                todo = wait;
             }
         }
         self.join(hits)
@@ -751,25 +770,34 @@ impl Db {
     }
 
     /// Of overlapping hits keep the best of each class, and drop those far weaker than the best.
-    fn prune(&self, mut v: Vec<Hit>) -> Vec<Hit> {
-        v.sort_by(|a, b| b.bits.total_cmp(&a.bits).then((a.prof, a.s, a.rev).cmp(&(b.prof, b.s, b.rev))));
-        let mut keep: Vec<Hit> = vec![];
+    fn prune(&self, v: Vec<Hit>) -> Vec<Hit> {
+        let k = self.lasting(&v);
+        let mut keep: Vec<Hit> = v.into_iter().zip(k).filter(|x| x.1).map(|x| x.0).collect();
+        keep.sort_by_key(|h| (h.s, h.e, h.prof));
+        keep
+    }
+
+    /// Which hits `prune` keeps.
+    fn lasting(&self, v: &[Hit]) -> Vec<bool> {
+        let mut order: Vec<usize> = (0..v.len()).collect();
+        order.sort_by(|&a, &b| { let (a, b) = (&v[a], &v[b]); b.bits.total_cmp(&a.bits).then((a.prof, a.s, a.rev).cmp(&(b.prof, b.s, b.rev))) });
+        let mut keep = vec![false; v.len()];
         // kept hits by 1-kb bin, so that long stretches stay linear
         let mut bins: HashMap<usize, Vec<usize>> = HashMap::new();
-        'h: for h in v {
+        'h: for x in order {
+            let h = &v[x];
             for b in h.s >> 10..=h.e >> 10 {
                 for &i in bins.get(&b).map_or(&[][..], |x| x) {
-                    let k = &keep[i];
+                    let k = &v[i];
                     let ov = h.e.min(k.e).saturating_sub(h.s.max(k.s));
                     if ov * 2 < (h.e - h.s).min(k.e - k.s) { continue; }
                     let same = self.prof[h.prof as usize].class == self.prof[k.prof as usize].class;
                     if (same && h.rev == k.rev) || h.bits < k.bits * if h.rev == k.rev { 0.5 } else { 0.8 } { continue 'h; }
                 }
             }
-            for b in h.s >> 10..=h.e >> 10 { bins.entry(b).or_default().push(keep.len()); }
-            keep.push(h);
+            for b in h.s >> 10..=h.e >> 10 { bins.entry(b).or_default().push(x); }
+            keep[x] = true;
         }
-        keep.sort_by_key(|h| (h.s, h.e, h.prof));
         keep
     }
 }
@@ -862,6 +890,12 @@ pub fn loci(g: &Genome, domains: &[Domain], gap: u32) -> Vec<Locus> {
 /// Order a class belongs to; classes of one order may be merged to it when they cannot be told apart.
 fn parent(c: &str) -> &str { if c == "Pararetrovirus" { "Pararetrovirus" } else { c.split('/').next().unwrap_or(c) } }
 
+/// Whether class `c` is `general` or one of its members: "LINE/I-Jockey" is in "LINE/I" and in "LINE",
+/// but "DNA/PIF-Harbinger" is not in "DNA/P".
+fn within(c: &str, general: &str) -> bool {
+    c.strip_prefix(general).is_some_and(|r| r.is_empty() || r.starts_with(['/', '-']) || general == "LTR/ERV")
+}
+
 /// Class of an element or consensus of `len` bases from its domains, with a confidence in 0..1 and
 /// the reasons. `None` without informative domains; "host" when ordinary genes explain them better.
 pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<String>)> {
@@ -907,7 +941,7 @@ pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<Strin
             if t.class == "host" { continue; }
             let sp = v.iter().filter(|d| !VAGUE.contains(&d.class.as_str()) && d.class != "host").map(|d| d.bits).fold(0f32, f32::max);
             // a match to a general class ("LINE") also supports its members
-            let b = v.iter().filter(|d| c.starts_with(d.class.as_str())).map(|d| d.bits).fold(0f32, f32::max);
+            let b = v.iter().filter(|d| within(c, &d.class)).map(|d| d.bits).fold(0f32, f32::max);
             s -= ((sp - b) as f64 * 0.5).min(40.0);
         }
         let ltr = matches!(c, "LTR/Gypsy" | "LTR/Pao" | "LTR/ERV");
@@ -1041,6 +1075,36 @@ mod tests {
         assert_eq!(class_of(&element(&[&hat], &mut r)), "DNA/hAT");
         assert_eq!(class_of(&element(&[&kin], &mut r)), "host");
         assert_eq!(class_of(&element(&[], &mut r)), "-");
+    }
+    #[test]
+    fn a_beaten_hit_hides_nothing() {
+        // three domains of one class: the second overlaps both others, scores between them and is pruned
+        let db = Db::bundled();
+        let p = |n: &str| db.prof.iter().find(|p| p.name == n).unwrap();
+        let mut r = Rng(6);
+        let gene = |p: &Profile, k: std::ops::RangeInclusive<usize>, r: &mut Rng| -> Vec<u8> {
+            k.flat_map(|k| {
+                let a = (0..20).max_by(|&a, &b| p.mat[a * (p.m + 1) + k].total_cmp(&p.mat[b * (p.m + 1) + k])).unwrap();
+                let c: Vec<usize> = (0..64).filter(|&c| CODON[c] == a as u8).collect();
+                let c = c[r.below(c.len())];
+                [(c >> 4) as u8, (c >> 2 & 3) as u8, (c & 3) as u8]
+            }).collect()
+        };
+        let (short, mid, top) = (p("Transpos_assoc"), p("TPase.DNA_CMC-EnSpm.1"), p("TPase.DNA_CMC-EnSpm.3"));
+        let g = [gene(short, 1..=short.m, &mut r), gene(mid, 1..=mid.m / 2, &mut r), gene(top, 1..=top.m, &mut r)];
+        for pad in [0, 60, 120] {
+            let s = [r.seq(600 + pad), g.concat(), r.seq(600)].concat();
+            let d = db.search(&s, 1e-3, 1e5);
+            assert!(d.iter().any(|d| d.s.abs_diff(600 + pad as u32) < 30), "{pad} {d:?}");
+        }
+    }
+    #[test]
+    fn similar_names_are_not_related_classes() {
+        let d = |class: &str, bits: f32| Domain { name: class.into(), class: class.into(), role: "TPase".into(), s: 100, e: 700, rev: false, bits, evalue: 1e-20, cover: 0.9 };
+        assert_eq!(classify(&[d("DNA/P", 150.0), d("DNA/PIF-Harbinger", 90.0)], 900).unwrap().0, "DNA/P");
+        assert_eq!(classify(&[d("DNA/P", 150.0), d("DNA/PiggyBac", 80.0)], 900).unwrap().0, "DNA/P");
+        assert!(within("LINE/I-Jockey", "LINE/I") && within("LINE/L1", "LINE") && within("LTR/ERVK", "LTR/ERV") && within("LTR/ERV", "LTR/ERV"));
+        assert!(!within("DNA/PIF-Harbinger", "DNA/P") && !within("LINE", "LINE/L1"));
     }
     #[test]
     fn foreign_profile_names() {

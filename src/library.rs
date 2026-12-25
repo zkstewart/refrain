@@ -18,9 +18,11 @@ use std::collections::{HashMap, HashSet};
 pub struct Entry {
     pub model: Model,
     pub copies: Vec<Copy>,
-    /// blocks with a `block_hash` above this were not searched (very abundant families)
+    /// in blocks with a `block_hash` above this, abundant parts of the model were not searched for
     pub cut: u32,
     pub sup: Support,
+    /// encodes proteins of transposable elements; survives changes of the consensus
+    te: bool,
     /// for each copy, the genomic points `EDGE` bases inside the left and right model end (or `NONE`)
     inner: Vec<[u32; 2]>,
 }
@@ -40,6 +42,9 @@ pub struct Support {
     pub independent: u32,
     /// separate places in the genome: groups of copies further apart than `cluster_gap`
     pub clusters: u32,
+    /// the same where the model is well covered: at least a quarter of it is seen in this many places.
+    /// Unlike `clusters` it is not inflated by a small abundant repeat within a duplication
+    pub places: u32,
     /// the same with `NEAR`, the usual spacing in arrays of duplicated genes
     pub arrays: u32,
     /// -ln p of a target site duplication at the ends
@@ -80,28 +85,60 @@ pub fn from_family(id: String, fam: &Family) -> Model {
         ev: Evidence { independent: fam.copies.len() as u32, full_length: full, ..Default::default() } }
 }
 
-/// Seeds are limited so that an abundant family costs about as much as 150 complete copies; a sample
-/// of that size settles every question asked here. Chance seeds are allowed for on top, so that long
-/// rare models in large genomes are not subsampled.
-fn opts(f: &Finder, len: usize) -> SearchOpts {
-    let chance = 2.0 * len as f64 * f.ix.len() as f64 / 4f64.powi(f.ix.k as i32);
-    SearchOpts { max_seeds: 120_000 + (1.5 * chance) as usize, ..Default::default() }
+/// Copies of a sequence, best first, and the `block_hash` up to which they are complete.
+///
+/// Abundant sequence is searched in a sample of the genome that is large enough to settle every question
+/// asked here. What is not abundant is searched everywhere: a rare element that carries a piece of an
+/// abundant one would otherwise be judged by the few of its copies that happen to be in the sample.
+fn find(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, u32) {
+    /// k-mer matches per base of an abundant sequence that make a sufficient sample
+    const DEPTH: f64 = 60.0;
+    /// 64-kb blocks a sample has to contain
+    const BLOCKS: f64 = 60.0;
+    let k = f.ix.k;
+    let mut hits = vec![0usize; q.len()];
+    if q.len() >= k { for_kmers(q, 0..q.len() + 1 - k, k, |i, x| hits[i] = f.ix.get(x).len() + f.ix.get(rc_kmer(x, k)).len()); }
+    let tot: usize = hits.iter().sum();
+    let chance = 2.0 * f.ix.len() as f64 / 4f64.powi(k as i32);
+    // about as many seeds as 150 complete copies have, on top of chance matches
+    let most = 120_000 + (1.5 * chance * q.len() as f64) as usize;
+    let common = 40 + (2.0 * chance) as usize;
+    if tot <= most { return (f.search(q, mask, &SearchOpts { max_seeds: usize::MAX, ..Default::default() }).0, u32::MAX); }
+    // stretches in which k-mers are common on average, and what borders on them
+    let mut sum: Vec<usize> = Vec::with_capacity(hits.len() + 1);
+    sum.push(0);
+    for &h in &hits { sum.push(sum[sum.len() - 1] + h); }
+    let at = |i: usize| { let (a, b) = (i.saturating_sub(40), (i + 41).min(hits.len())); sum[b] - sum[a] > common * (b - a) };
+    let abundant = merge((0..hits.len()).filter(|&i| at(i)).map(|i| Iv::new((i as u32).saturating_sub(40), (i as u32 + 41).min(q.len() as u32))).collect(), 0);
+    let len: usize = abundant.iter().map(|i| i.len() as usize).sum();
+    let mut depth: Vec<usize> = abundant.iter().flat_map(|i| hits[i.s as usize..i.e as usize].iter().copied()).collect();
+    depth.sort_unstable();
+    let mut frac = most as f64 / tot as f64;
+    if let Some(&d) = depth.get(depth.len() / 4) { frac = frac.min((DEPTH / d.max(1) as f64).max(BLOCKS * 65536.0 / f.g.span() as f64)); }
+    let (mut v, frac) = f.search(q, mask, &SearchOpts { max_seeds: (tot as f64 * frac) as usize, ..Default::default() });
+    if len > 0 && q.len() >= len + 100 {
+        v.extend(f.search(q, mask, &SearchOpts { max_seeds: most, unseeded: abundant, ..Default::default() }).0);
+        v.sort_by_key(|c| (-c.score, c.iv.s, c.rev));
+        v = resolve(v);
+    }
+    (v, (frac * u32::MAX as f64) as u32)
 }
 
 fn copies_of(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, Vec<[u32; 2]>, u32) {
-    let (mut v, frac) = f.search(q, mask, &opts(f, q.len()));
+    let (mut v, cut) = find(f, q, mask);
     v.sort_unstable_by_key(|c| (c.iv, c.rev, c.qs));
     let n = q.len() as u32;
     let at = |c: &Copy, p: u32| if n > 2 * EDGE && c.qs + 8 <= p && c.qe >= p + 8 { c.locate(p) } else { NONE };
     let inner = v.iter().map(|c| [at(c, EDGE), at(c, n.saturating_sub(EDGE))]).collect();
     for c in &mut v { c.ops = vec![]; }
-    (v, inner, (frac * u32::MAX as f64) as u32)
+    (v, inner, cut)
 }
 
 /// Find the copies of a model and assess them.
 pub fn entry(f: &Finder, model: Model, mask: Option<&Mask>) -> Entry {
     let (copies, inner, cut) = copies_of(f, &model.cons, mask);
-    let mut e = Entry { model, copies, cut, sup: Support::default(), inner };
+    let te = codes_te(&model.domains);
+    let mut e = Entry { model, copies, cut, sup: Support::default(), te, inner };
     e.sup = assess(f, &e);
     e
 }
@@ -135,8 +172,8 @@ impl Union {
 }
 
 /// Number of groups of copies once those closer than `gap` are linked.
-fn clusters(copies: &[Copy], gap: u32) -> usize {
-    let mut p: Vec<u32> = copies.iter().map(|c| c.iv.s).collect();
+fn clusters<'c>(copies: impl IntoIterator<Item = &'c Copy>, gap: u32) -> usize {
+    let mut p: Vec<u32> = copies.into_iter().map(|c| c.iv.s).collect();
     p.sort_unstable();
     p.windows(2).filter(|w| w[1] - w[0] > gap).count() + !p.is_empty() as usize
 }
@@ -144,6 +181,9 @@ fn clusters(copies: &[Copy], gap: u32) -> usize {
 fn assess(f: &Finder, e: &Entry) -> Support {
     let n = e.model.cons.len() as u32;
     let mut s = Support { clusters: clusters(&e.copies, cluster_gap(f.g)) as u32, arrays: clusters(&e.copies, NEAR.min(cluster_gap(f.g))) as u32, ..Default::default() };
+    let mut at: Vec<u32> = (0..15u64).map(|i| ((2 * i + 1) * n as u64 / 30) as u32).map(|p| clusters(e.copies.iter().filter(|c| c.qs <= p && p < c.qe), cluster_gap(f.g)) as u32).collect();
+    at.sort_unstable();
+    s.places = at[at.len() * 3 / 4];
     let hit = |c: &Copy, left: bool| if left { c.qs <= TOL } else { c.qe + TOL >= n };
     for (i, left) in [(0, true), (1, false)] {
         let at: Vec<&Copy> = e.copies.iter().filter(|c| hit(c, left)).collect();
@@ -424,7 +464,7 @@ fn merge_with(v: Vec<Entry>, rel: Related) -> (Vec<Entry>, Related) {
     let quality = |e: &Entry| (e.sup.ends() + 0.5) * if e.sup.terminal() { 2.0 } else { 1.0 };
     let bases = |e: &Entry| e.copies.iter().map(|c| c.iv.len() as u64).sum::<u64>();
     let key: Vec<(f64, u64)> = v.par_iter().map(|e| (quality(e), bases(e))).collect();
-    order.sort_by(|&a, &b| vouched(&v[b]).cmp(&vouched(&v[a])).then(key[b].0.total_cmp(&key[a].0)).then(key[b].1.cmp(&key[a].1)).then(a.cmp(&b)));
+    order.sort_by(|&a, &b| settled(&v[b]).cmp(&settled(&v[a])).then(key[b].0.total_cmp(&key[a].0)).then(key[b].1.cmp(&key[a].1)).then(a.cmp(&b)));
     let mut kept = vec![false; v.len()];
     let mut v = v;
     for &a in &order {
@@ -461,7 +501,7 @@ fn contained_with(f: &Finder, v: Vec<Entry>, rel: Related) -> Vec<Entry> {
     let bases = |e: &Entry| e.copies.iter().map(|c| c.iv.len() as f64).sum::<f64>() / (e.cut.max(1) as f64 / u32::MAX as f64) * if e.sup.terminal() { 1.3 } else { 1.0 };
     let key: Vec<f64> = v.par_iter().map(bases).collect();
     let mut order: Vec<usize> = (0..v.len()).collect();
-    order.sort_by(|&a, &b| vouched(&v[b]).cmp(&vouched(&v[a])).then(key[b].total_cmp(&key[a])).then(a.cmp(&b)));
+    order.sort_by(|&a, &b| settled(&v[b]).cmp(&settled(&v[a])).then(key[b].total_cmp(&key[a])).then(a.cmp(&b)));
     // models that must not count as an explanation of `a`
     let apart: Vec<Vec<usize>> = (0..v.len()).into_par_iter().map(|a| {
         let n = v[a].model.cons.len();
@@ -474,18 +514,24 @@ fn contained_with(f: &Finder, v: Vec<Entry>, rel: Related) -> Vec<Entry> {
         let e = &v[a];
         let hot: Vec<&Entry> = apart[a].iter().filter(|&&b| kept[b]).map(|&b| &v[b]).collect();
         let far: Vec<u32> = hot.iter().map(|e| longest(e)).collect();
-        // only blocks that were searched for all related models can be compared
-        let cut = rel.of(a).iter().filter(|r| kept[r.b]).map(|r| v[r.b].cut).fold(e.cut, u32::min);
-        let whole = u32::MAX as f64 / cut.max(1) as f64;
+        // where a related model was not searched for, its copies are not painted; there it is taken to
+        // explain what it aligns to
+        let blind: Vec<(u32, Iv)> = rel.of(a).iter().filter(|r| kept[r.b] && v[r.b].cut < u32::MAX && !apart[a].contains(&r.b)).map(|r| (v[r.b].cut, r.ia)).collect();
         // copies not explained yet and their unexplained bases
-        let (mut n, mut bp) = (0, 0.0);
-        for c in e.copies.iter().filter(|c| block_hash(c.iv.s) <= cut) {
+        let (mut n, mut bp, mut known) = (0, 0.0, 0.0);
+        for c in &e.copies {
             let mut left = 1.0 - paint.frac(c.iv);
+            let h = block_hash(c.iv.s);
+            if blind.iter().any(|b| h > b.0) {
+                let p = blind.iter().filter(|b| h > b.0).map(|b| Iv::new(b.1.s.max(c.qs), b.1.e.min(c.qe))).collect();
+                left = left.min(1.0 - merge(p, 0).iter().map(|i| i.len()).sum::<u32>() as f64 / (c.qe - c.qs).max(1) as f64);
+            }
             if left < 0.5 && hot.iter().zip(&far).any(|(h, &l)| over(&h.copies, l, c.iv).any(|x| x.iv.overlap(&c.iv) * 2 > c.iv.len())) { left = 1.0; }
-            if left >= 0.5 { n += 1; bp += left * c.iv.len() as f64; }
+            if left >= 0.5 { n += 1; bp += left * c.iv.len() as f64; if h <= e.cut { known += left * c.iv.len() as f64; } }
         }
+        let bp = bp.max(known * (u32::MAX as f64 / e.cut.max(1) as f64));
         // a model has to explain clearly more sequence than it takes to write it down
-        kept[a] = if vouched(e) { bp * 2.0 >= e.model.cons.len() as f64 } else { n >= 3 && bp * whole >= WORTH * e.model.cons.len() as f64 };
+        kept[a] = if vouched(e) { bp * 2.0 >= e.model.cons.len() as f64 } else { n >= 3 && bp >= WORTH * e.model.cons.len() as f64 };
         if kept[a] { for c in &e.copies { paint.set(c.iv); } }
     }
     keep(v, &kept)
@@ -519,7 +565,7 @@ fn insertions(e: &Entry, reach: u32) -> Vec<(u32, u32)> {
 pub fn split_chimeras(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> Vec<Entry> {
     let cuts: Vec<Vec<usize>> = v.par_iter().map(|e| {
         let n = e.model.cons.len();
-        if n < 160 || e.copies.len() < 8 || vouched(e) { return vec![]; }
+        if n < 160 || e.copies.len() < 8 || settled(e) { return vec![]; }
         let mut h: Vec<(u32, u32)> = insertions(e, 300);
         let (mut st, mut en) = (vec![0u32; n + 1], vec![0u32; n + 1]);
         for c in &h { st[c.0 as usize] += 1; en[c.1 as usize] += 1; }
@@ -531,7 +577,15 @@ pub fn split_chimeras(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Strin
             let (s, t) = (near(&st, x), near(&en, x));
             if s.min(t) >= 5 {
                 let through = h.iter().take_while(|c| (c.0 as usize) + 40 <= x).filter(|c| c.1 as usize >= x + 40).count() as u32;
-                if through * 10 <= s.min(t) || through < 3 { o.push(x); x += 60; continue; }
+                if through * 10 <= s.min(t) || through < 3 {
+                    // both windows hold the most ends over a stretch centred on the junction
+                    let w = |y: usize| near(&st, y).min(near(&en, y));
+                    let y = x..=(x + 30).min(n - 60);
+                    let top = y.clone().map(w).max().unwrap_or(0);
+                    let p: Vec<usize> = y.filter(|&y| w(y) == top).collect();
+                    let at = p[p.len() / 2];
+                    o.push(at); x = at + 60; continue;
+                }
             }
             x += 6;
         }
@@ -543,7 +597,11 @@ pub fn split_chimeras(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Strin
     v.into_par_iter().zip(cuts).with_max_len(1).flat_map_iter(|(e, c)| {
         if c.is_empty() { return vec![e]; }
         let mut b = vec![0]; b.extend(c); b.push(e.model.cons.len());
-        b.windows(2).enumerate().map(|(i, w)| derived(f, &e.model, e.model.cons[w[0]..w[1]].to_vec(), &format!("{}", (b'a' + i as u8 % 26) as char), "part of a split chimera", mask)).filter(|e| e.copies.len() >= 3).collect()
+        b.windows(2).enumerate().map(|(i, w)| {
+            let mut x = derived(f, &e.model, e.model.cons[w[0]..w[1]].to_vec(), &format!("{}", (b'a' + i as u8 % 26) as char), "part of a split chimera", mask);
+            x.te = codes_te(&e.model.domains.iter().filter(|d| d.s as usize >= w[0] && d.e as usize <= w[1]).cloned().collect::<Vec<_>>());
+            x
+        }).filter(|e| e.copies.len() >= 3).collect()
     }).collect()
 }
 
@@ -565,7 +623,7 @@ pub fn unroll(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> V
     let o = v.into_par_iter().with_max_len(1).map(|e| {
         let q = &e.model.cons;
         let n = q.len();
-        if vouched(&e) { return e; }
+        if settled(&e) { return e; }
         let Some(l) = lag(q, &f.sc) else { return e };
         let d = (l.b.s - l.a.s) as usize; // period of the cycle
         // the repeat has to account for the whole consensus beyond one period
@@ -580,11 +638,13 @@ pub fn unroll(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> V
         let ((p, ns), (z, ne)) = (peak(&st), peak(&en));
         if ns < 3 || ne < 3 || (ns + ne) as usize * 5 < e.copies.len() { return e; }
         let ltr = (z + d - p) % d;
-        let at = |i: usize| q[if i < n { i } else { (i - d).min(n - 1) }];
+        // the consensus may break off within the repeat, so that more than one turn back is needed
+        let at = |i: usize| q[if i < n { i } else { i - (i - n + 1).div_ceil(d) * d }];
         let len = if ltr < 40 || ltr + 40 > d { d } else if (80..=d * 7 / 10).contains(&ltr) { d + ltr } else { return e };
         if n.abs_diff(len) < 30 && p < 30 { return e; }
         let c: Vec<u8> = (p..p + len).map(at).collect();
-        let x = derived(f, &e.model, polish(f, &c, mask), "u", "unrolled", mask);
+        let mut x = derived(f, &e.model, polish(f, &c, mask), "u", "unrolled", mask);
+        x.te = e.te;
         // the new form has to be seen complete
         if x.sup.full < 1.max(e.sup.full) && x.sup.reach[0].min(x.sup.reach[1]) < 3 { return e; }
         n0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -608,8 +668,10 @@ pub fn annotate_nested(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Stri
             let inside = r.ib.s >= 50 && r.ib.e as usize + 50 <= nb;
             // at an end of the host: keep them together if the pair is common compared with the element alone
             let x = if r.ib.s >= 50 { r.ib.s } else { r.ib.e };
-            let through = host.copies.iter().filter(|c| c.qs + 40 <= x && c.qe >= x + 40).count();
-            if inside || through * 7 <= e.copies.len() { cut[r.b].push((r.ib, a)); }
+            let both = e.cut.min(host.cut);
+            let seen = |c: &&Copy| block_hash(c.iv.s) <= both;
+            let through = host.copies.iter().filter(seen).filter(|c| c.qs + 40 <= x && c.qe >= x + 40).count();
+            if inside || through * 7 <= e.copies.iter().filter(seen).count() { cut[r.b].push((r.ib, a)); }
         }
     }
     let n = cut.iter().filter(|c| !c.is_empty()).count();
@@ -628,7 +690,8 @@ pub fn annotate_nested(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Stri
             o.extend_from_slice(&q[at..s.max(at)]);
             // the insertion duplicated its target site
             if let Some(k) = (4..=20).rev().find(|&k| s >= k && z + k <= q.len() && q[s - k..s] == q[z..z + k]) { z += k; }
-            gone.push((at.max(s) as u32, z as u32));
+            z = z.max(at);
+            gone.push((at.max(s).min(z) as u32, z as u32));
             at = z;
         }
         o.extend_from_slice(&q[at.min(q.len())..]);
@@ -638,6 +701,7 @@ pub fn annotate_nested(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Stri
         let m = |p: u32| p - gone.iter().map(|g| p.clamp(g.0, g.1) - g.0).sum::<u32>();
         x.model.parts = e.model.parts.iter().map(|p| (p.0, m(p.1), m(p.2))).filter(|p| p.2 > p.1).collect();
         x.model.domains = e.model.domains.iter().filter(|d| m(d.e) - m(d.s) == d.e - d.s).cloned().map(|mut d| { (d.s, d.e) = (m(d.s), m(d.e)); d }).collect();
+        x.te = codes_te(&x.model.domains);
         if vouched(&e) { x.model.ev = Evidence { notes: x.model.ev.notes, ..e.model.ev.clone() }; }
         (x.copies.len() >= 3 || vouched(&x)).then_some(x)
     }).collect()
@@ -658,7 +722,7 @@ struct Edge { x: u32, y: u32, n: u32, share: f64, gap: i64, at: (u32, u32), brid
 fn edges(f: &Finder, v: &[Entry]) -> Vec<Edge> {
     const LAP: i64 = 2_500;
     let apart = cluster_gap(f.g);
-    let mut ev: Vec<End> = v.par_iter().enumerate().filter(|x| !vouched(x.1)).flat_map_iter(|(i, e)| {
+    let mut ev: Vec<End> = v.par_iter().enumerate().filter(|x| !settled(x.1)).flat_map_iter(|(i, e)| {
         let n = e.model.cons.len() as u32;
         let tol = 30.min(n / 4);
         e.copies.iter().flat_map(move |c| {
@@ -758,7 +822,8 @@ pub fn join_fragments(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Strin
             let ids: Vec<&str> = p.iter().map(|&n| &v[n as usize / 2].model.id[..]).collect();
             let mut m = v[*big as usize / 2].model.clone();
             if m.class == "Unknown" { if let Some(n) = p.iter().find(|&&n| v[n as usize / 2].model.class != "Unknown") { m.class = v[*n as usize / 2].model.class.clone(); } }
-            let x = derived(f, &m, cons, "j", &format!("joined {}", ids.join("+")), mask);
+            let mut x = derived(f, &m, cons, "j", &format!("joined {}", ids.join("+")), mask);
+            x.te = p.iter().any(|&n| v[n as usize / 2].te);
             (weakest(&x) >= 3).then_some(x)
         }).collect();
         let mut gone = vec![false; v.len()];
@@ -777,7 +842,7 @@ pub fn join_fragments(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Strin
 
 /// Consensus of the copies of a sequence, over its whole length.
 fn polish(f: &Finder, q: &[u8], mask: &Mask) -> Vec<u8> {
-    let (v, _) = f.search(q, Some(mask), &opts(f, q.len()));
+    let (v, _) = find(f, q, Some(mask));
     Pileup::new(f.g, q.len(), &select(&v, q.len(), 60, 400)).consensus(q, 0, q.len())
 }
 
@@ -846,7 +911,7 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, which: impl Fn(&Entry) -> 
     };
     let mut v = v;
     let mut done = vec![false; v.len()];
-    let mut todo: Vec<usize> = (0..v.len()).filter(|&i| which(&v[i]) && !vouched(&v[i])).collect();
+    let mut todo: Vec<usize> = (0..v.len()).filter(|&i| which(&v[i]) && !settled(&v[i])).collect();
     todo.sort_by_key(|&i| (std::cmp::Reverse(bases(&v[i])), i));
     let mut seen: HashSet<u32> = HashSet::new();
     let (mut n, mut same) = (0, 0);
@@ -865,7 +930,8 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, which: impl Fn(&Entry) -> 
                 true
             });
             let got: Vec<(usize, Option<Entry>)> = new.into_par_iter().with_max_len(1).map(|(i, q)| {
-                let x = derived(f, &v[i].model, q, if done[i] { "" } else { "g" }, "", mask);
+                let mut x = derived(f, &v[i].model, q, if done[i] { "" } else { "g" }, "", mask);
+                x.te = v[i].te;
                 (i, (x.copies.len() >= 3 && weakest(&x) >= 3).then_some(x))
             }).collect();
             for (i, x) in got { if let Some(x) = x { seen.extend(words(&x.model.cons)); n += !done[i] as u32; done[i] = true; again.push(i); v[i] = x; } }
@@ -903,15 +969,22 @@ pub fn rejection(e: &Entry, need: u32) -> Option<&'static str> {
     let s = &e.sup;
     if e.copies.len() < 2 { return Some("no copies"); }
     if vouched(e) || s.tsd > 7.0 { return None; }
-    if s.clusters <= 2 { return Some("one or two places"); }
+    if s.places <= 2 { return Some("one or two places"); }
     let repeat = s.tir > 0 || s.ltr > 0;
-    if s.clusters < if repeat { need / 2 } else { need } { return Some("few places, no target site duplication"); }
+    if s.places < if repeat { need / 2 } else { need } { return Some("few places, no target site duplication"); }
     if !repeat && s.independent < 100 && 5 * s.arrays < 2 * s.independent { return Some("clustered"); }
     None
 }
 
-/// Another stage has established what this is.
-fn vouched(e: &Entry) -> bool { e.model.ev.confidence >= 0.5 || e.model.domains.iter().any(|d| d.role != "host") }
+/// Another stage has established this consensus and its ends, so they are not to be changed.
+fn settled(e: &Entry) -> bool { e.model.ev.confidence >= 0.5 }
+
+/// Another stage has established that this is (part of) a transposable element. A model with nothing
+/// but coding sequence to show may still be a fragment.
+fn vouched(e: &Entry) -> bool { settled(e) || e.te }
+
+/// Domains of a class that host genes share ("Ambiguous") prove nothing.
+fn codes_te(d: &[Domain]) -> bool { d.iter().any(|d| d.evalue <= 1e-5 && !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown")) }
 
 /// Drop families explained by few duplication events: all copies in one or two places, copies that
 /// share their flanks, or copies clustered like tandem gene families.
@@ -1089,6 +1162,87 @@ mod tests {
         let v = reduce(&f, vec![m, model("piece", a[500..900].to_vec())], &Mask::new(g.span()), &|_| ());
         assert_eq!(v.len(), 1);
         assert_eq!((&v[0].cons, &v[0].class[..], v[0].parts.len()), (&a, "LTR/Copia", 1));
+    }
+
+    #[test]
+    fn an_abundant_relative_does_not_hide_a_rare_family() {
+        let mut w = World::new(8);
+        let alu = w.r.seq(300);
+        // seven copies of an element that carries a piece of a SINE with thousands of copies
+        let rare = [&w.r.seq(700)[..], &alu[..150], &w.r.seq(900)].concat();
+        w.add(&alu, 8000, 0.02, 0);
+        w.add(&rare, 7, 0.03, 6);
+        let g = w.genome();
+        let v = run(&g, vec![("alu", alu.clone()), ("rare", rare.clone())]);
+        assert!(v.iter().any(|m| m.id.starts_with("rare") && m.cons.len() > 1500), "{:?}", v.iter().map(|m| (&m.id, m.cons.len(), &m.ev)).collect::<Vec<_>>());
+        assert!(has(&v, &alu));
+    }
+
+    #[test]
+    fn circular_consensus_that_breaks_off_in_the_ltr_is_unrolled() {
+        let mut w = World::new(10);
+        let (l, i) = (w.r.seq(600), w.r.seq(800));
+        let e = [&l[..], &i[..], &l[..]].concat();
+        w.add(&e, 9, 0.04, 5);
+        w.add(&l, 14, 0.04, 5);
+        let g = w.genome();
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let mask = Mask::new(g.span());
+        let v = unroll(&f, entries(&f, vec![model("cycle", [&l[380..], &i[..], &l[..460]].concat())], &mask), &mask, &|_| ());
+        let q = &v[0].model.cons;
+        assert!(q.len().abs_diff(e.len()) < 20 && !q.windows(30).any(|w| w.iter().all(|&c| c == w[0])), "{} {}", v[0].model.id, decode(q));
+        assert!(has(&[v[0].model.clone()], &e));
+    }
+
+    #[test]
+    fn chimeras_are_cut_at_the_junction() {
+        let mut w = World::new(11);
+        let (a, b) = (w.r.seq(700), w.r.seq(800));
+        w.add(&a, 30, 0.05, 6);
+        w.add(&b, 30, 0.05, 6);
+        let g = w.genome();
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let mask = Mask::new(g.span());
+        let v = split_chimeras(&f, entries(&f, vec![model("ab", [&a[..], &b[..]].concat())], &mask), &mask, &|_| ());
+        assert_eq!(v.len(), 2);
+        assert!(v[0].model.cons.len().abs_diff(700) <= 3, "{}", v[0].model.cons.len());
+    }
+
+    #[test]
+    fn coding_fragments_are_joined_but_not_rejected() {
+        let mut w = World::new(12);
+        let a = w.r.seq(4000);
+        // too few places for a family without a target site duplication
+        w.add(&a, 3, 0.05, 0);
+        let g = w.genome();
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let dom = |class: &str, evalue: f64| Domain { name: "x".into(), class: class.into(), role: "RT".into(), s: 100, e: 700, rev: false, bits: 90.0, evalue, cover: 0.9 };
+        for (d, n) in [(dom("LTR/Copia", 1e-20), 1), (dom("Ambiguous", 1e-20), 0), (dom("LTR/Copia", 1e-4), 0)] {
+            let mut m = vec![model("p1", a[..1500].to_vec()), model("p2", a[1560..].to_vec())];
+            m[0].domains = vec![d];
+            let v = reduce(&f, m, &Mask::new(g.span()), &|_| ());
+            assert_eq!(v.len(), n, "{:?}", v.iter().map(|m| (&m.id, m.cons.len())).collect::<Vec<_>>());
+            assert!(n == 0 || has(&v, &a));
+        }
+    }
+
+    #[test]
+    fn places_of_a_nested_repeat_do_not_count() {
+        let mut w = World::new(13);
+        let sine = w.r.seq(300);
+        let dup = [&w.r.seq(3000)[..], &sine, &w.r.seq(3000)].concat();
+        w.add(&sine, 60, 0.05, 0);
+        w.add(&dup, 3, 0.03, 0);
+        let g = w.genome();
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let e = entry(&f, model("dup", dup), None);
+        assert!(e.sup.clusters > 20 && e.sup.places == 3, "{:?}", e.sup);
+        assert!(rejection(&e, 4).is_some());
+        assert!(rejection(&entry(&f, model("sine", sine), None), 4).is_none());
     }
 
     #[test]

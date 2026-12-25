@@ -32,9 +32,19 @@ pub struct SearchOpts {
     pub max_seeds: usize,
     /// ignore copies with more than this fraction of masked bases
     pub max_masked: f64,
+    /// query ranges in which no seed may start; alignments run through them all the same
+    pub unseeded: Vec<Iv>,
 }
 impl Default for SearchOpts {
-    fn default() -> Self { SearchOpts { min_score: 200, max_evalue: 0.01, min_hsp: 185, weak_hsp: 140, max_seeds: 400_000, max_masked: 0.5 } }
+    fn default() -> Self { SearchOpts { min_score: 200, max_evalue: 0.01, min_hsp: 185, weak_hsp: 140, max_seeds: 400_000, max_masked: 0.5, unseeded: vec![] } }
+}
+
+impl SearchOpts {
+    /// Whether the k-mer at `i` of the query (or of its reverse complement) may seed.
+    fn seeds_at(&self, i: usize, rev: bool, n: usize, k: usize) -> bool {
+        let i = if rev { n - k - i } else { i } as u32;
+        self.unseeded.iter().all(|r| i < r.s || i >= r.e)
+    }
 }
 
 pub struct Finder<'a> { pub g: &'a Genome, pub ix: &'a KmerIndex, pub sc: Scoring }
@@ -50,25 +60,25 @@ impl<'a> Finder<'a> {
     /// Find copies of `q` anywhere in the genome. Also returns the fraction of the genome searched
     /// (below 1 when very abundant families are subsampled).
     pub fn search(&self, q: &[u8], mask: Option<&Mask>, o: &SearchOpts) -> (Vec<Copy>, f64) {
-        let tot = self.seeds(q);
+        let tot = self.seeds(q, o);
         let frac = if tot > o.max_seeds { o.max_seeds as f64 / tot as f64 } else { 1.0 };
         (self.search_part(q, mask, o, 0, (frac * u32::MAX as f64) as u32), frac)
     }
 
     /// Find every copy, working through the genome in parts so that memory stays bounded.
     pub fn search_all(&self, q: &[u8], mask: Option<&Mask>, o: &SearchOpts) -> Vec<Copy> {
-        let parts = self.seeds(q).div_ceil(o.max_seeds.max(4_000_000)).max(1) as u64;
+        let parts = self.seeds(q, o).div_ceil(o.max_seeds.max(4_000_000)).max(1) as u64;
         let edge = |i: u64| (i * (u32::MAX as u64 + 1) / parts) as u32;
         let mut v: Vec<Copy> = (0..parts).flat_map(|i| self.search_part(q, mask, o, edge(i), if i + 1 == parts { u32::MAX } else { edge(i + 1) - 1 })).collect();
         if parts > 1 { v.sort_by_key(|c| (-c.score, c.iv.s, c.rev)); v = resolve(v); }
         v
     }
 
-    fn seeds(&self, q: &[u8]) -> usize {
+    fn seeds(&self, q: &[u8], o: &SearchOpts) -> usize {
         let k = self.ix.k;
         if q.len() < k { return 0; }
         let mut tot = 0;
-        for s in [q, &revcomp(q)[..]] { for_kmers(s, 0..s.len() + 1 - k, k, |_, x| tot += self.ix.get(x).len()); }
+        for (rev, s) in [(false, q), (true, &revcomp(q)[..])] { for_kmers(s, 0..s.len() + 1 - k, k, |i, x| if o.seeds_at(i, rev, s.len(), k) { tot += self.ix.get(x).len() }); }
         tot
     }
 
@@ -81,9 +91,9 @@ impl<'a> Finder<'a> {
         for (rev, s) in [(false, q), (true, &rq[..])] {
             // seeds as (diagonal, target position)
             let mut hits: Vec<(u32, u32)> = Vec::new();
-            for_kmers(s, 0..s.len() + 1 - k, k, |i, x| for &p in self.ix.get(x) {
+            for_kmers(s, 0..s.len() + 1 - k, k, |i, x| if o.seeds_at(i, rev, s.len(), k) { for &p in self.ix.get(x) {
                 if (whole || (lo..=hi).contains(&block_hash(p))) && !mask.is_some_and(|m| m.get(p as usize + k / 2)) { hits.push((p.wrapping_sub(i as u32), p)); }
-            });
+            } });
             hits.sort_unstable();
             let mut hsp: Vec<(u32, u32, i32, u32, u32)> = vec![]; // target start, end, score, anchor q, anchor t
             let (mut ld, mut le) = (u32::MAX, 0u32);
@@ -113,24 +123,28 @@ impl<'a> Finder<'a> {
             }).collect();
             let mut it = ok.iter();
             hsp.retain(|_| *it.next().unwrap());
-            // process neighbourhoods of HSPs, best first
+            // process neighbourhoods of HSPs, best first; copies found so far are looked up by 1-kb bin,
+            // because with interspersed repeats in the query one neighbourhood can span a chromosome
+            let mut bins: std::collections::HashMap<u32, Vec<u32>> = Default::default();
             let mut i = 0;
             while i < hsp.len() {
                 let (mut j, mut end) = (i + 1, hsp[i].1);
-                while j < hsp.len() && hsp[j].0 < end + s.len() as u32 { end = end.max(hsp[j].1); j += 1; }
+                while j < hsp.len() && hsp[j].0 < end.saturating_add(s.len() as u32) { end = end.max(hsp[j].1); j += 1; }
                 let mut grp: Vec<_> = hsp[i..j].to_vec();
                 i = j;
                 grp.sort_unstable_by_key(|h| (-h.2, h.0, h.3));
                 let base = out.len();
                 for h in grp {
                     let (hq, ht) = (h.3 as usize, h.4);
-                    if out[base..].iter().any(|c: &Copy| {
+                    let known = |b: u32| bins.get(&b).into_iter().flatten().filter(|&&i| i as usize >= base).map(|&i| i as usize);
+                    if known(ht >> 10).any(|i| {
+                        let c: &Copy = &out[i];
                         let (cs, ce) = if rev { (s.len() as u32 - c.qe, s.len() as u32 - c.qs) } else { (c.qs, c.qe) };
                         c.iv.s <= ht && ht < c.iv.e && cs <= hq as u32 && (hq as u32) < ce
                     }) { continue; }
                     let b = self.g.bounds(ht);
                     let win = (s.len() + s.len() / 4 + 200) as u32;
-                    let w = Iv::new(ht.saturating_sub(win).max(b.s), (ht + win).min(b.e));
+                    let w = Iv::new(ht.saturating_sub(win).max(b.s), ht.saturating_add(win).min(b.e));
                     let t = self.g.slice(w);
                     let a = with_buf(|bf| align_at(s, t, hq, (ht - w.s) as usize, &self.sc, bf, true));
                     let need = o.min_score.max(self.sc.score_for_evalue(o.max_evalue, s.len() as f64, 2.0 * self.g.span() as f64));
@@ -138,10 +152,11 @@ impl<'a> Finder<'a> {
                     // only borderline scores can be overturned by the composition correction
                     if a.score < 6 * need && a.score - composition_bonus(&s[a.qs..a.qe], &self.sc.bg, self.sc.unit) < need { continue; }
                     let iv = Iv::new(w.s + a.ts as u32, w.s + a.te as u32);
-                    if out[base..].iter().any(|c: &Copy| c.iv.overlap(&iv) * 10 > iv.len() * 8) { continue; }
+                    if (iv.s >> 10..=iv.e >> 10).flat_map(known).any(|i| out[i].iv.overlap(&iv) * 10 > iv.len() * 8) { continue; }
                     if mask.is_some_and(|m| m.frac(iv) > o.max_masked) { continue; }
                     let ident = a.stats(s, t).identity() as f32;
                     let n = s.len();
+                    for b in iv.s >> 10..=iv.e >> 10 { bins.entry(b).or_default().push(out.len() as u32); }
                     out.push(if rev {
                         let mut ops = a.ops; ops.reverse();
                         Copy { iv, rev, qs: (n - a.qe) as u32, qe: (n - a.qs) as u32, score: a.score, ident, ops }
