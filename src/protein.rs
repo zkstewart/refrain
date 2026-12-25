@@ -928,7 +928,7 @@ pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<Strin
     cand.sort_unstable();
     cand.dedup();
     if cand.is_empty() {
-        let c = if loci.iter().any(|(t, _)| t.role == "INT") { "LTR" } else { "Retroelement" };
+        let c = if loci.iter().any(|(t, _)| t.role == "INT") { "LTR/Unknown" } else { "Retroelement" };
         return Some((c.into(), 0.5 * (1.0 - (-te / 20.0).exp()), why));
     }
     let places = |role: &str| -> Vec<(bool, u32)> { loci.iter().filter(|(t, _)| t.role == role && t.class != "host").map(|(t, _)| (t.rev, (t.s + t.e) / 2)).collect() };

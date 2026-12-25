@@ -193,12 +193,20 @@ pub fn overrule(models: &mut [Model], gc: f64) -> Vec<usize> {
         let inner = m.parts.iter().find(|p| p.0 == Part::Internal).map_or(Iv::new(0, 0), |p| Iv::new(p.1, p.2.min(m.cons.len() as u32)));
         // where relatives of the same superfamily match as well, they keep the sequence
         let (mut own, mut other) = (vec![], vec![]);
-        for c in f.search(&m.cons, None, &so).0 {
+        let hits = f.search(&m.cons, None, &so).0;
+        // families with a whole LTR inside the interior are nested in this element
+        let nested: std::collections::BTreeSet<usize> = hits.iter().filter(|c| c.qs + 30 >= inner.s && c.qe <= inner.e + 30).filter_map(|c| {
+            let (j, p) = lib.local(c.iv.s);
+            let h = Iv::new(p, p + c.iv.len());
+            models[strong[j]].parts.iter().any(|p| matches!(p.0, Part::Ltr5 | Part::Ltr3) && Iv::new(p.1, p.2).overlap(&h) * 10 >= (p.2 - p.1) * 8).then_some(j)
+        }).collect();
+        for c in hits {
             let iv = Iv::new(c.qs.max(inner.s), c.qe.min(inner.e));
             if iv.len() < 80 { continue; }
             // a relative that would name an unclassified element is no intruder
-            let k = &models[strong[lib.seq_of(c.iv.s)]].class;
-            if *k == m.class || m.class == "LTR/Unknown" && k.starts_with("LTR/") { own.push(iv); } else { other.push(iv); }
+            let j = lib.seq_of(c.iv.s);
+            let k = &models[strong[j]].class;
+            if *k == m.class || m.class == "LTR/Unknown" && k.starts_with("LTR/") && !nested.contains(&j) { own.push(iv); } else { other.push(iv); }
         }
         let own = merge(own, 0);
         let mut o = vec![];

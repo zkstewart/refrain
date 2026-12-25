@@ -219,7 +219,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
             m.domains = db.search(&m.cons, 1e-3, 1e6);
             if let Some((c, _, _)) = protein::classify(&m.domains, m.cons.len()) {
                 let order = |c: &str| c.split('/').next().unwrap_or("").to_string();
-                if c != "host" && !c.ends_with("Unknown") && (m.class == "Unknown" || order(&c) == order(&m.class)) { m.class = c; }
+                if c != "host" && (m.class == "Unknown" || !c.ends_with("Unknown") && order(&c) == order(&m.class)) { m.class = c; }
             }
         }
         let id = m.id.clone();
@@ -269,7 +269,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     // most parts are known families
     let new: Vec<bool> = (0..models.len()).map(|i| i >= old).collect();
     let l = relate::links(&models, &new, &new.iter().map(|x| !x).collect::<Vec<_>>(), gc);
-    let keep: Vec<bool> = (0..models.len()).map(|i| !l[i].iter().any(|x| x.cover >= 0.8 && x.b != from[i - old] && models[x.b].class != "host")).collect();
+    let keep: Vec<bool> = (0..models.len()).map(|i| !l[i].iter().any(|x| x.cover >= 0.8 && x.b != from[i - old] && models[x.b].class != "host" && models[x.b].ev.confidence >= cfg.min_confidence)).collect();
     let pick = |i: &mut usize| { *i += 1; keep[*i - 1] };
     let (mut i, mut j, mut k) = (0, old, 0);
     models.retain(|_| pick(&mut i));
