@@ -844,7 +844,7 @@ fn examine_at(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize,
             if m < 4.0 { continue; }
             let h = hairpin(&w[(e - 4).saturating_sub(45)..e - 4]);
             let (dl, dr) = (x, y);
-            let v = apart + m + h.0 + ln(0.5) - near(x as i32 - S, -1) - near(y as i32 - S, 1) - 0.7 * (top_tsd - 6.0).max(0.0) - 0.7 * (tirs[dl * NS + dr] - 4.0).max(0.0) - if tdr.is_some() { 8.0 } else { 0.0 }
+            let v = apart + m + h.0 + ln(0.5) - near(x as i32 - S, 1) - near(y as i32 - S, -1) - 0.7 * (top_tsd - 6.0).max(0.0) - 0.7 * (tirs[dl * NS + dr] - 4.0).max(0.0) - if tdr.is_some() { 8.0 } else { 0.0 }
                 - if other { 6.0 } else { 0.0 } + (el.llr.min(er.llr) - 6.0).clamp(-6.0, 0.0);
             let better = hyps.iter().find(|z| z.class == "RC/Helitron").is_none_or(|z| v > z.s);
             if better { hp = h; }
@@ -879,7 +879,9 @@ fn examine_at(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize,
         keep(&mut hyps, Hyp { class: name, s: sine, dl: c, dr: c, k: r.len, tsd: r.v, flip, tir: 0.0, notes: nn, var: true });
         let long = if l < 200.0 { -5.0 } else if l < 450.0 { -2.5 } else { 0.0 };
         // a fragment of a LINE has a 3' end only; without truncated copies little speaks for one
-        let line = base + line_ok + long + r.trunc.min(6.0) - if r.trunc < 1.0 { 1.5 } else { 0.0 } - 0.5 * r.box_ab.min(6.0);
+        // while the sequence of a short piece goes on in longer copies: a start shared by many is a true one
+        let whole = if (90.0..=450.0).contains(&l) { (0.4 * (e5 - 10.0)).clamp(0.0, 15.0) } else { 0.0 };
+        let line = base + line_ok + long - whole + r.trunc.min(6.0) - if r.trunc < 1.0 { 1.5 } else { 0.0 } - 0.5 * r.box_ab.min(6.0);
         if r.trunc > 1.0 { notes.push("5' truncated copies".into()); }
         keep(&mut hyps, Hyp { class: "LINE/Unknown", s: line, dl: c, dr: c, k: r.len, tsd: r.v, flip, tir: 0.0, notes, var: true });
     }
@@ -983,7 +985,8 @@ fn direct_repeat(s: &[u8], sc: &Scoring) -> Option<(u32, u32)> {
     let at = (from + a.ts).saturating_sub(a.qs);
     let (_, x) = anchored(&s[..(n - at + 100).min(n)], &s[at..], sc);
     if at + x.t + 12 < n || x.q > at + 20 { return None; }
-    Some(((x.q + n - at - x.t) as u32, (n - at) as u32))
+    // with next to nothing in between, the arms must still not overlap
+    Some(((x.q + n - at - x.t).min(at) as u32, (n - at) as u32))
 }
 
 /// A consensus that is the same unit twice is examined as that unit.
@@ -1117,6 +1120,29 @@ mod tests {
             assert_eq!((t.new_start, t.new_end, t.flipped), (0, 0, q != e));
             assert!(t.parts.iter().any(|p| p.0 == Part::Hairpin));
         }
+    }
+
+    #[test]
+    fn target_bases_shared_by_all_copies_do_not_count_against_a_helitron() {
+        // no hairpin: end motifs and the A|T site must do, though A and T look like part of the element
+        let mut r = Rng(6);
+        let e = [encode(b"TCACGG"), r.seq(500), encode(b"GATCCTAACTAG")].concat();
+        let mut s = r.seq(1000);
+        for i in 0..20 {
+            s.push(0); s.extend(r.mutate(&e, 0.05, 0.005)); s.push(3);
+            let l = 600 + 10 * i; s.extend(r.seq(l));
+        }
+        let t = run(&Genome::from_seqs(&[("t".into(), s)]), &e, false);
+        assert_eq!((t.class.as_deref(), t.new_start, t.new_end), (Some("RC/Helitron"), 0, 0), "{t:?}");
+    }
+
+    #[test]
+    fn short_family_with_common_full_length_copies_is_no_line() {
+        let mut r = Rng(7);
+        let e = [r.seq(250), vec![0; 12]].concat();
+        let g = plant(&mut r, &e, 60, 0.08, |r| 12 + r.below(6), None, |r, l| if r.f() < 0.35 { 0 } else { r.below(l - 80) });
+        let t = run(&g, &e, false);
+        assert_eq!(t.class.as_deref(), Some("SINE/Unknown"), "{} {} {:?} {:?}", t.score, t.margin, t.runner_up, t.ev);
     }
 
     #[test]

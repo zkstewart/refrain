@@ -110,24 +110,25 @@ impl View {
 }
 
 /// Homologous stretch `qs..qe` ~ `ts..te` of one view, the first left of the second.
-struct Piece { a: Aln, stats: Stats, score: i32 }
+struct Piece { a: Aln, score: i32 }
 impl Piece { fn d(&self) -> i64 { self.a.ts as i64 - self.a.qs as i64 } fn d2(&self) -> i64 { self.a.te as i64 - self.a.qe as i64 } }
 
 /// Pairs of places sharing seeds on nearly the same diagonal; returns (position in the first, distance, bases covered).
 fn chains(v: &View, o: &LtrOpts) -> Vec<(u32, u32, u32)> {
-    const B: u32 = 18;
     const NONE: u32 = u32::MAX;
     #[derive(Clone, Copy)]
-    struct Ch { d: u32, last: u32, cov: u32, ap: u32, ad: u32, good: bool, set: u32 }
+    struct Ch { d: u32, last: u32, cov: u32, ap: u32, ad: u32, good: bool, set: u32, sd: u32 }
     let n = v.codes.len();
     let mut out = vec![];
     if n < 2 * SPAN { return out; }
-    let mut head = vec![NONE; 1 << B];
+    // assemblies can have very many short sequences
+    let table = (n.ilog2() + 1).clamp(8, 18);
+    let mut head = vec![NONE; 1 << table];
     let mut prev = vec![NONE; n];
     let mut hash = vec![0u32; n];
     let dmin = (o.min_ltr + o.min_inner).max(80);
     let dmax = o.max_len;
-    let mut act = vec![Ch { d: 0, last: 0, cov: 0, ap: 0, ad: 0, good: false, set: 0 }; (dmax >> 5) as usize + 3];
+    let mut act = vec![Ch { d: 0, last: 0, cov: 0, ap: 0, ad: 0, good: false, set: 0, sd: 0 }; (dmax >> 5) as usize + 3];
     let emit = |c: &Ch, out: &mut Vec<(u32, u32, u32)>| if c.cov >= SPAN as u32 + 5 { out.push((c.ap - c.ad + SPAN as u32 / 2, c.ad, c.cov)); };
     let full = (1u64 << (2 * SPAN)) - 1;
     let (mut x, mut l) = (0u64, 0usize);
@@ -140,7 +141,7 @@ fn chains(v: &View, o: &LtrOpts) -> Vec<(u32, u32, u32)> {
         let i = e + 1 - SPAN;
         if v.soft[i + SPAN / 2] || (1..=4).any(|p| x >> (2 * p) == x & (full >> (2 * p))) { continue; }
         let h = ((x & SEED).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) as u32;
-        let b = (h >> (32 - B)) as usize;
+        let b = (h >> (32 - table)) as usize;
         let i = i as u32;
         let (mut q, mut hits) = (head[b], 0);
         while q != NONE && i - q <= dmax && hits < 64 {
@@ -153,16 +154,16 @@ fn chains(v: &View, o: &LtrOpts) -> Vec<(u32, u32, u32)> {
                     Some(j) => {
                         let c = &mut act[j];
                         // the anchor should be a seed confirmed by another on the same diagonal
-                        if !c.good { c.ap = i; c.ad = d; c.good = c.d == d; c.set = i; }
-                        else if c.d == d && (i - c.last > 60 || i - c.set > 500) {
+                        if !c.good { c.ap = i; c.ad = d; c.good = c.d == d; c.set = i; c.sd = d; }
+                        else if c.d == d && (i - c.last > 60 || i - c.set > if c.sd == d { 500 } else { 60 }) {
                             // a chain may run through several alignments, so give it more anchors
-                            c.set = i;
+                            c.set = i; c.sd = d;
                             emit(&Ch { ap: i, ad: d, ..*c }, &mut out);
                         }
                         c.cov += (i - c.last).min(SPAN as u32);
                         c.last = i; c.d = d;
                     }
-                    None => { emit(&act[k], &mut out); act[k] = Ch { d, last: i, cov: SPAN as u32, ap: i, ad: d, good: false, set: i }; }
+                    None => { emit(&act[k], &mut out); act[k] = Ch { d, last: i, cov: SPAN as u32, ap: i, ad: d, good: false, set: i, sd: d }; }
                 }
             }
             q = prev[q as usize];
@@ -187,8 +188,11 @@ fn pieces(v: &View, sc: &Scoring, o: &LtrOpts) -> Vec<Piece> {
     for c in &list { crowd[c.0 as usize >> 10] += 1; }
     for (q, d, _) in list {
         let known = (-1..=1).any(|k| by.get(&{ let c = cell(d as i64, q); (c.0.wrapping_add_signed(k), c.1) }).is_some_and(|l| l.iter().any(|&i| {
-            let a = &out[i as usize].a;
-            a.qs <= q as usize && (q as usize) < a.qe && a.ts <= (q + d) as usize && ((q + d) as usize) < a.te
+            let (p, q, t) = (&out[i as usize], q as usize, (q + d) as usize);
+            let a = &p.a;
+            // near its ends an alignment may only graze what lies beyond on another diagonal
+            let grazed = |near: bool, e: i64| near && (e - d as i64).abs() > 5;
+            a.qs <= q && q < a.qe && a.ts <= t && t < a.te && !grazed(q < a.qs + 30 || t < a.ts + 30, p.d()) && !grazed(q + 30 > a.qe || t + 30 > a.te, p.d2())
         })));
         if known { continue; }
         let (qi, tj) = (q as usize, (q + d) as usize);
@@ -202,7 +206,7 @@ fn pieces(v: &View, sc: &Scoring, o: &LtrOpts) -> Vec<Piece> {
         let score = a.score - composition_bonus(&qs[a.qs..a.qe], &sc.bg, sc.unit);
         a.qs += q0; a.qe += q0; a.ts += t0; a.te += t0;
         if score < 180 || stats.identity() < o.min_ident as f64 { continue; }
-        let p = Piece { a, stats, score };
+        let p = Piece { a, score };
         let id = out.len() as u32;
         let (d1, d2) = (p.d().min(p.d2()), p.d().max(p.d2()));
         for x in (d1 >> 8)..=(d2 >> 8) { for y in p.a.qs as u32 >> 11..=(p.a.qe as u32) >> 11 { by.entry((x as u32, y)).or_default().push(id); } }
@@ -305,7 +309,7 @@ type Pair = (i64, i64, u32);
 
 /// Aligned pairs from one end of an alignment inwards, starting `skip` pairs inside it.
 fn walk(a: &Aln, left: bool, skip: usize, n: usize) -> Vec<Pair> {
-    let mut o = Vec::with_capacity(n);
+    let mut o = Vec::with_capacity(n.min(INNER));
     let (mut i, mut j) = if left { (a.qs as i64, a.ts as i64) } else { (a.qe as i64 - 1, a.te as i64 - 1) };
     let s = if left { 1 } else { -1 };
     let (mut k, mut gap) = (0, 0);
@@ -328,9 +332,38 @@ fn with_outside(inside: Vec<Pair>, left: bool) -> Vec<Pair> {
     (1..=OUT as i64).rev().map(|k| (i - s * k, j - s * k, 0)).chain(inside).collect()
 }
 
+/// Aligned pairs by which an alignment overshoots the end of a repeat: weak similarity of the flanks
+/// can carry it hundreds of bases further. The end is where the evidence for homology as close as
+/// that of the best quarter of the alignment begins to rise for good.
+fn overshoot(v: &View, a: &Aln, left: bool, nl: &Null) -> usize {
+    let p = walk(a, left, 0, usize::MAX);
+    let same = |p: &Pair| { let (x, y) = (v.base(p.0), v.base(p.1)); x < 4 && x == y };
+    let m = p.chunks((p.len() / 4).max(1)).take(4).map(|c| c.iter().filter(|p| same(p)).count() as f64 / c.len() as f64).fold(0.0, f64::max).clamp(0.62, 0.97);
+    let (hit, miss) = (bits(m, nl.same), bits(1.0 - m, 1.0 - nl.same));
+    let (mut c, mut low, mut at) = (0f32, 0f32, 0);
+    for (k, p) in p.iter().enumerate() {
+        c += if same(p) { hit } else { miss } - gap_bits(p.2);
+        if c < low { low = c; at = k + 1; }
+    }
+    at
+}
+fn gap_bits(gap: u32) -> f32 { if gap > 0 { (3.5 + gap as f32 * 0.8).min(9.0) } else { 0.0 } }
+
+/// Matches and mismatches of alignments between two positions of the first repeat copy.
+fn between<'a>(v: &View, al: impl Iterator<Item = &'a Aln>, lo: i64, hi: i64) -> Stats {
+    let mut s = Stats::default();
+    for a in al { for (i, j, _) in walk(a, true, 0, usize::MAX) {
+        let (x, y) = (v.base(i), v.base(j));
+        if i < lo || i >= hi || x > 3 || y > 3 { continue; }
+        if x == y { s.matches += 1; } else if x.abs_diff(y) == 2 { s.ts += 1; } else { s.tv += 1; }
+    } }
+    s
+}
+
 impl Edge {
-    fn new(v: &View, a: &Aln, left: bool, ident: f64, nl: &Null) -> Option<Edge> {
-        let pairs = with_outside(walk(a, left, 0, INNER), left);
+    /// The edge is looked for around the pair `skip` steps inside the alignment.
+    fn new(v: &View, a: &Aln, left: bool, skip: usize, ident: f64, nl: &Null) -> Option<Edge> {
+        let pairs = with_outside(walk(a, left, skip, INNER), left);
         if pairs.len() < OUT + 35 { return None; }
         let m = ident.clamp(0.62, 0.97);
         let (hit, miss) = (bits(m, nl.same), bits(1.0 - m, 1.0 - nl.same));
@@ -341,7 +374,7 @@ impl Edge {
         for (c, &(i, j, gap)) in pairs.iter().enumerate() {
             let (x, y) = (v.base(i), v.base(j));
             let ok = x < 4 && y < 4;
-            cum[c + 1] = cum[c] + if !ok { 0.0 } else if x == y { hit } else { miss } - if gap > 0 { (3.5 + gap as f32 * 0.8).min(9.0) } else { 0.0 };
+            cum[c + 1] = cum[c] + if !ok { 0.0 } else if x == y { hit } else { miss } - gap_bits(gap);
             known[c + 1] = known[c] + ok as u32;
         }
         let mut e = Edge { pairs, pos: [-99.0; MOVES], leak: [0.0; MOVES], ctx: [0.0; MOVES] };
@@ -496,16 +529,30 @@ fn scan(v: &View, sc: &Scoring, o: &LtrOpts, md: &Signals, seed: u64) -> (Vec<Ca
         // when tiled, neighbours find the same pairs; near-owned starts are kept and deduplicated later
         if (s5 as u32) + 100 < v.own.0 || s5 as u32 >= v.own.1 + 100 { continue; }
         if v.cut && !v.segs[1..].iter().any(|s| (s5 as u32) < s.0 && s.0 < e3 as u32) { continue; }
-        let mut st = Stats::default();
-        for &i in &h { let s = &ps[i].stats; st.matches += s.matches; st.ts += s.ts; st.tv += s.tv; }
+        let r_aln = right_a.as_ref().unwrap_or(&z.a);
+        let (skip_l, skip_r) = (overshoot(v, &f.a, true, md.nl), overshoot(v, r_aln, false, md.nl));
+        let inside = |a: &Aln, left: bool, k: usize| walk(a, left, k, 1).first().map(|p| p.0);
+        let pieces_of = || h.iter().map(|&i| if right_a.is_some() { r_aln } else { &ps[i].a });
+        let mut st = match (inside(&f.a, true, skip_l), inside(r_aln, false, skip_r)) { (Some(a), Some(b)) => between(v, pieces_of(), a, b + 1), _ => Stats::default() };
+        // where little would be left, the similarity is no closer anywhere: take it as it is
+        if st.aligned() < 30 { st = between(v, pieces_of(), 0, i64::MAX); }
         let (ident, kim) = (st.identity(), st.kimura());
         let score: i32 = h.iter().map(|&i| ps[i].score).sum();
         let soft = |s: usize, e: usize| v.soft[s..e].iter().filter(|&&b| b).count() as f64 / (e - s) as f64;
         let tandem = soft(s5, e5).max(soft(s3, if right_a.is_some() { s3 + n3 } else { e3 }));
         if tandem > 0.95 { continue; }
-        let r_aln = right_a.as_ref().unwrap_or(&z.a);
-        let (Some(l), Some(r)) = (Edge::new(v, &f.a, true, ident, md.nl), Edge::new(v, r_aln, false, ident, md.nl)) else { continue };
-        let fit = md.fit(v, &l, &r, kim);
+        // where an alignment seems to begin long before the repeat does, consider that place as well
+        let edges = |a: &Aln, left: bool, skip: usize| -> Vec<(usize, Edge)> {
+            [0, skip.saturating_sub(30)].into_iter().take(if skip > FWD - 15 { 2 } else { 1 }).filter_map(|k| Some((k, Edge::new(v, a, left, k, ident, md.nl)?))).collect()
+        };
+        let (els, ers) = (edges(&f.a, true, skip_l), edges(r_aln, false, skip_r));
+        let mut best: Option<(Fit, usize, usize)> = None;
+        for (i, l) in els.iter().enumerate() { for (j, r) in ers.iter().enumerate() {
+            let x = md.fit(v, &l.1, &r.1, kim);
+            if best.is_none_or(|b| x.score > b.0.score) { best = Some((x, i, j)); }
+        } }
+        let Some((fit, i, j)) = best else { continue };
+        let ((kl, l), (kr, r)) = (&els[i], &ers[j]);
         let mut fixed = -5.0 + spacing((s3 - e5) as u32) - h.windows(2).map(|w| 1.5 + (ps[w[0]].d2() - ps[w[1]].d()).abs().min(1500) as f32 / 300.0).sum::<f32>()
             - (if n5.max(n3) > 4000 { 2.5 } else { 0.0 }) - (if n5.min(n3) > s3 - e5 && n5 > 1000 { 1.5 } else { 0.0 })
             // short or weak repeats arise by chance somewhere in the search space
@@ -528,7 +575,7 @@ fn scan(v: &View, sc: &Scoring, o: &LtrOpts, md: &Signals, seed: u64) -> (Vec<Ca
         let (a, b) = (l.p(fit.x), r.p(fit.y));
         let (c5, d5, c3) = (a.0, b.0 + 1, a.1);
         let last = if right_a.is_some() { e3 as i64 + (b.1 + 1 - r_aln.te as i64) } else { b.1 + 1 };
-        if c5 < 1 || d5 - c5 < o.min_ltr as i64 || b.1 + 1 - c3 < o.min_ltr as i64 || c3 - d5 < o.min_inner as i64 || last as usize + 1 > v.codes.len() { continue; }
+        if c5 < 0 || d5 - c5 < o.min_ltr as i64 || b.1 + 1 - c3 < o.min_ltr as i64 || c3 - d5 < o.min_inner as i64 || last as usize > v.codes.len() { continue; }
         let mut base = fixed + total(&fit) - alone(v, (c5, d5), (c3, b.1 + 1), &fit);
         if v.codes[c5 as usize..d5 as usize].iter().chain(&v.codes[c3 as usize..last as usize]).filter(|&&c| c > 3).count() > 10 { base -= 10.0; }
         null.tested[class(n5 as u32)] += 1.0;
@@ -538,7 +585,7 @@ fn scan(v: &View, sc: &Scoring, o: &LtrOpts, md: &Signals, seed: u64) -> (Vec<Ca
             for _ in 0..decoys {
                 let (sl, sr) = (40 + rng.below(room.min(400) - 40), 40 + rng.below(room.min(400) - 40));
                 let mv = |e: &Edge, a: &Aln, left: bool, by: usize| Edge { pairs: with_outside(walk(a, left, by, INNER), left), pos: e.pos, leak: e.leak, ctx: e.ctx };
-                let (dl, dr) = (mv(&l, &f.a, true, sl), mv(&r, r_aln, false, sr));
+                let (dl, dr) = (mv(l, &f.a, true, kl + sl), mv(r, r_aln, false, kr + sr));
                 if dl.pairs.len() < OUT + 40 || dr.pairs.len() < OUT + 40 { continue; }
                 null.scores.push((fixed + total(&md.fit(v, &dl, &dr, kim)), rare as f32 / decoys as f32, class(n5 as u32)));
             }
@@ -547,6 +594,8 @@ fn scan(v: &View, sc: &Scoring, o: &LtrOpts, md: &Signals, seed: u64) -> (Vec<Ca
         if base < o.min_score - 8.0 { continue; }
         let m = |p: i64| v.base(p);
         let (ll, rl) = (l.leak[fit.x], r.leak[fit.y]);
+        let st = between(v, pieces_of(), c5, d5);
+        let (ident, kim) = (st.identity(), st.kimura());
         out.push(Cand {
             el: LtrElement {
                 iv: v.iv(c5 as u32, last as u32), ltr5: v.iv(c5 as u32, d5 as u32), ltr3: if right_a.is_some() { v.iv((last - (d5 - c5)).max(c3) as u32, last as u32) } else { v.iv(c3 as u32, last as u32) },
@@ -594,8 +643,9 @@ fn alone(v: &View, a: (i64, i64), b: (i64, i64), fit: &Fit) -> f32 {
     p * w
 }
 
-/// Flanking sequence of both ends of an element, read as if it were on the forward strand.
-struct Tags { ltr_s: Vec<u8>, ltr_e: Vec<u8>, in_s: Vec<u8>, in_e: Vec<u8>, out_l: Vec<u8>, out_r: Vec<u8> }
+/// Flanking sequence of both ends of an element, read as if it were on the forward strand. Either
+/// LTR may have lost or gained bases near an end, so both are kept.
+struct Tags { ltr_s: [Vec<u8>; 2], ltr_e: [Vec<u8>; 2], in_s: Vec<u8>, in_e: Vec<u8>, out_l: Vec<u8>, out_r: Vec<u8> }
 const TAG: u32 = 40;
 
 fn tags(g: &Genome, e: &LtrElement, rev: bool) -> Tags {
@@ -607,7 +657,7 @@ fn tags(g: &Genome, e: &LtrElement, rev: bool) -> Tags {
     let (a, z) = (e.ltr5, e.ltr3);
     let t = [r(a.s, true), r(a.e, false), r(a.e, true), r(z.s, false), r(a.s, false), r(z.e, true), r(z.s, true), r(z.e, false)];
     let [ls, le, is, ie, ol, or, ls3, le3] = t;
-    if rev { Tags { ltr_s: le3, ltr_e: ls3, in_s: ie, in_e: is, out_l: or, out_r: ol } } else { Tags { ltr_s: ls, ltr_e: le, in_s: is, in_e: ie, out_l: ol, out_r: or } }
+    if rev { Tags { ltr_s: [le3, le], ltr_e: [ls3, ls], in_s: ie, in_e: is, out_l: or, out_r: ol } } else { Tags { ltr_s: [ls, ls3], ltr_e: [le, le3], in_s: is, in_e: ie, out_l: ol, out_r: or } }
 }
 
 /// Homologous from the edge on: best prefix alignment (match 1, mismatch -1, gap -2) within three
@@ -636,7 +686,7 @@ fn support(g: &Genome, c: &mut [Cand]) {
     let mut ix: Vec<(u64, u32)> = tg.par_iter().enumerate().flat_map_iter(|(i, t)| {
         let mut v = vec![];
         for (r, t) in t.iter().enumerate() {
-            for (side, s) in [&t.ltr_s, &t.ltr_e].into_iter().enumerate() {
+            for (side, s) in t.ltr_s.iter().map(|s| (0, s)).chain(t.ltr_e.iter().map(|s| (1, s))) {
                 for_kmers(s, 0..TAG as usize + 1 - K, K, |p, x| v.push(((x as u64) << 8 | (p as u64) << 1 | side as u64, (i as u32) << 1 | r as u32)));
             }
         }
@@ -647,7 +697,7 @@ fn support(g: &Genome, c: &mut [Cand]) {
     let res: Vec<(u32, u32, u32, u32)> = tg.par_iter().enumerate().map(|(i, t)| {
         let t = &t[0];
         let mut ids: Vec<u32> = vec![];
-        for (side, s) in [&t.ltr_s, &t.ltr_e].into_iter().enumerate() {
+        for (side, s) in t.ltr_s.iter().map(|s| (0, s)).chain(t.ltr_e.iter().map(|s| (1, s))) {
             for_kmers(s, 0..TAG as usize + 1 - K, K, |p, x| {
                 for p in p.saturating_sub(2)..=p + 2 {
                     let key = (x as u64) << 8 | (p as u64) << 1 | side as u64;
@@ -667,25 +717,26 @@ fn support(g: &Genome, c: &mut [Cand]) {
         votes.truncate(64);
         let mut ids: Vec<u32> = votes.into_iter().map(|v| v.1).collect();
         ids.sort_unstable();
-        let (mut ok, mut half, mut part, mut dup) = (vec![], 0u32, 0u32, 0u32);
-        let mut lo = 0;
+        let (mut ok, mut half, mut part, mut dup) = (0u32, 0u32, 0u32, 0u32);
+        // overlapping candidates are one locus; the sample is in order of score, not position
+        let mut counted: Vec<Iv> = vec![];
         for id in ids {
             let j = (id >> 1) as usize;
             if j == i || ivs[j].overlap(&ivs[i]) > 0 { continue; }
             let u = &tg[j][(id & 1) as usize];
-            if !alike(&t.ltr_s, &u.ltr_s) || !alike(&t.ltr_e, &u.ltr_e) { continue; }
+            let any = |a: &[Vec<u8>; 2], b: &[Vec<u8>; 2]| a.iter().any(|a| b.iter().any(|b| alike(a, b)));
+            if !any(&t.ltr_s, &u.ltr_s) || !any(&t.ltr_e, &u.ltr_e) { continue; }
             let inn = alike(&t.in_s, &u.in_s) as u8 + alike(&t.in_e, &u.in_e) as u8;
             if inn == 0 { continue; }
             match alike(&t.out_l, &u.out_l) as u8 + alike(&t.out_r, &u.out_r) as u8 {
-                // overlapping candidates are one locus
                 // with only one junction shared it may just be a repeat that the edge cuts through
-                0 => if ivs[j].s >= lo { if inn == 2 { ok.push(j) } else { half += 1 } lo = ivs[j].e; },
+                0 => if counted.iter().all(|c| c.overlap(&ivs[j]) == 0) { if inn == 2 { ok += 1 } else { half += 1 } counted.push(ivs[j]); },
                 1 => part += 1,
                 _ => dup += 1,
             }
-            if ok.len() >= 12 { break; }
+            if ok >= 12 { break; }
         }
-        (ok.len() as u32, half, part, dup)
+        (ok, half, part, dup)
     }).collect();
     for (x, (ok, half, part, dup)) in c.iter_mut().zip(res) {
         x.el.support = ok;
@@ -733,14 +784,15 @@ pub fn find(g: &Genome, sc: &Scoring, mask: &Mask, o: &LtrOpts) -> Vec<LtrElemen
     for _ in 0..o.rounds {
         if fresh.is_empty() { break; }
         let cuts = merge(acc.iter().map(cut_iv).collect(), 0);
-        let views = around(g, &cuts, &merge(fresh, 0), o.max_len + 2000);
-        let cands: Vec<Cand> = views.par_iter().with_max_len(1).flat_map_iter(|p| scan(&View::new(g, mask, p, (0, u32::MAX - 200)), &sc, o, &md, 0).0).collect();
+        let views: Vec<_> = around(g, &cuts, &merge(fresh, 0), o.max_len + 2000).iter().flat_map(|p| split(p, tile, before, after)).collect();
+        let cands: Vec<Cand> = views.par_iter().with_max_len(1).flat_map_iter(|(p, own)| scan(&View::new(g, mask, p, *own), &sc, o, &md, 0).0).collect();
         let n = acc.len();
         let more = settle(g, cands, &mut acc, thr, o);
         fresh = acc[n..].iter().map(cut_iv).collect();
         rest.extend(more);
     }
-    rest.retain(|r| acc.iter().all(|a| a.iv != r.iv));
+    let taken: std::collections::HashSet<Iv> = acc.iter().map(|a| a.iv).collect();
+    rest.retain(|r| !taken.contains(&r.iv));
     let mut all: Vec<LtrElement> = acc;
     all.sort_by_key(|e| (e.iv.s, std::cmp::Reverse(e.iv.e)));
     // record what lies inside: walk the intervals in order, keeping the open ones on a stack
@@ -848,6 +900,24 @@ fn around(g: &Genome, cuts: &[Iv], fresh: &[Iv], reach: u32) -> Vec<Vec<Iv>> {
         i += 1;
     }
     out
+}
+
+/// Divide a window into overlapping tiles, each owning the elements that start in `tile` bases of it:
+/// where insertions are dense, one window can run through a whole chromosome.
+fn split(parts: &[Iv], tile: u32, before: u32, after: u32) -> Vec<(Vec<Iv>, (u32, u32))> {
+    let n: u32 = parts.iter().map(|p| p.len()).sum();
+    (0..n).step_by(tile as usize).filter_map(|a| {
+        let (lo, hi) = (a.saturating_sub(before), a.saturating_add(tile).saturating_add(after).min(n));
+        let mut at = 0;
+        let v: Vec<Iv> = parts.iter().filter_map(|p| {
+            let (s, e) = (lo.max(at), hi.min(at + p.len()));
+            let iv = (s < e).then(|| Iv::new(p.s + s - at, p.s + e - at));
+            at += p.len();
+            iv
+        }).collect();
+        // unbroken stretches have been searched before
+        (v.len() > 1).then_some((v, (a - lo, a.saturating_add(tile).min(n) - lo)))
+    }).collect()
 }
 
 /// An element without its nested insertions, read along its own strand: first LTR, interior, last LTR.
@@ -1119,6 +1189,92 @@ mod tests {
         s.splice(ltr3 - 420..ltr3 - 270, x);
         let (g, v) = run(s);
         assert!(v.iter().any(|e| e.accepted && close(&g, e, at, 2)), "{v:?}");
+    }
+
+    #[test]
+    fn short_repeats_behind_unrelated_homology_get_their_own_anchor() {
+        // another pair of similar places runs into the repeat on a diagonal 36 bases away
+        let mut r = Rng(12);
+        let (x, l) = (r.seq(150), r.seq(300));
+        let s = [r.seq(500), x.clone(), r.seq(30), l.clone(), r.seq(3000), x, r.seq(66), l, r.seq(500)].concat();
+        let g = Genome::from_seqs(&[("t".into(), s)]);
+        let v = View::new(&g, &Mask::new(g.span()), &[g.bounds(100)], (0, 5000));
+        let c = chains(&v, &LtrOpts::default());
+        assert!(c.iter().any(|c| c.1 == 150 + 66 + 300 + 3000 && (680..980).contains(&c.0)), "{c:?}");
+    }
+
+    #[test]
+    fn repeat_end_grazed_by_an_alignment_is_aligned_itself() {
+        // the first copy has 60 more bases before its last 105, similar enough to those that the
+        // alignment of the main part runs on just past where the last part begins
+        let mut r = Rng(17);
+        let (u, a, b, c) = (r.seq(300), r.seq(15), r.seq(45), r.seq(30));
+        let w = [a.clone(), b, a, c].concat();
+        let s = [r.seq(500), u.clone(), r.mutate(&w[..60], 0.25, 0.0), w.clone(), r.seq(3000), u, w.clone(), r.seq(500)].concat();
+        let g = Genome::from_seqs(&[("t".into(), s)]);
+        let v = View::new(&g, &Mask::new(g.span()), &[g.bounds(100)], (0, 5000));
+        let p = pieces(&v, &Scoring { xdrop: 200, ..Scoring::new(0.15, 0.5) }, &LtrOpts::default());
+        assert!(p.iter().any(|p| p.a.qe >= 955 && p.d2() == 105 + 3000 + 300), "{:?}", p.iter().map(|p| (p.a.qs, p.a.qe, p.a.ts, p.a.te)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn similar_flanks_do_not_hide_an_element() {
+        // what precedes the element remotely resembles what precedes its second LTR, and carries the
+        // alignment far beyond the end
+        let mut r = Rng(13);
+        let mut found = 0;
+        for _ in 0..8 {
+            let n = 110;
+            let e = element(&mut r, 400, 4000, (b"TG", b"CA"));
+            let mut s = r.seq(60_000);
+            let at = insert(&mut s, 30_000, &e);
+            let (a, z) = (at.s as usize, at.e as usize);
+            let l = r.mutate(&e[e.len() - 400 - n..e.len() - 400], 0.36, 0.0);
+            s[a - n..a].copy_from_slice(&l);
+            for i in 0..5 { s[z + i] = s[a - 5 + i]; }
+            let (g, v) = run(s);
+            // similar flanks are no part of the LTRs either
+            found += v.iter().any(|e| e.accepted && close(&g, e, at, 2) && e.ident > 0.99) as usize;
+        }
+        assert!(found >= 6, "{found} of 8");
+    }
+
+    #[test]
+    fn every_independent_copy_supports_an_element() {
+        let mut r = Rng(14);
+        let e = element(&mut r, 400, 2000, (b"TG", b"CA"));
+        let mut s = r.seq(150_000);
+        // scores fall from the first copy to the last and rise again: order of score is not order of position
+        for i in 0..10 { let c = r.mutate(&e, 0.01 + 0.01 * ((i * 7) % 5) as f64, 0.002); insert(&mut s, 10_000 + i * 13_000, &c); }
+        let (_, v) = run(s);
+        let n: Vec<u32> = v.iter().filter(|e| e.accepted).map(|e| e.support).collect();
+        assert!(n.len() == 10 && n.iter().all(|&n| n >= 7), "{n:?}");
+    }
+
+    #[test]
+    fn elements_at_the_ends_of_a_sequence_are_kept() {
+        let mut r = Rng(16);
+        let e = element(&mut r, 400, 3000, (b"TG", b"CA"));
+        let (a, b) = (r.seq(3000), r.seq(3000));
+        for s in [e.clone(), [e.clone(), a].concat(), [b, e.clone()].concat()] {
+            let at = if s.ends_with(&e) { s.len() - e.len() } else { 0 } as u32;
+            let (g, v) = run(s);
+            assert!(v.iter().any(|x| x.accepted && close(&g, x, Iv::new(at, at + e.len() as u32), 2)), "{v:?}");
+        }
+    }
+
+    #[test]
+    fn split_windows_cover_everything_with_overlap() {
+        let parts = [Iv::new(100, 1100), Iv::new(2000, 2050), Iv::new(3000, 8000), Iv::new(9000, 9500)];
+        let v = split(&parts, 1000, 200, 500);
+        let mut owned = 0;
+        for (p, own) in &v {
+            assert!(p.len() > 1 && p.iter().map(|p| p.len()).sum::<u32>() >= own.1);
+            owned += own.1 - own.0;
+        }
+        // of 6550 bases, only stretches of the long part have no cut in or near them
+        assert_eq!(owned, 6550 - 3000);
+        assert_eq!(split(&parts, 1 << 20, 8500, 30_500), vec![(parts.to_vec(), (0, 6550))]);
     }
 
     #[test]
