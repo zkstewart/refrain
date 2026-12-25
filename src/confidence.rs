@@ -1,7 +1,7 @@
 //! How likely a family is to be a genuine repeat, whatever its class: a logistic model over the
 //! evidence. Weights were fitted to reference annotations (`eval/fit_confidence.py`).
 
-use crate::codon::{Codons, CODING};
+use crate::codon::Codons;
 use crate::family::*;
 use crate::relate::{self, Link};
 use crate::seq::*;
@@ -85,7 +85,8 @@ pub fn coding_share(g: &Genome, codons: Option<&Codons>, copies: &[Copy]) -> f32
     for c in long.iter().step_by(step) {
         let b = m.best(g.slice(c.iv));
         n += c.iv.len() as u64;
-        if b.score >= CODING { k += b.len() as u64; }
+        // long sequence has more chances
+        if b.score >= if c.iv.len() < 400 { m.likely } else { m.sure } { k += b.len() as u64; }
     }
     if n == 0 { 0.0 } else { k as f32 / n as f32 }
 }

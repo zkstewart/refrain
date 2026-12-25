@@ -9,8 +9,6 @@ use rayon::prelude::*;
 
 /// Distance to neighbouring exons that still counts as the same gene.
 const REACH: u32 = 1500;
-/// Score of a neighbouring coding stretch.
-const NEXT: f32 = 10.0;
 /// Longest stretch of sequence searched for exons at once.
 const WIN: u32 = 600;
 
@@ -23,7 +21,7 @@ fn exons(g: &Genome, mask: &Mask, m: &Codons) -> Vec<(u32, u32, bool)> {
         while p < end {
             let mut q = p;
             while q < end && q - p < WIN && !mask.get(q as usize) { q += 1; }
-            if q - p >= 60 { for b in m.both(&g.codes[p as usize..q as usize]) { if b.score >= NEXT { v.push((p + b.s, p + b.e, b.rev)); } } }
+            if q - p >= 60 { for b in m.both(&g.codes[p as usize..q as usize]) { if b.score >= m.sure { v.push((p + b.s, p + b.e, b.rev)); } } }
             p = if q - p >= WIN { q - 100 } else { q + 1 };
         }
         v.sort_unstable();
@@ -54,7 +52,7 @@ pub fn release(g: &Genome, annots: &mut Vec<Annot>, models: &[Model], extra: &Ma
         // short exons can score on either strand; all parts have to agree on one
         let mut both = m.both(g.slice(a.iv));
         both.sort_by(|x, y| y.score.total_cmp(&x.score).then(x.rev.cmp(&y.rev)));
-        let Some(b) = both.into_iter().find(|b| b.score >= CODING && beside(a.iv, b.rev)) else { return (vec![a], 0) };
+        let Some(b) = both.into_iter().find(|b| b.score >= m.likely && beside(a.iv, b.rev)) else { return (vec![a], 0) };
         let x = Iv::new(a.iv.s + b.s, a.iv.s + b.e);
         if b.len() * 2 >= a.iv.len() { let n = a.iv.len() as u64; return (vec![], n); }
         // the rest of the piece stands

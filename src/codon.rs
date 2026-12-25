@@ -14,7 +14,15 @@ const PAIRS: usize = 4096;
 /// Classes of local GC content in which the rest of the genome is counted.
 const GCS: usize = 20;
 
-pub struct Codons { s: Vec<f32>, /** codon pairs the model was trained on */ pub seen: u64 }
+pub struct Codons {
+    s: Vec<f32>,
+    /// codon pairs the model was trained on
+    pub seen: u64,
+    /// score that 5 % and 1 % of 200 bp windows reach when read backwards, which keeps their
+    /// composition but not their codons
+    pub likely: f32,
+    pub sure: f32,
+}
 
 /// The best coding stretch of a sequence.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -29,7 +37,9 @@ impl Codons {
         // long genes often leave a frame open on the other strand too. Frames without a rival teach a
         // first model, which then tells the gene from its shadow
         let first = Self::learn(g, mask, None);
-        Self::learn(g, mask, first.as_ref())
+        let mut m = Self::learn(g, mask, first.as_ref())?;
+        m.calibrate(g, mask);
+        Some(m)
     }
 
     /// Mean score per codon pair of a frame, without looking for its best part.
@@ -112,7 +122,26 @@ impl Codons {
         };
         let (p, q) = (given(&cod), given(&non));
         let s = (0..PAIRS).map(|i| { let c = [(i >> 4 & 3) as u8, (i >> 2 & 3) as u8, (i & 3) as u8]; if stop(&c) { STOP } else { (p[i] / q[i]).ln() as f32 } }).collect();
-        Some(Codons { s, seen })
+        Some(Codons { s, seen, likely: LIKELY, sure: SURE })
+    }
+
+    /// Measure how high sequence scores that is not coding.
+    fn calibrate(&mut self, g: &Genome, mask: &Mask) {
+        const W: u32 = 200;
+        let step = (g.span() / 100_000).max(W as usize);
+        let mut v: Vec<f32> = (0..g.span().saturating_sub(W as usize) / step).into_par_iter().filter_map(|i| {
+            let p = i * step;
+            if (p..p + W as usize).any(|q| mask.get(q) || g.codes[q] > 3) { return None; }
+            let mut x = g.codes[p..p + W as usize].to_vec();
+            // exons keep the rhythm of their codons in reverse and are left out
+            if self.best(&x).score >= LIKELY { return None; }
+            x.reverse();
+            Some(self.best(&x).score)
+        }).collect();
+        if v.len() < 1000 { return; }
+        v.sort_unstable_by(f32::total_cmp);
+        let top = |share: usize| v[v.len() - 1 - v.len() / share];
+        (self.likely, self.sure) = (top(20).max(3.0), top(100).max(4.0));
     }
 
     /// Best coding stretch of each strand over its three frames, in nats.
@@ -140,8 +169,9 @@ impl Codons {
     pub fn best(&self, x: &[u8]) -> Stretch { let [a, b] = self.both(x); if b.score > a.score { b } else { a } }
 }
 
-/// Score above which a stretch counts as coding.
-pub const CODING: f32 = 8.0;
+/// Scores above which a stretch is likely or surely coding, where they cannot be measured.
+const LIKELY: f32 = 6.0;
+const SURE: f32 = 9.0;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -166,7 +196,7 @@ pub(crate) mod tests {
             let b = m.best(&x);
             assert!(b.score > 15.0 && b.s.abs_diff(101) < 90 && b.e.abs_diff(311) < 90, "{b:?}");
         }
-        let n = (0..200).filter(|_| m.best(&r.seq(300)).score > CODING).count();
+        let n = (0..200).filter(|_| m.best(&r.seq(300)).score > SURE).count();
         assert!(n <= 4, "{n}");
         assert!(Codons::train(&Genome::from_seqs(&[("t".into(), r.seq(5000))]), &Mask::new(6000)).is_none());
     }
