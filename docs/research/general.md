@@ -121,7 +121,7 @@ Terms: *image* = one side of a pairwise alignment; *element* = inferred copy; *f
 
 - **Core idea to keep:** in a real repeat with random deletions, alignment end points scatter. At a true boundary, or between two elements joined by a segmental duplication, they **pile up**. The test compares ends with spanning alignments.
 - **Where it breaks (authors):** solo LTRs create a real pile-up inside full elements and split them; preferentially transposing composites are not split; small partial families are not merged into the full-length one. Its Alu consensus was LLR (one and a half Alus) because the longest copies had that form.
-- **A 24-year-old bug** `[S]`: in `edge_repair()` the statement that should promote an orphaned element's best secondary edge read `type == 'P'` (comparison) rather than `type = 'P'`. The merge step therefore never took effect until v1.09 (never officially released) and v1.10 (2026). A second bug discarded the loaded list of redefined partners. Fragmented RECON families in all earlier RepeatModeler and REPET results may partly reflect this `[D]`.
+- **A 24-year-old bug** `[S]`: in `edge_repair()` the statement that should promote an orphaned element's best secondary edge read `type == 'P'` (comparison) rather than `type = 'P'`. This *last-case* merge step therefore never took effect (ordinary merging over primary edges did work) until v1.09 (never officially released) and v1.10 (2026). A second bug discarded the loaded list of redefined partners. Fragmented RECON families in all earlier RepeatModeler and REPET results may partly reflect this `[D]`.
 - **Cost:** 4 CPU h for 3 Mb of human and 39 CPU h for 9 Mb in 2002. Cost depends on repeat density. I/O fixes in 1.09 gave about 12x on a large run (20 min to 1 min 43 s) `[S: README]`. Limit of 1,200 images per element; elements with >500 images and >5 images per partner are discarded as tandem.
 
 ### 2.2 PILER (2005, doi:10.1093/bioinformatics/bti1003) `[A]` + `[M]`
@@ -251,7 +251,7 @@ Paper: doi:10.1186/s13059-019-1905-y `[P]`. Source v2.3.5, Nov 2026 `[S]`.
 - **Structure:** LTRharvest + LTR_FINDER -> LTR_retriever; TIR-Learner; HelitronScanner; AnnoSINE; RepeatModeler for LINEs. Reciprocal purification, then a non-redundant library, then RepeatMasker (`-q -no_is -nolow -div 40`).
 - **`TE_purifier`:** mask class A with class B (>=50 bp, >=60% identity, score >=300). For each masked segment compare its share of library A with its share of library B, and remove it from A if the fold difference is under 1 (LTR, TIR) or 1.5 (Helitron).
 - **Why that rule failed:** "LTR sequence that HelitronScanner calls in many copies (maize: a median of 121 candidates vs 5 LTR entries per family) stayed Helitron and annotated 280 Mb of maize LTRs as Helitron." Current code makes LTR always win over Helitron `[S]`. *Candidate counts are not evidence.*
-- **`flanking_filter`:** align the 30 bp flanks to the genome; a candidate whose flank matches (>=80% identity, >=80% coverage) more than once is rejected.
+- **`flanking_filter`:** align the 30 bp flanks to the genome; each query is 30 bp of flank joined to 30 bp of terminus. The script defaults are >=80% identity, >=80% coverage and at most 1 match, but `EDTA_raw.pl` calls it with 90%, 0.9 and at most **20** matches for TIR or **5** for Helitron (corrected by fact-check; agrees with dna.md 5.1).
 - **CDS filter:** user-supplied; now only trims DNA-TE and unclassified entries.
 - **panEDTA:** keeps families with >=3 full-length copies in a genome, then re-annotates all genomes with the joint library.
 
@@ -373,7 +373,7 @@ I found no compiled, all-in-one TE annotator in Rust or C++ in literature or Git
 | Chimeras | Extension through nested or adjacent repeats; longest copy as reference; "longest wins" clustering | REPET hybrids; ParTEA | Require independent ends; test for a break in member coverage |
 | Dimers | Seed occurs twice; LTR-internal-LTR read in register | RepeatScout homodimers | Self-alignment of each consensus |
 | Redundancy | Independent modules; per-base gap penalties; order-free parallel extension | RM2 LTR module; BWR-finder | Cluster with single-event gaps; reconcile globally |
-| Multi-copy genes | Repeated but not mobile | RepeatScout exon specificity 53.1% for genes with >=10 copies | Protein evidence plus missing boundary/TSD signal |
+| Multi-copy genes | Repeated but not mobile | RepeatScout exon specificity 53.1% for genes with >=10 copies. It is tool-specific, not universal: RECON 90.4%, RepeatMasker 84.3%, WindowMasker 80.6%, Red 68.5% (same table, human) | Protein evidence plus missing boundary/TSD signal |
 | Segmental duplications | Long low-copy homology without ends | RM2 comment; REPET 20 kb filter | Reject if homology runs through both flanks in most copies |
 | LTR called TIR/Helitron | Short motifs occur by chance inside abundant LTRs | EDTA, HiTE | One arbitration step using copy-level evidence |
 | Low-copy families lost | Depth cut-offs | RM2 >15 in sample; TEtrimmer 10 | Structure or protein can substitute for depth |
@@ -427,7 +427,8 @@ F. Join       Fragments whose copies are repeatedly co-linear and adjacent (RECO
 G. Arbitrate  One interval graph over all classes. Protein order (DANTE style) > paired terminal repeat with TSD
               > synchronised ends with TSD > depth only. Never use candidate counts as weight.
 H. Reject     host-gene proteins without TE domains; duplication-like; tandem.
-I. Decoys     Run C-E on a composition-matched random genome and on reversed sequence; report q-values.
+I. Decoys     Run C-E on a composition-matched random genome; report q-values. Reversed sequence is NOT a null
+              here: repeats, direct and inverted repeats and TSDs all survive reversal (algos.md 8.1).
 J. Annotate   From the same alignments plus profile search for old copies; resolve nesting; one label per base.
 ```
 

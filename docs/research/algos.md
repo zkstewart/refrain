@@ -206,7 +206,7 @@ Check: implied target divergences came out 13.3, 17.5, 19.5 and 23.4-24.8%, matc
 
 Consequences:
 - `E = K m n exp(-lambda S)`; bits = `(lambda S - ln K)/ln 2`. Use bits/E for thresholds and for comparing hits from different matrices.
-- E=1 for a 1 Mb library against 1 Gb needs S~280-324. RepeatMasker's 225 implies ~3000 iid chance hits with 20p43g; it gets away with it because the word filter and complexity adjustment discard most of them, and they are short. Its documented masking of reversed DNA is 0.08% (human) and 0.01% (Drosophila) with RMBlast, against 43.6% and 54.8% on real sequence `[V, repeatmasker.help]`.
+- E=1 for a 1 Mb library against 1 Gb needs S~280-324. RepeatMasker's 225 implies ~3000 iid chance hits with 20p43g; it gets away with it because the word filter and complexity adjustment discard most of them, and they are short. Its documented masking of reversed DNA is 0.08% (human) and 0.01% (Drosophila) with RMBlast, against 43.6% and 54.8% on real sequence `[V, repeatmasker.help]`. That benchmark used only ~1 Mb of random sequence per species, so 0.01% is about 100 bp: treat these as rough (cross_match default gave 0.13% on human).
 - A random 225 hit is ~40 bits. At H~1 bit/position, **~40 aligned bp is the information floor** and 80 bp gives ~80 bits only at the matrix's target divergence.
 - Matrix/background mismatch: 20p43g used on 30% GC DNA has true lambda .1114, not .1227; at 20% GC .0944. A 225 hit then loses 3.7 bits (13x more chance hits) or 9 bits (~570x) `[M/D]`. **Compute GC in windows and pick the matrix per window.** Plant genomes at ~35% GC need this.
 

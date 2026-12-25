@@ -68,12 +68,12 @@ Motif is the 5' end, read inward. The 3' end is its reverse complement. In the m
 | **Dada** | 6-7 [K] | Strict target sites; Dada-U6 inserts in U6 snRNA genes [K] | ? ; **no TIR** [K] | - |
 | **IS3EU** | 6 [K] | - | TAY..RTA [K] | `TAyGG.r.s` [Dfam, 10] |
 | **Zisupton / KDZ** | 8 [K]; one Dfam entry has 7 | - | ? [K] | None |
-| **IS481EU / Banshee** | 4 or 15 [FP] | - | TGT [FP] | - |
+| **IS481EU / Banshee** | ~4, ~15 or ~25, mixed even within one family (10.3390/biology12030365); 4 or 15 in [FP] | - | TGT [FP] | - |
 | **MiM** (MITE inserted in microsatellite) | - | (TA)n, sometimes (CA)n [P-MITE] | Poor TIR, no conserved ends [P-MITE] | - |
 
 Bao 2009 = doi:10.1093/molbev/msp013. Kojima 2020b = doi:10.1186/s13100-020-00211-1. P-MITE = doi:10.1093/nar/gkt1000.
 
-**TSD lengths a detector must support:** 0, 2, 3, 4, 5, 6, 7, 8, 9, 10. Allow 11 as a guard value so that a longer duplication shows up instead of being truncated.
+**TSD lengths a detector must support:** 0, 2, 3, 4, 5, 6, 7, 8, 9, 10. Allow 11 as a guard value so that a longer duplication shows up instead of being truncated. IS481EU (~15 and ~25 bp, known from parabasalids) is the exception and falls outside this range.
 
 **Palindromic TSDs extend the apparent TIR.** TA, TTAA and CTCTAGAG are their own reverse complements. A flanking TA or TTAA therefore looks like two or four extra TIR bases. This is why `TTAA` and `TACA/TATT` appear among measured "termini". Trim them with the TSD test, not by TIR extension.
 
@@ -134,7 +134,7 @@ This matters because the TSD can look like conserved flank.
 
 Catalytic triads from [FP]: Tc1/mariner DD(30-41)D/E; hAT D(68)D(324)E; P D(83)D(2)E(13)D; MULE DD(~110)E; PIF DD(35-37 or 47-48)E; Merlin DD(36-38)E; Transib DD(206-214)E; Banshee DD(34)E; Maverick DD(33-35)E. [Y] later revised the P and CACTA assignments and found a DDE/D triad in every cut-and-paste superfamily, with Novosib tentative.
 
-Accession names below were checked against InterPro. The mapping of accession to superfamily is **[U]** unless the family name itself states it.
+Accession names below were checked against InterPro. **Fact-check update:** the mapping is now verified by `hmmsearch --cut_ga` of Pfam 38.0 against RepeatPeps.lib. Every accession below hits its stated superfamily almost exclusively (e.g. PF13843 148/148 PiggyBac, PF12762 68/68 Merlin, PF18758 48/48 Zisupton, PF21787 90/90 P). Exceptions: PF07592 (Zator) has **no** hit at GA, so it is not a usable detector; PF00665 rve hits mostly LTR elements (3,450); PF05970 PIF1 also hits 3 Zisupton.
 
 | Superfamily | Pfam |
 |---|---|
@@ -229,7 +229,7 @@ Over 2,025 tails from the HelitronScanner training set (100 bp, masked CTRR rest
 Score = paired bases + G/C pairs - 3 x mismatches. Quantiles are over tails with score >=11.
 
 - GC content by distance from CTRR shows the stem without any folding: positions 7-11 are 0.67-0.99 GC, position 12 is 0.30, and positions 22-24 are 0.80-0.91.
-- This agrees with the near-universal pattern HelitronScanner reports, **`GC.CG.{9}CTRR`** [V].
+- This agrees with the most widely shared pattern HelitronScanner reports (70.9% of validated maize and 62.9% of validated rice Helitrons, so common but not universal), **`GC.CG.{9}CTRR`** [V].
 - The commonest starts after TC are TCTA (1,466 of the training heads), then TATA (742). The set is dominated by a few maize-like families, so do not treat these as species-neutral.
 - **The hairpin is evidence, not a requirement.** Most curated rice Helitrons do not reach my strong threshold.
 
@@ -611,6 +611,6 @@ Tool versions read: TIR-Learner 7e3499c, EDTA 1863b32, HiTE f5f2c7f, GRF 57cd0e4
 7. IRF default parameters and the GRF full paper were not read. GRF facts come from its readme.
 8. TIR-Learner v1 and v2 internals come from the v4 preprint's description, not from their code.
 9. The HelitronScanner source was not inspected. Facts are from the paper and from EDTA's wrapper.
-10. Pfam to superfamily mapping in 1.5 needs a check against RepeatPeps.
+10. (Resolved by fact-check, see 1.5.) Pfam to superfamily mapping checked against RepeatPeps.
 11. Tests A and B need repeating on rice and on an animal genome before their thresholds are fixed.
 12. HLE2 geometry is from mites and *Fusarium*. Other lineages may differ.

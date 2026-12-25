@@ -11,10 +11,10 @@ Evidence tags used throughout
 ## 0. What matters most
 
 1. **Terminal-repeat pairing alone has poor precision.** On rice, six structure-only LTR finders had >96% sensitivity but 28-55% FDR; adding LTR_retriever filtering gave precision 84.9 +/- 7% (EDTA paper, 10.1186/s13059-019-1905-y) [V].
-2. **The strongest generic filter is "similarity must stop at the LTR edge".** Real LTR pairs lose homology abruptly at both edges. Most false pairs (tandem repeats, duplicated genes, fragments of other TEs) keep aligning past it. Two solo LTRs are the exception: their edges are genuine, so they need the TSD test in section 11. This filter plus the TSD check removed 42.6% of rice candidates (10.1104/pp.17.01310) [V].
+2. **The strongest generic filter is "similarity must stop at the LTR edge".** Real LTR pairs lose homology abruptly at both edges. Most false pairs (tandem repeats, duplicated genes, fragments of other TEs) keep aligning past it. Two solo LTRs are the exception: their edges are genuine, so they need the TSD test in section 11. This filter plus the TSD check removed 54% of the rice candidates that reached it (2,711 of 4,997; 10.1104/pp.17.01310, published version) [V]. (Corrected by fact-check: 42.6% was the 2017 preprint's figure.)
 3. **The PBS is a far better signal than existing tools make of it.** In curated rice internal regions, 9 fixed 12-mers with <=2 mismatches at offset 0-9 from the LTR end matched 90.5%, against 0.46% of control positions [D]. It also gives strand and hints at lineage.
 4. **PPT is weak alone.** >=9/10 purines in the last 15 bp: 69.5% sensitivity, 6.1% background [D].
-5. **A TSD only counts at an anchored position.** At fixed offsets a 5-bp match occurs by chance at ~0.12-0.15% in AT-rich DNA. In LTRharvest's default +/-60 bp search a 4-bp match is expected ~60-75 times by chance, so the filter is close to a no-op [D, arithmetic].
+5. **A TSD only counts at an anchored position.** At fixed offsets a 5-bp match occurs by chance at ~0.10% (50% GC) to 0.15% (35% GC). In LTRharvest's default +/-60 bp search a 4-bp match is expected ~54-75 times by chance, so the filter is close to a no-op [D, arithmetic].
 6. **"Intact" elements are a minority.** Rice: 238 intact, 348 solo LTR, 358 truncated/remnant of 1000 (10.1101/gr.1466204) [V]. Human: ~90% of HERV insertions are solo LTRs (10.1186/s13100-018-0142-3) [V]. Annotation has to be library-driven after structural discovery.
 7. **Citrus is unusually rich in endogenous pararetroviruses.** They have no LTR, no integrase and no TSD, but do carry PROT-RT-RH. They must be classified separately from Ty3/Gypsy.
 
@@ -98,7 +98,7 @@ Installed HMM profile names (TEsorter `database/`) [C]
 The 3' offset is much larger than the 5' for Athila, Retand and Tekay, so a symmetric search window would miss 3' LTRs.
 
 ### 2.3 Citrus [D]
-Consensus entries from the local Citrus library with a detectable terminal direct repeat (571 of 1,138 LTR-class entries). Library class names follow GyDB: retrofit ~ Ale, oryco ~ Ivana, del ~ Tekay, tat ~ Tat/Retand/Ogre.
+Consensus entries from the local Citrus library with a detectable terminal direct repeat (571 of the 1,138 entries that were scanned). Library class names follow GyDB: retrofit ~ Ale, oryco ~ Ivana, del ~ Tekay, tat ~ Tat/Retand/Ogre.
 
 | Class | n | LTR 5/50/95% | element 5/50/95% | dominant PBS |
 |---|---|---|---|---|
@@ -113,6 +113,8 @@ Consensus entries from the local Citrus library with a detectable terminal direc
 | del (Tekay) | 8 | 843/2097/2651 | 7925/9456/10037 | iMet (5) |
 | galadriel | 4 | 408/498/542 | 3079/5817/5828 | iMet (4) |
 
+**Fact-check correction:** the scan behind this table stopped early. It covered *C. medica*, *C. micrantha* and part of *C. reticulata* only, and 39 of its 1,138 entries were MITE/RXX. The full library has 1,577 LTR-class entries, of which 803 (51%) have a detectable terminal repeat. Full-library terminal-repeat counts (with repeat / total) are: retrofit 258/379, tork 122/302, athila 101/216, sire 100/191, tat 83/168, reina 69/118, oryco 23/47, crm 18/50, del 13/48, galadriel 8/24. Median LTR lengths stay close to the table for the large classes, but treat the `n`, percentile and PBS counts as a subsample.
+
 About half the entries have no terminal repeat: the library is itself partly fragmentary. **Do not treat it as boundary-accurate truth.** The library also has 160 `EVE` entries.
 
 ### 2.4 Rice curated library (EDTA rice7.0.1) [D]
@@ -122,7 +124,7 @@ LTR length 5/25/50/75/95%: Copia (n=169) 124/196/285/447/1523; Gypsy (n=263) 308
 
 ## 3. Terminal motifs
 
-**Canonical TG..CA.** In rice up to 99% of recognised intact elements have TG..CA with 5-bp TSD, and <0.1% have non-canonical motifs with 5-bp TSD [V, 10.1104/pp.17.01310]. That is per copy. **Per family the rate is higher.** In the curated rice library [D]:
+**Canonical TG..CA.** In rice about 99% of recognised elements have TG..CA with 5-bp TSD, and <1% have non-canonical motifs with 5-bp TSD [V, 10.1104/pp.17.01310, published version; the preprint said "up to 99%" and <0.1%]. That is per copy. **Per family the non-canonical share is higher.** In the curated rice library [D]:
 
 | | TG..CA | TG..TA | TA..CA | TG..GA | TG..CT | other |
 |---|---|---|---|---|---|---|
@@ -135,7 +137,7 @@ LTR length 5/25/50/75/95%: Copia (n=169) 124/196/285/447/1523; Gypsy (n=263) 308
 - Named examples: Tos17 TG..GA; AtRE1 TA..TA; TARE1 TA..CA; soybean Gypsy TG..CT [V].
 - **TG..TT** and **AA..CA** occur in Rosaceae: 91 intact elements in 8 families, TSD 5, LTR ~180 bp for TGTT1 (Copia/Ale) (10.1186/s13100-017-0098-8) [V]. **Neither motif is in the LTR_retriever list.** AA..CA also breaks the "first base is always T" rule stated in that paper.
 - Precision warning: dropping the motif constraint in LTRharvest gives 2-4x more candidates, and 99% of the extra ones were false in rice [V].
-- LTR_retriever's non-canonical module, on lotus: sensitivity 74.7%, precision 81.6% [V].
+- LTR_retriever's non-canonical module, on lotus: sensitivity 75.6%, precision 87.8% [V, published version; the preprint had 74.7% and 81.6%].
 
 **Extended terminal signal** in rice curated LTRs [D]
 - First 4 nt: TGTT 213, TGTC 132, TGTA 47, TGAT 25, TGTG 20 (of ~455).
@@ -259,7 +261,7 @@ These vary several-fold between studies because "intact" is defined differently.
 - K = divergence between LTRs; T = K / 2u. Common u = 1.3e-8 /site/yr for grass LTR-RTs [C: LTR_retriever default].
 - LTR_retriever v4.8+ uses K2P, counting SNPs only and ignoring indels [C]. Simulation: K2P beats p-distance; JC69 matches K2P only when Ti/Tv = 1 (10.1038/s41467-026-78884-0) [V].
 - LTRpred's default is written `1.3 * 1e-07` in its R source [C], ten times the usual value. Do not copy it.
-- >99% of intact rice elements are <4 My [V]. 4 My at that rate is K ~ 0.104, about 90% identity.
+- >98% of intact rice elements inserted within 2.5 My [V, published version; the preprint said >99% within 4 My]. 2.5 My at that rate is K ~ 0.065, about 94% identity. The authors consider insertions up to ~4 My (89.6% LTR identity) structurally detectable.
 - Half-life of complete copia: rice ~790 ky, Arabidopsis ~470 ky (~407 ky with the same rate) (10.1101/gr.6214107) [V]. All LTR-RT sequence in rice: <6 My, probably 2-4 My (10.1101/gr.1466204) [V].
 - **Citrus**: reported "half-life" median 6.92 My, range 4.20 (*C. hindsii*) to 9.51 (*Aegle*); *C. sinensis* 5.76, *C. clementina* 5.59; bursts 0.99-11.86 My (10.3390/plants13172462) [V]. The absolute scale depends on the rate used. If it holds, Citrus has more old elements than rice, so an 85% LTR identity floor costs more there.
 
@@ -343,7 +345,7 @@ M7    non-TGCA: first drop candidates whose LTRs are masked >= 60% by the TGCA L
 M8    cd-hit-est -c 0.8 -aL 0.9 -aS 0.9
 ```
 
-Reported yields in rice [V]: M1 removes 4-12%; internal edges are wrong in up to 30% of raw calls, and correcting them recovers 27% more good elements; M3 removes 42.6%; M5 removes 1-4%; truncated-element recycling adds ~10% sensitivity.
+Reported yields in rice [V]: M1 removes 4% (maize) to 19% (rice); internal edges are wrong in up to 30% of raw calls, and correcting them recovers 27% more good elements; M3 removes 54% of what reaches it; M5 removes 1-4%; truncated-element recycling adds ~10% sensitivity.
 
 Accuracy, by bp after RepeatMasker with the resulting library [V, 10.1104/pp.17.01310 Table I]:
 

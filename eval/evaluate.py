@@ -154,6 +154,7 @@ def main():
             for l in f:
                 t = l.split("\t")
                 if len(t) > 8 and t[2] == "CDS" and t[0] in C: C[t[0]][int(t[3]) - 1:int(t[4])] = True
+                elif 3 <= len(t) <= 8 and t[0] in C and t[1].isdigit(): C[t[0]][int(t[1]):int(t[2])] = True
         tot = both = pm = tm = 0
         for k in C:
             c = C[k]; pp = (P[k] > 0) & (P[k] != simple); tt = (T[k] > 0) & (T[k] != simple)

@@ -42,7 +42,9 @@ pub struct Finder<'a> { pub g: &'a Genome, pub ix: &'a KmerIndex, pub sc: Scorin
 thread_local! { static BUF: std::cell::RefCell<Buf> = std::cell::RefCell::new(Buf::default()); }
 pub fn with_buf<R>(f: impl FnOnce(&mut Buf) -> R) -> R { BUF.with(|b| f(&mut b.borrow_mut())) }
 
-fn block_hash(p: u32) -> u32 { (p >> 16).wrapping_mul(0x9E3779B1) }
+/// Order in which 64 kb blocks enter a subsampled search: a search of fraction `x` sees blocks below
+/// `x * 2^32`.
+pub fn block_hash(p: u32) -> u32 { (p >> 16).wrapping_mul(0x9E3779B1) }
 
 impl<'a> Finder<'a> {
     /// Find copies of `q` anywhere in the genome. Also returns the fraction of the genome searched

@@ -10,10 +10,10 @@ Evidence tags used throughout:
 
 1. **Run tandem detection before any TE module, and treat its output as a typed annotation, not just a mask.** In the sweet orange T2T assembly the 181 bp satellite alone is 39.8 Mb of 346 Mb (11.5%) [L]. A TE finder that sees it as "high-copy sequence" will be wrong on a tenth of the genome.
 2. **A "distance to previous identical k-mer" scan is enough to find arrays.** A 60-line prototype ran at about 90 Mb/s per thread for k=8 or 10, recovered >99.9% of satellite bases on Chr04 (at >=10% support), and had no block at >=3% support on window-shuffled Chr06 [L]. TRF took 43 CPU s on the same 25.5 Mb that the scan did in 0.3 s. The scan yields blocks and periods only; boundaries, consensus and identity need a second step.
-3. **Reversal is not a valid null for tandem repeats.** Reversing preserves periodicity: TRF covered 5.03% forward and 5.05% reversed; SDUST was identical to the base [L]. Use 20 kb-window shuffling for tandem FDR. Keep reversal for homology and TE-structure FDR, *after* tandem masking.
+3. **Reversal is not a valid null for tandem repeats.** Reversing preserves periodicity: TRF covered 5.03% forward and 5.05% reversed; SDUST was identical to the base [L]. Use 20 kb-window shuffling for tandem FDR. Reversal is usable only for *library homology* FDR, after tandem masking. It is not a null for de novo families or for LTR/TIR/TSD structure, because repeated copies, direct repeats, inverted repeats and TSDs all survive it (corrected by fact-check; see algos.md 8.1).
 4. **Tandem structure does not mean "not a TE".** 46% of Citrus library Gypsy consensi hold >=100 bp of period->=10 tandem repeat, but none is >=50% tandem [L]. Decide on tandem *fraction* and on *array context*, never on mere presence.
 5. **Array-length distribution plus flank conservation separates satellites from TE-internal arrays.** 99.6% of 181 bp satellite bases lie in arrays >=10 kb; for a 156 bp AT-rich repeat found inside Tork Copia consensi it is 11.8%, over 376 loci [L]. This is the pattern reported for Ogre-derived repeats in *Lathyrus* (Vondrak 2020) [V].
-6. **The reference Citrus library needs care as truth.** Seven of its eight Citrus "satellites" are one family; the eighth is part of a 460 bp subtelomeric unit [L]. Collapse them before scoring family-level metrics.
+6. **The reference Citrus library needs care as truth.** It has 10 satellite entries: seven of the eight *Citrus* ones are one family, the eighth is part of a 460 bp subtelomeric unit, and two come from *Murraya* [L]. Collapse them before scoring family-level metrics.
 
 ## 1. Class catalogue
 
@@ -45,13 +45,14 @@ Biology that constrains design:
 
 Published:
 - 2001 cloning study: monomers mostly **181 bp, GC 60-68%** in *C. limon, C. sinensis, C. ichangensis, Poncirus trifoliata*, one family with species-specific changes [V, abstract, "Molecular and structural evolution of Citrus satellite DNA", AGRICOLA IND23268548].
-- Clementine clusters CL1-CL4: 3.16, 3.01, 1.55, 1.21% of the genome (10.1186/s12870-019-1676-3) [S]. The paper's text gives no monomer lengths, so **"CL1 = 181 bp" is unverified**. "CsSat1" was not found in any source I read. A sweet orange ChIP-seq study reports five centromere-specific tandem repeats (10.1007/s44281-023-00010-7) [S].
+- Clementine clusters CL1-CL4: 3.16, 3.01, 1.55, 1.21% of the genome (10.1186/s12870-019-1676-3) [V, main text, PMC6377768]. The paper's text gives no monomer lengths, so **"CL1 = 181 bp" is unverified**. "CsSat1" was not found in any source I read. A sweet orange ChIP-seq study reports five centromere-specific tandem repeats (10.1007/s44281-023-00010-7) [S].
 - Giraud 2025 library: 10 satellites found with TAREAN, 141-181 bp stated; the FASTA actually includes a 363 bp *Murraya* entry [V + L].
 
 Local analysis of the library satellites (edit identity of one against the other's trimer, either strand) [L]:
 - CITME_SAT3, CITMI_SAT9, CITMI_SAT11, CITRE_SAT2, CITRE_SAT5, CITRE_SAT9, CITMA_SAT6: 71-97% to one another; 145-181 bp; GC 62-68%. One family.
 - CITMA_SAT18 (141 bp, GC 70%): unrelated (~0.5). It hits **twice within a 460 bp unit**; the arrays also show a 156 bp sub-period.
 - MURKO_SAT1 (363 bp) matches nine library **RLG_tat** (Tat/Ogre lineage) consensi, covering up to 27% of one: probably an LTR-internal array, not a free satellite.
+- MURKO_SAT2 (131 bp, GC 57%): not related to any of the other nine (~0.5-0.56 edit identity, i.e. background). Added by fact-check.
 
 Sweet orange Newhall T2T v2 (346.3 Mb) [L]:
 
@@ -76,7 +77,7 @@ All from README/source [V] unless marked.
 
 **Detection.** For each k-tuple keep a history of positions. For position i and earlier j, add a match to distance list D_d, d = i-j; the list is a sliding window of length d (minimum 20). Tuple sizes for PM=80: **k=4 for periods 1-29, k=5 for 30-159, k=7 for >=160**. Tests:
 1. *Sum of heads* R(d,k,PM): matches in head-runs >=k, normal approximation, 5th percentile. Example: PM .75, k 5, d 100 requires 26.
-2. *Random walk*: also count distances d +/- floor(2.3 * sqrt(PI*d)). Example: PI .1, d 100 gives +/-7. This is also the DP band radius.
+2. *Random walk*: also count distances d +/- floor(2.3 * sqrt(PI*d)). Example: PI .1, d 100 gives +/-7. Two exceptions in the source: for d <= 20 no neighbouring distances are counted, and the DP band radius is max(6, that value), so it never falls below 6 (`MINBANDRADIUS`; added by fact-check).
 3. *Apparent size*: span between first and last run must exceed a simulated 5th percentile (example 56). Rejects **non-tandem direct repeats**.
 4. *Waiting time*: used to choose k. Example: 31 trials for a run of 5 at PM .75.
 
@@ -115,7 +116,7 @@ Combinatorial, from maximal repetitions with k mismatches, then heuristic trimmi
 ### 3.7 Satellite-array tools
 - **TRASH** (PMC10199239): 1,500 bp windows scored by the share of non-unique 10-mers; threshold by **Otsu**; period = most common distance between identical k-mers; sample 6 fragments of length N, map back, take best coverage, MAFFT consensus. Phase normalised by a hash over rotations and strands. HOR = off-diagonal runs with <=5 differences, >=3 monomers. Under 3 h on 8 CPUs for *Arabidopsis*; 98.3% of HMMER CEN178 coverage. Otsu assumes two modes, so it will misfire on satellite-poor genomes [M]. [V]
 - **TRASH_2**: R rewrite, period 7-1000, needs MAFFT and nhmmer, "early development" [V].
-- **SRF** (PMC10760446): k-mers (k=151; k=171 for human) with count >=20 in assemblies; start at the most abundant k-mer, **greedily follow the highest-count neighbour until the cycle closes**. Seconds after counting. Finds HORs and rDNA with no monomer. Misses divergent or rare satellites (CentC at k=151, gamma satellite). It explicitly drops **LTRs that occur tandemly**, by requiring >=2 tandem copies. [V]
+- **SRF** (PMC10760446): k-mers (k=151; k=171 for human) with count >=20 in assemblies; start at the most abundant k-mer, **greedily follow the highest-count neighbour until the cycle closes**. Seconds after counting. Finds HORs and rDNA with no monomer. Misses divergent or rare satellites (CentC at k=151, gamma satellite). It can assemble **LTRs that occur tandemly**; these are dropped only at the abundance-estimation step, by filtering repeats with <2 tandem copies mid-sequence (<1.5 near a sequence end). [V]
 - **TAREAN** (PMC5499541): read clustering at 90% over 55% of length; strongly connected directed graph; monomer from de Bruijn graph, k=11-27. Reads only. [V]
 - **NTRprism** (altemose/NTRprism): distance to the *last* occurrence for each k-mer (k=6), **row-normalised per k-mer, then averaged**, so no frequent k-mer dominates; the peak is the period, HOR included [V]. Good normalisation to borrow.
 - **TideHunter** (PMC6612900): k=8, adjacent identical k-mers as anchors (end, distance), chained with cost 0.5*dd^2 + 0.5*log2(gap), then SIMD partial order alignment. Period 30 bp to 100 kb. Weak below 100 bp. [V]
@@ -124,7 +125,7 @@ Combinatorial, from maximal repetitions with k mismatches, then heuristic trimmi
 
 ### 3.8 How TE pipelines treat tandem repeats [V, source]
 - **RepeatModeler TRFMask**: `2 7 7 80 10 50 500`, masks if period >1 and copies >4. RepeatScout runs with `-tandemdist 500`. Then `filter-stage-1`: drop consensus if TRF or nseg fraction >0.5, or length <=50.
-- **LTR_retriever cleanup.pl**: discards a candidate if TRF reports *any* repeat at the minimum score: 1000 (about 500 bp) for whole candidates, 150 for LTR regions. Presence-based, so it will lose LTR elements with long internal arrays such as Ogre [consequence is my inference].
+- **LTR_retriever cleanup.pl**: discards a candidate if TRF reports *any* repeat at the minimum score: 1000 (about 500 bp) for whole candidates in the main pass; 150 in the non-TGCA module and as a later step. Presence-based, so it will lose LTR elements with long internal arrays such as Ogre [consequence is my inference].
 - **EDTA** (PMC6913007): `2 7 7 80 10 3000 2000`, plus removal of coding sequence using user-supplied CDS.
 
 ### 3.9 RepeatMasker [V, installed source]
@@ -146,7 +147,7 @@ Lesson: **young SSRs before TEs, old SSRs after TEs.** A poly-A tail or TE-inter
 | TRF | 12.83 (`-l12`) | 7.49 | 10.20 (19.6 GB) |
 | ULTRA | 146.07 | 33.31 | 114.83 (6.50 with no indel states) |
 
-All [V]. The scan in section 4 projects to under 0.05 CPU h at human scale (extrapolated from 25-42 Mb inputs, **not tested**).
+All [V]. In the PMC13003316 column SDUST ran at `-t30` (not the T=20 default), tantan at `-w500` and TRF at `-l12`. The scan in section 4 projects to under 0.05 CPU h at human scale (extrapolated from 25-42 Mb inputs, **not tested**).
 
 ## 4. Recommended algorithm
 
@@ -224,7 +225,7 @@ An optional SRF-style graph (k~101) helps when the assembly has many short satel
 
 - Mononucleotide shuffling understates chance repeats where dinucleotides are biased (AT-rich genomes, CpG depletion). Prefer a **k=3 Markov or dinucleotide shuffle per window** as a second null [M].
 - E-value: fit an exponential tail per period class to the shuffled scores, as ULTRA does, using the user's genome; E = rate * genome length. Default E<=1e-3 per Mb [M].
-- **TE null:** reverse the *tandem-masked* genome. Unmasked tandem repeats and SSRs align to their reverses and inflate FDR (tantan paper) [V principle].
+- **TE homology null (library search only):** reverse the *tandem-masked* genome. For de novo discovery and structural detectors use a simulated or shuffled genome instead (algos.md 8). Unmasked tandem repeats and SSRs align to their reverses and inflate FDR (tantan paper) [V principle].
 - The local shuffle was one chromosome, one seed, mononucleotide. "Zero false positives" means under ~1 in 50,000 blocks, not zero in a 3 Gb genome.
 
 ## 6. Tandem repeats versus TEs: decision rules
@@ -340,7 +341,7 @@ GFF3: `satellite_DNA`, `microsatellite`, `minisatellite`, `tandem_repeat`, `rRNA
 | 156 bp repeat | LTR subfeature at Tork loci; satellite at the ~39 kb Chr06 array |
 | Ogre-like LTR with internal array | element kept whole |
 | Shuffled genome | <0.01% coverage |
-| Reversed genome | same tandem coverage as forward; about 0 TE |
+| Reversed genome | same tandem coverage as forward; about 0 library-homology TE hits. De novo repeat families will still be found, which is expected |
 | *C. elegans*, apple | few satellites; no forced call |
 | Human alpha | 171 monomer plus HOR n |
 | Cattle 1,419; 18 kb jay satellite | long tier catches both |
