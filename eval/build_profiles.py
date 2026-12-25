@@ -7,14 +7,16 @@ The Dfam FASTA has headers ">acc|name#class species". Consensi are translated, c
 located with Pfam (retroelement domains) or as the longest open reading frame (transposases), clustered
 within a class, aligned and turned into one profile per cluster. A second round drops sequences that
 another class explains much better (mislabelled consensi). With "holdout", Drosophila families and every
-second citrus consensus are left out, so that they can serve as test data.
+second citrus consensus are left out, so that they can serve as test data; with "holdout-all" everything
+from the genera of the test genomes.
 Needs hmmer, mafft, mmseqs and cd-hit on PATH."""
 import os, re, subprocess as sp, sys, zlib
 from collections import defaultdict, Counter
 from concurrent.futures import ThreadPoolExecutor
 
 dfam, citrus, ctsv, pfam, out = sys.argv[1:6]
-holdout = len(sys.argv) > 6
+holdout = len(sys.argv) > 6; strict = sys.argv[6:] == ['holdout-all']
+TEST = re.compile(r'Oryza|Drosophila|Citrus|Arabidopsis|Caenorhabditis|Homo sapiens')
 os.makedirs(out, exist_ok=True)
 B = 'TCAG'; T = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG'
 COD = {a+b+c: T[16*i+4*j+k] for i, a in enumerate(B) for j, b in enumerate(B) for k, c in enumerate(B)}
@@ -55,14 +57,14 @@ def add(name, c, s, source, lo=120):
 for n, s in fasta(dfam):
     h, sp_ = n.split(None, 1) if ' ' in n else (n, '')
     ac, c = h.split('|')[0], canon(h.split('#')[1])
-    if c is None or (holdout and 'Drosophila' in sp_): continue
+    if c is None or (holdout and 'Drosophila' in sp_) or (strict and TEST.search(sp_)): continue
     add(ac, c, s, 'Dfam')
 cc = dict(l.split('\t')[:2] for l in open(ctsv).read().split('\n') if '\t' in l)
 CM = {'LTR/Copia': 'LTR/Copia', 'LTR/Gypsy': 'LTR/Gypsy', 'LINE/Unknown': 'LINE', 'DNA/MULE-MuDR': 'DNA/MULE-MuDR', 'DNA/hAT': 'DNA/hAT', 'DNA/CMC-EnSpm': 'DNA/CMC-EnSpm',
     'DNA/PIF-Harbinger': 'DNA/PIF-Harbinger', 'DNA/TcMar': 'DNA/TcMar', 'RC/Helitron': 'RC/Helitron', 'Other/EVE': 'Pararetrovirus'}
 for i, (n, s) in enumerate(fasta(citrus)):
     c = CM.get(cc.get(n.split()[0]))
-    if c and not (holdout and zlib.crc32(n.encode()) & 1): add(n.split()[0], c, s, 'Citrus')
+    if c and not strict and not (holdout and zlib.crc32(n.encode()) & 1): add(n.split()[0], c, s, 'Citrus')
 with open(f'{out}/orf.fa', 'w') as f:
     for k, p in O.items(): f.write(f'>{k}\n{p}\n')
 sys.stdout.reconfigure(line_buffering=True)
@@ -72,7 +74,7 @@ print(len(O), 'ORFs', Counter(cls.values()).most_common())
 ROLE = {'RVT_1': ('RT', 25, 45), 'RVT_2': ('RT', 10, 10), 'rve': ('INT', 60, 60), 'Retrotrans_gag': ('GAG', 30, 30), 'Retrotran_gag_2': ('GAG', 30, 20),
     'RT_RNaseH': ('RH', 5, 15), 'RT_RNaseH_2': ('RH', 5, 40), 'RNase_H': ('RH', 5, 5), 'RVT_3': ('RH', 10, 5), 'MP': ('MP', 20, 20), 'Exo_endo_phos_2': ('EN', 100, 10),
     'Exo_endo_phos': ('EN', 5, 5), 'Peptidase_A17': ('RT-RH', 0, 0), 'DUF1759': ('GAG', 10, 10), 'Phage_integrase': ('YR', 20, 20), 'Transposase_22': ('ORF1', 0, 0)}
-if not os.path.exists(f'{out}/orf.dom'): run('hmmsearch', '--cpu', '5', '-E', '1e-2', '--domE', '1e-2', '--domtblout', f'{out}/orf.dom', pfam, f'{out}/orf.fa')
+if not os.path.exists(f'{out}/orf.dom'): run('hmmsearch', '--cpu', '4', '-E', '1e-2', '--domE', '1e-2', '--domtblout', f'{out}/orf.dom', pfam, f'{out}/orf.fa')
 hits = defaultdict(list)
 for l in open(f'{out}/orf.dom'):
     if l[0] != '#':
@@ -158,14 +160,14 @@ def rnd(seg, tagdir):
         rare = len(g) and sum(map(len, g)) < 12
         g = [v for v in g if len(v) >= (1 if rare else 3)][:KEEP.get(role, 4)]
         return [(key, len(v), *b) for i, v in enumerate(g) if (b := build(tag, d, i, v, S))]
-    with ThreadPoolExecutor(5) as ex:
+    with ThreadPoolExecutor(4) as ex:
         for r in ex.map(one, sorted(seg)): R += r
     with open(f'{out}/{tagdir}.hmm', 'w') as f:
         for r in R: f.write(open(r[3]).read())
     return R
 R = rnd({k: v for k, v in seg.items() if k[0] != 'LINE'}, 'r1')
 def scan(hmm, fa, tab):
-    run('hmmsearch', '--cpu', '5', '-E', '1e-10', '--tblout', tab, hmm, fa)
+    run('hmmsearch', '--cpu', '4', '-E', '1e-10', '--tblout', tab, hmm, fa)
     best = defaultdict(dict)
     for l in open(tab):
         if l[0] != '#':

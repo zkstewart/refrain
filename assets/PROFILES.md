@@ -6,12 +6,14 @@ scout of the same role has a match) and source. All sources may be redistributed
 
 | Source | Licence | Used for |
 |---|---|---|
-| Pfam 38.0 | CC0 1.0 | 170 transposable-element families (`eval/pfam_te.tsv`) and 273 families of multi-copy host genes and organelle genes (`eval/pfam_host.txt`, FAR1), unchanged |
-| Dfam 4.0 curated consensus sequences | CC0 1.0 | translated and turned into own profiles (250 of the 278 use them) |
+| Pfam 38.0 | CC0 1.0 | 170 transposable-element families (`eval/pfam_te.tsv`) and 275 families of multi-copy host genes and organelle genes (`eval/pfam_host.txt`, FAR1), unchanged |
+| Dfam 4.0 curated consensus sequences | CC0 1.0 | translated and turned into own profiles (250 of the 278 of the first set and part of the 247 of the second use them) |
 | Library of repeated sequences annotated in Citrus genomes v1 (Giraud et al. 2025, doi:10.57745/ZVYEBU; paper doi:10.1186/s12863-025-01321-6) | Etalab Open Licence 2.0 (compatible with CC BY 2.0): **credit the authors** | translated, as plant members of the own profiles (61 of the 278 use them) |
+| `RepeatPeps.lib`, as distributed in Dfam 4.0 (md5 9d055c4370ac3a40dfecc2759e2d78d4; identical to the file in RepeatMasker) | CC0 1.0, by the notice that covers the whole Dfam release (the file itself has no header, so this is an inference) | proteins, for the second set |
+| Repbase 31.11 from the archive at dfam.org | CC0 1.0 since 25 June 2026 (doi:10.1186/s13100-026-00409-9) | consensus sequences, translated, for the second set |
 
 The `source` column of `profiles.tsv` states, per own profile, how many consensi it was built from and
-whether they came from Dfam, Citrus or both. Nothing derived from REXdb, GyDB, Repbase or RepeatPeps is
+whether they came from Dfam, Citrus or both. Nothing derived from REXdb or GyDB is
 included; those can be loaded at run time with `Db::load`.
 
 ## How the own profiles were made
@@ -28,3 +30,30 @@ Then `eval/pack_profiles.py` joins and compresses, and `eval/choose_scouts.py` m
 
 Host families were chosen by greedy cover of a sample of 8,700 proteins (Arabidopsis, rice, fly, worm,
 human) searched with all of Pfam, plus known multi-copy, pseudogene-forming and organelle families.
+
+## The second set: what the first one missed
+247 profiles (names ending in `.x<n>` or `.c<n>`) for the parts of transposon proteins that no earlier profile
+found: GAG and envelope of plant and animal LTR elements, TNPA and other CACTA proteins, second proteins of
+MULE, PIF and hAT elements, ORF1 and the C-terminus of LINEs, and proteins of Maverick, Helitron, P, Academ,
+Kolobok, Zisupton, Dada, Sola, Zator, IS3EU, Crypton, DIRS and Penelope elements.
+1. `eval/te_proteins.py` collects RepeatPeps, Dfam and Repbase (open reading frames of at least 120 residues,
+   without the non-autonomous families of Repbase, named `-N<n>`).
+2. `eval/extend_profiles.py` finds stretches of at least 80 residues that no present profile of the same order
+   covers, clusters them within a class (25 % identity), and builds a profile from each cluster of five or more
+   sequences **from at least three genera**; without that rule, related consensi of one genome gave "proteins"
+   that were nothing but that family. Zinc knuckles are masked. Profiles that find other classes, or a
+   Swiss-Prot host protein that no present profile explains better, are dropped. A second round (`curated`)
+   starts from the proteins of RepeatPeps, each with its homologues from all sources (`.c` names).
+3. `eval/judge_profiles.py` tests the pool on DNA (`eval/te_dna.py`, 10,738 consensi). 262 of 905 candidates came
+   from open reading frames on the wrong strand and are dropped, as are those with any match in host genes of
+   rice, citrus and fly that were not called transposons before. The rest is chosen by the number of 1.2-kb
+   pieces in which nothing was found before: 5,529 on top of 24,503.
+4. `eval/add_profiles.py` appends them. All are scouts.
+
+The set shipped was made in several sittings: the rules on genera and on Repbase's non-autonomous families were
+added after clustering and applied to the finished clusters, so a run from scratch gives slightly different
+clusters and numbers. Swiss-Prot served as a filter only; nothing of it is included.
+
+`eval/holdout_profiles.py` and `eval/build_profiles.py ... holdout-all` rebuild the own profiles without
+sequences from *Oryza*, *Citrus*, *Drosophila*, *Arabidopsis*, *Caenorhabditis* and human, to measure how far
+benchmark results rest on them. Pfam models cannot be cleaned that way.

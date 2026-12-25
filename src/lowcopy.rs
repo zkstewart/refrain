@@ -9,8 +9,8 @@ use crate::seq::*;
 use crate::types::*;
 use rayon::prelude::*;
 
-/// Summed bits a locus needs. Single old domains are left alone: genes descended from transposases
-/// look the same.
+/// Summed bits a locus needs, with an enzyme or capsid among them. Single old domains and accessory
+/// proteins are left alone: genes descended from transposons look the same.
 const BITS: f32 = 60.0;
 
 /// `mask` covers all sequence already explained; growth must not run into it, or the model would
@@ -19,7 +19,7 @@ pub fn propose(f: &Finder, db: &protein::Db, mask: &Mask) -> Vec<Model> {
     let hits = db.search_genome(f.g, Some(mask), 1e-4);
     let loci: Vec<protein::Locus> = protein::loci(f.g, &hits, 3000).into_iter()
         .filter(|l| l.class != "host" && l.class != "Unknown" && l.confidence >= 0.5 && l.iv.len() <= 15_000)
-        .filter(|l| l.domains.iter().filter(|d| d.role != "host").map(|d| d.bits).sum::<f32>() >= BITS && !l.domains.iter().any(|d| d.role == "host" && d.bits > 25.0))
+        .filter(|l| l.domains.iter().filter(|d| d.role != "host").map(|d| d.bits).sum::<f32>() >= BITS && l.domains.iter().any(protein::core) && !l.domains.iter().any(|d| d.role == "host" && d.bits > 25.0))
         .collect();
     let so = SearchOpts::default();
     let go = GrowOpts { max_len: 15_000, ..Default::default() };

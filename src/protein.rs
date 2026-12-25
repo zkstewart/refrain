@@ -896,8 +896,17 @@ fn within(c: &str, general: &str) -> bool {
     c.strip_prefix(general).is_some_and(|r| r.is_empty() || r.starts_with(['/', '-']) || general == "LTR/ERV")
 }
 
+/// Whether a domain belongs to an enzyme of the element, or to the capsid or movement protein of LTR
+/// elements and viruses. Other
+/// proteins resemble each other, and are exchanged, across the superfamilies of an order, and are less
+/// well conserved, so that weak matches to them also occur in host genes.
+pub fn core(d: &Domain) -> bool {
+    ["RT", "RH", "INT", "EN", "PROT", "TPase", "HEL", "REP", "YR", "CP", "MP"].contains(&d.role.split('-').next().unwrap_or("")) || d.role == "GAG" && d.class.starts_with("LTR")
+}
+
 /// Class of an element or consensus of `len` bases from its domains, with a confidence in 0..1 and
-/// the reasons. `None` without informative domains; "host" when ordinary genes explain them better.
+/// the reasons. `None` without informative domains; "host" when ordinary genes explain them better;
+/// "LTR/Unknown", "LINE/Unknown", "DNA/Unknown" or "Unknown" (some retroelement) when that is all they show.
 pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<String>)> {
     const VAGUE: [&str; 2] = ["Ambiguous", "Retroelement"];
     // places, each with the best bits per class
@@ -923,12 +932,14 @@ pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<Strin
         return Some(("host".into(), c, why));
     }
 
+    if te < 40.0 && loci.iter().all(|(t, _)| !core(t)) { return Some(("Unknown".into(), 0.0, why)); }
+
     // candidate classes and, per place, how much worse each explains it than the best one (bits)
     let mut cand: Vec<&str> = loci.iter().flat_map(|(_, v)| v.iter().map(|d| d.class.as_str())).filter(|c| *c != "host" && !VAGUE.contains(c)).collect();
     cand.sort_unstable();
     cand.dedup();
     if cand.is_empty() {
-        let c = if loci.iter().any(|(t, _)| t.role == "INT") { "LTR/Unknown" } else { "Retroelement" };
+        let c = if loci.iter().any(|(t, _)| t.role == "INT") { "LTR/Unknown" } else { "Unknown" };
         return Some((c.into(), 0.5 * (1.0 - (-te / 20.0).exp()), why));
     }
     let places = |role: &str| -> Vec<(bool, u32)> { loci.iter().filter(|(t, _)| t.role == role && t.class != "host").map(|(t, _)| (t.rev, (t.s + t.e) / 2)).collect() };
@@ -944,7 +955,7 @@ pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<Strin
             let b = v.iter().filter(|d| within(c, &d.class)).map(|d| d.bits).fold(0f32, f32::max);
             s -= ((sp - b) as f64 * 0.5).min(40.0);
         }
-        let ltr = matches!(c, "LTR/Gypsy" | "LTR/Pao" | "LTR/ERV");
+        let ltr = matches!(c, "LTR/Gypsy" | "LTR/Pao") || c.starts_with("LTR/ERV");
         if int_first.0 > int_first.1 && ltr || int_first.1 > int_first.0 && c == "LTR/Copia" { s -= 12.0; }
         if !int.is_empty() && !rt.is_empty() && !ltr && c != "LTR/Copia" { s -= 12.0; }
         s
@@ -965,9 +976,11 @@ pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<Strin
             post = sum;
         }
     }
+    let order = parent(&class).to_string();
+    // profiles found throughout an order name no superfamily
+    if class == order && matches!(class.as_str(), "LTR" | "LINE" | "DNA" | "SINE") { class += "/Unknown"; }
     if int_first.0 > int_first.1 { why.push("INT before RT".into()); } else if int_first.1 > 0 { why.push("RT before INT".into()); }
     // places that the chosen class does not explain at all speak for a chimera or a nested insertion
-    let order = parent(&class).to_string();
     let (mut own, mut other) = (0f32, 0f32);
     for (t, v) in &loci {
         if t.class == "host" || v.iter().any(|d| VAGUE.contains(&d.class.as_str()) || parent(&d.class) == order) { own += t.bits; } else { other += t.bits; }
@@ -976,8 +989,73 @@ pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<Strin
     let strength = 1.0 - (-(own.max(0.0)) / 15.0).exp();
     let small = if len > 0 && loci.iter().map(|(t, _)| (t.e - t.s) as usize).sum::<usize>() * 50 < len { 0.7 } else { 1.0 };
     let conf = post as f32 * strength * small * (own / (own + other + host).max(1.0));
-    if ["DNA", "LTR", "LINE", "SINE"].contains(&class.as_str()) { class += "/Unknown"; }
     Some((class, conf, why))
+}
+
+/// Class that most bases of a family's copies belong to, with their share, when the domains on its
+/// consensus come from elements of different classes. Such composites are mostly LTR elements known from
+/// one copy with another element inside, and that element's copies then outnumber those of the host by
+/// far, whatever has the better domains. `copies` holds the stretch of the consensus each copy covers.
+/// `None` if the domains do not disagree.
+pub fn prevailing(domains: &[Domain], len: usize, copies: &[(u32, u32)]) -> Option<(Class, f32)> {
+    let named: Vec<Domain> = domains.iter().filter(|d| d.evalue <= 1e-5 && !["host", "Ambiguous", "Unknown", "Retroelement"].contains(&d.class.as_str())).cloned().collect();
+    // where enzymes tell the superfamily, accessory proteins are not asked
+    let sure: BTreeSet<&str> = named.iter().filter(|d| core(d)).map(|d| parent(&d.class)).collect();
+    let named: Vec<Domain> = named.iter().filter(|d| core(d) || !sure.contains(parent(&d.class))).cloned().collect();
+    // stretches of one class: (class, start, end); where the class of the whole does nearly as well as
+    // the best one, there is no disagreement
+    let whole = classify(domains, len)?.0;
+    let mut v: Vec<(&str, usize, usize)> = vec![];
+    let mut named = best(&named);
+    for d in &mut named {
+        let own = domains.iter().filter(|x| within(&whole, &x.class) && x.e.min(d.e).saturating_sub(x.s.max(d.s)) * 2 >= (x.e - x.s).min(d.e - d.s)).map(|x| x.bits).fold(0f32, f32::max);
+        if own > d.bits - 20.0 { d.class = whole.clone(); }
+    }
+    for d in &named {
+        match v.last_mut() {
+            Some(l) if within(&d.class, l.0) || within(l.0, &d.class) => { if d.class.len() > l.0.len() { l.0 = &d.class; } l.2 = l.2.max(d.e as usize); }
+            _ => v.push((&d.class, d.s as usize, d.e as usize)),
+        }
+    }
+    if v.len() < 2 || copies.is_empty() { return None; }
+    // bases of copies up to each position of the consensus
+    let mut depth = vec![0i64; len + 1];
+    for &(s, e) in copies { depth[(s as usize).min(len)] += 1; depth[(e as usize).min(len)] -= 1; }
+    let (mut now, mut sum) = (0, vec![0i64]);
+    for d in &depth[..len] { now += d; sum.push(sum[sum.len() - 1] + now); }
+    // elements meet where the number of copies changes most
+    const W: usize = 20;
+    let jump = |p: usize| if p < W || p + W > len { 0 } else { (2 * sum[p] - sum[p - W] - sum[p + W]).abs() };
+    let mut share: std::collections::BTreeMap<&str, i64> = Default::default();
+    let mut from = 0;
+    for (i, x) in v.iter().enumerate() {
+        let to = match v.get(i + 1) {
+            Some(y) => { let (a, b) = (x.2.min(y.1), x.2.max(y.1).min(len)); (a..=b).max_by_key(|&p| (jump(p), std::cmp::Reverse(p.abs_diff((a + b) / 2)))).unwrap_or(b) }
+            None => len,
+        }.max(from);
+        *share.entry(x.0).or_default() += sum[to] - sum[from];
+        from = to;
+    }
+    let (c, n) = share.iter().max_by_key(|x| x.1)?;
+    (share.len() > 1).then(|| (c.to_string(), *n as f32 / sum[len].max(1) as f32))
+}
+
+/// The stretch within `inner` where copies are at least five times as many as at any domain, if it holds
+/// 80 % of all their bases: the domains then say nothing about most of the family.
+pub fn unproven(domains: &[Domain], inner: Iv, len: usize, copies: &[(u32, u32)]) -> Option<Iv> {
+    let mut depth = vec![0i64; len + 1];
+    for &(s, e) in copies { depth[(s as usize).min(len)] += 1; depth[(e as usize).min(len)] -= 1; }
+    for i in 1..=len { depth[i] += depth[i - 1]; }
+    let known = domains.iter().filter(|d| d.class != "host" && d.e > d.s).map(|d| {
+        let mut v = depth[d.s as usize..(d.e as usize).min(len)].to_vec();
+        v.sort_unstable();
+        v[v.len() / 2]
+    }).max()?;
+    let hot = |p: &usize| depth[*p] > 5 * known.max(1);
+    let (s, e) = (inner.s as usize, (inner.e as usize).min(len));
+    let bases: i64 = (s..e).filter(hot).map(|p| depth[p]).sum();
+    if bases * 5 < depth[..len].iter().sum::<i64>() * 4 { return None; }
+    Some(Iv::new((s..e).find(hot)? as u32, (s..e).rev().find(hot)? as u32 + 1))
 }
 
 #[cfg(test)]
@@ -1098,6 +1176,30 @@ mod tests {
             let d = db.search(&s, 1e-3, 1e5);
             assert!(d.iter().any(|d| d.s.abs_diff(600 + pad as u32) < 30), "{pad} {d:?}");
         }
+    }
+    #[test]
+    fn weak_accessory_proteins_name_no_class() {
+        let d = |role: &str, class: &str, bits: f32| Domain { name: role.into(), class: class.into(), role: role.into(), s: 100, e: 400, rev: false, bits, evalue: 1e-4, cover: 0.9 };
+        let class = |d: Domain| classify(&[d], 900).unwrap().0;
+        assert_eq!((class(d("ORF3", "LINE/L1", 30.0)), class(d("ORF3", "LINE/L1", 60.0))), ("Unknown".into(), "LINE/L1".into()));
+        assert_eq!((class(d("RT", "LINE/L1", 30.0)), class(d("GAG", "LTR/Gypsy", 30.0))), ("LINE/L1".into(), "LTR/Gypsy".into()));
+        assert_eq!((class(d("ORF3", "LINE", 60.0)), class(d("ENV", "LTR", 60.0))), ("LINE/Unknown".into(), "LTR/Unknown".into()));
+    }
+    #[test]
+    fn copies_decide_between_the_parts_of_a_composite() {
+        let d = |class: &str, s: u32, e: u32| Domain { name: class.into(), class: class.into(), role: "RT".into(), s, e, rev: false, bits: 200.0, evalue: 1e-30, cover: 0.9 };
+        let v = [d("DNA/CMC-EnSpm", 1500, 1700), d("LTR/Copia", 5000, 5700), d("LTR/Copia", 6000, 6300)];
+        // one copy of the whole, many of the stretch up to 3000
+        let mut copies = vec![(0, 8000)];
+        copies.extend((0..50).map(|i| (i * 10, 3000)));
+        let (c, p) = prevailing(&v, 8000, &copies).unwrap();
+        assert!(c == "DNA/CMC-EnSpm" && p > 0.95, "{c} {p}");
+        // fragments of the transposon do not outweigh a common host
+        let host: Vec<(u32, u32)> = (0..50).map(|_| (0, 8000)).chain([(1400, 1800); 20]).collect();
+        assert_eq!(prevailing(&v, 8000, &host).unwrap().0, "LTR/Copia");
+        let hot = unproven(&v[1..], Iv::new(300, 7700), 8000, &copies).unwrap();
+        assert!(hot.s < 500 && hot.e == 3000 && unproven(&v, Iv::new(300, 7700), 8000, &copies).is_none(), "{hot:?}");
+        assert!(prevailing(&v[1..], 8000, &copies).is_none() && prevailing(&[d("LINE", 0, 500), d("LINE/L1", 900, 1500)], 2000, &[(0, 2000)]).is_none());
     }
     #[test]
     fn similar_names_are_not_related_classes() {

@@ -1,4 +1,6 @@
-//! protein <in.fasta> [genome|seqs|raw] [E-value] [profiles.hmm] [z]: domains and classes as TSV.
+//! protein <in.fasta> [genome|seqs|raw] [E-value] [profiles.hmm] [z] [copies.tsv]: domains and classes as TSV.
+//! copies.tsv gives name, start and end on the consensus for each copy; composites then take the class of
+//! the part with most bases.
 use rayon::prelude::*;
 use refrain::{protein, seq::*};
 use std::io::Write;
@@ -27,8 +29,19 @@ fn main() {
         let r: Vec<_> = v.par_iter().map(|(_, s)| if arg(2, "") == "raw" { db.search_raw(s, ev, z) } else { db.search(s, ev, z) }).collect();
         eprintln!("[{:.2}s] {} bases, {} domains", t.elapsed().as_secs_f64(), nt, r.iter().map(|x| x.len()).sum::<usize>());
         for ((n, _), d) in v.iter().zip(&r) { let n = n.split_whitespace().next().unwrap_or(""); for d in d { put(n, 0, d); } }
+        let mut copies: std::collections::HashMap<String, Vec<(u32, u32)>> = Default::default();
+        if let Some(p) = a.get(6) {
+            for l in std::fs::read_to_string(p).unwrap().lines() {
+                let f: Vec<&str> = l.split('\t').collect();
+                copies.entry(f[0].into()).or_default().push((f[1].parse().unwrap(), f[2].parse().unwrap()));
+            }
+        }
         for ((n, s), d) in v.iter().zip(&r) {
             let n = n.split_whitespace().next().unwrap_or("");
+            if let Some((c, p)) = copies.get(n.split('#').next().unwrap()).and_then(|x| protein::prevailing(d, s.len(), x)) {
+                writeln!(o, "#class\t{n}\t{}\t{}\t{p:.3}\tcomposite", s.len(), if p >= 0.6 { &c } else { "Unknown" }).unwrap();
+                continue;
+            }
             match protein::classify(d, s.len()) {
                 Some((c, f, w)) => writeln!(o, "#class\t{n}\t{}\t{c}\t{f:.3}\t{}", s.len(), w.join(" ")).unwrap(),
                 None => writeln!(o, "#class\t{n}\t{}\t-\t0\t", s.len()).unwrap(),
