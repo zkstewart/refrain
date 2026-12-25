@@ -1,0 +1,154 @@
+//! Discovery of interspersed families without structural assumptions: repeated k-mers, most frequent
+//! first, are grown into families with the shared engine; copies are masked before moving on.
+
+use crate::family::*;
+use crate::seq::*;
+use rayon::prelude::*;
+use std::collections::HashMap;
+
+#[derive(Clone, Debug)]
+pub struct DenovoOpts {
+    /// seed length; chosen from the genome size when 0
+    pub k: usize,
+    pub min_count: u32,
+    pub min_copies: usize,
+    pub min_len: usize,
+    pub batch: usize,
+}
+impl Default for DenovoOpts { fn default() -> Self { DenovoOpts { k: 0, min_count: 3, min_copies: 3, min_len: 60, batch: 512 } } }
+
+#[derive(Clone, Copy)]
+struct Seed { x: u64, n: u32 }
+
+fn code(s: &[u8]) -> Option<u64> { let mut x = 0; for &c in s { if c > 3 { return None; } x = x << 2 | c as u64; } Some(x) }
+fn rc(mut x: u64, k: usize) -> u64 { let mut r = 0; for _ in 0..k { r = r << 2 | (3 - (x & 3)); x >>= 2; } r }
+
+/// Unmasked occurrences of a seed on both strands, as (position, reverse).
+fn occurrences(f: &Finder, x: u64, k: usize, mask: &Mask) -> Vec<(u32, bool)> {
+    let s = f.ix.k;
+    let mut o = vec![];
+    let r = rc(x, k);
+    for (y, rev) in [(x, false), (r, true)] {
+        if rev && r == x { break; }
+        for &p in f.ix.get((y >> (2 * (k - s))) as usize) {
+            let p0 = p as usize;
+            if p0 + k <= f.g.span() && code(&f.g.codes[p0..p0 + k]) == Some(y) && !mask.get(p0) && !mask.get(p0 + k - 1) { o.push((p, rev)); }
+        }
+    }
+    o
+}
+
+/// All k-mers seen at least `min` times outside the mask, counting both strands, from the shorter
+/// k-mer index: each index bucket is grouped by the bases that follow.
+fn seeds(f: &Finder, k: usize, min: u32, mask: &Mask) -> Vec<Seed> {
+    let s = f.ix.k;
+    let ext = k - s;
+    let g = f.g;
+    let mut v: Vec<Seed> = (0..1usize << (2 * s)).into_par_iter().with_min_len(1 << 12).flat_map_iter(|b| {
+        let mut e: Vec<u64> = f.ix.get(b).iter().filter_map(|&p| {
+            let p = p as usize;
+            if p + k > g.span() || mask.get(p) || mask.get(p + k - 1) { return None; }
+            code(&g.codes[p + s..p + k])
+        }).collect();
+        e.sort_unstable();
+        let mut o = vec![];
+        let mut i = 0;
+        while i < e.len() {
+            let j = i + e[i..].partition_point(|&y| y == e[i]);
+            o.push(Seed { x: (b as u64) << (2 * ext) | e[i], n: (j - i) as u32 });
+            i = j;
+        }
+        // singletons can still reach the threshold with their reverse strand, but only a repeated
+        // k-mer on at least one strand is kept: with three or more copies one strand always repeats
+        o.retain(|s| s.n >= min.div_ceil(2));
+        o
+    }).collect();
+    let low = |x: u64| { let s: Vec<u8> = (0..k).map(|i| (x >> (2 * i)) as u8 & 3).collect(); tri_entropy(&s) < 2.6 };
+    v.par_iter_mut().for_each(|s| {
+        if low(s.x) { s.n = 0; return; }
+        let r = rc(s.x, k);
+        if r == s.x { return; }
+        let m = f.ix.get((r >> (2 * ext)) as usize).iter().filter(|&&p| { let p = p as usize; p + k <= g.span() && code(&g.codes[p..p + k]) == Some(r) && !mask.get(p) && !mask.get(p + k - 1) }).count() as u32;
+        // the strand with more occurrences represents the seed; ties go to the smaller code
+        if m > s.n || (m == s.n && r < s.x) { s.n = 0; } else { s.n += m; }
+    });
+    v.retain(|s| s.n >= min);
+    v.par_sort_unstable_by_key(|s| (std::cmp::Reverse(s.n), s.x));
+    v
+}
+
+pub fn seed_length(genome: usize) -> usize { (((genome as f64).ln() / 4f64.ln()).ceil() as usize + 1).clamp(12, 18) }
+
+/// Discover families in the unmasked genome. Copies of accepted families are added to `mask`.
+pub fn discover(f: &Finder, mask: &mut Mask, o: &DenovoOpts, so: &SearchOpts, go: &GrowOpts, log: &dyn Fn(String)) -> Vec<Family> {
+    let k = if o.k > 0 { o.k } else { seed_length(f.g.span()) }.max(f.ix.k);
+    let list = seeds(f, k, o.min_count, mask);
+    log(format!("{} seeds of length {k} with {} or more copies", list.len(), o.min_count));
+    let mut tried = Mask::new(f.g.span());
+    let mut out: Vec<Family> = vec![];
+    let mut at = 0;
+    let mut nb = 0;
+    while at < list.len() {
+        // assemble a batch of seeds that lie in different places
+        let mut batch: Vec<Vec<(u32, bool)>> = vec![];
+        let mut near: HashMap<u32, u32> = HashMap::new();
+        let mut looked = 0;
+        while at < list.len() && batch.len() < o.batch && looked < 40 * o.batch {
+            let chunk = &list[at..(at + 4 * o.batch).min(list.len())];
+            let occ: Vec<Vec<(u32, bool)>> = chunk.par_iter().map(|s| {
+                let v = occurrences(f, s.x, k, mask);
+                let fresh = v.iter().filter(|p| !tried.get(p.0 as usize + k / 2)).count();
+                if v.len() >= o.min_count as usize && fresh * 2 > v.len() { v } else { vec![] }
+            }).collect();
+            for v in occ {
+                at += 1; looked += 1;
+                if v.is_empty() { continue; }
+                let id = batch.len() as u32;
+                let clash = v.iter().filter(|p| near.contains_key(&(p.0 >> 11))).count();
+                if clash * 3 > v.len() { continue; } // left for the next pass over these positions
+                for p in &v { let b = p.0 >> 11; for q in b.saturating_sub(1)..=b + 1 { near.insert(q, id); } }
+                batch.push(v);
+                if batch.len() >= o.batch { break; }
+            }
+        }
+        if batch.is_empty() { continue; }
+        nb += 1;
+        let m = &*mask;
+        let mut fams: Vec<(usize, Option<Family>)> = batch.par_iter().enumerate().with_max_len(1).map(|(i, v)| (i, from_seed(f, v, k, m, so, go))).collect();
+        fams.sort_by_key(|(i, x)| (std::cmp::Reverse(x.as_ref().map_or(0, |x| x.copies.iter().map(|c| c.iv.len() as u64).sum::<u64>())), *i));
+        let mut acc = vec![];
+        for (i, fam) in fams {
+            for p in &batch[i] { tried.set(Iv::new(p.0, p.0 + k as u32)); }
+            let Some(fam) = fam else { continue };
+            for c in &fam.copies { tried.set(c.iv); }
+            if fam.cons.len() < o.min_len || fam.copies.len() < o.min_copies { continue; }
+            // copies may have been claimed by a better family of this batch
+            let live = fam.copies.iter().filter(|c| mask.frac(c.iv) < 0.5).count();
+            if live < o.min_copies || live * 2 < fam.copies.len() { continue; }
+            for c in &fam.copies { mask.set(c.iv); }
+            acc.push(fam);
+        }
+        // sampled families still have unseen copies: mask those too
+        let rest: Vec<Vec<Copy>> = acc.par_iter().with_max_len(1).map(|x| if x.searched < 1.0 { f.search_all(&x.cons, Some(&*mask), so) } else { vec![] }).collect();
+        for v in rest { for c in v { mask.set(c.iv); } }
+        if nb % 20 == 0 { log(format!("  batch {nb}: seed {at} of {}, {} families, {:.1} Mb masked", list.len(), out.len() + acc.len(), mask.count() as f64 / 1e6)); }
+        out.extend(acc);
+    }
+    out
+}
+
+fn from_seed(f: &Finder, occ: &[(u32, bool)], k: usize, mask: &Mask, so: &SearchOpts, go: &GrowOpts) -> Option<Family> {
+    let mut a: Vec<(u32, bool)> = if occ.len() > go.max_copies { (0..go.max_copies).map(|i| occ[i * occ.len() / go.max_copies]).collect() } else { occ.to_vec() };
+    // anchor at the seed centre
+    let h = (k / 2) as u32;
+    for p in &mut a { p.0 += if p.1 { k as u32 - h } else { h }; }
+    let g = GrowOpts { grace: 60, sharp: 0.8, ..go.clone() };
+    let (r, _) = f.grow_side(&a, true, go.max_len / 2, Some(mask), &g);
+    let (mut l, _) = f.grow_side(&a, false, go.max_len / 2, Some(mask), &g);
+    l.reverse();
+    l.extend(r);
+    if l.len() < 50 { return None; }
+    let fam = f.build(&l, Some(mask), so, go, false)?;
+    if fam.copies.len() <= 12 && f.independent_support(&fam, 0.001) < 3 { return None; }
+    Some(fam)
+}

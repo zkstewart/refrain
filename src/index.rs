@@ -1,0 +1,120 @@
+//! Exact k-mer position index of the genome (forward strand; queries are searched on both strands).
+
+use crate::seq::{Genome, Mask};
+use rayon::prelude::*;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+pub struct KmerIndex { pub k: usize, off: Vec<u32>, pos: Vec<u32> }
+
+/// Call `f(start position, k-mer code)` for every N-free k-mer starting in `range`.
+#[inline(always)]
+pub fn for_kmers<F: FnMut(usize, usize)>(codes: &[u8], range: std::ops::Range<usize>, k: usize, mut f: F) {
+    let m = if k * 2 >= usize::BITS as usize { usize::MAX } else { (1usize << (2 * k)) - 1 };
+    let (mut x, mut l) = (0usize, 0usize);
+    let end = (range.end + k - 1).min(codes.len());
+    for i in range.start..end {
+        let c = codes[i];
+        if c > 3 { l = 0; x = 0; continue; }
+        x = (x << 2 | c as usize) & m;
+        l += 1;
+        if l >= k { f(i + 1 - k, x); }
+    }
+}
+
+pub fn rc_kmer(mut x: usize, k: usize) -> usize {
+    let mut r = 0;
+    for _ in 0..k { r = r << 2 | (3 - (x & 3)); x >>= 2; }
+    r
+}
+
+/// K-mers made of a repeated unit of up to 3 bases seed only spurious alignments.
+pub fn is_simple(x: usize, k: usize) -> bool {
+    (1..=3).any(|p| { let m = (1usize << (2 * (k - p))) - 1; (x >> (2 * p)) & m == x & m })
+}
+
+fn chunks(n: usize) -> Vec<std::ops::Range<usize>> {
+    let c = 1 << 20;
+    (0..n.div_ceil(c)).map(|i| i * c..((i + 1) * c).min(n)).collect()
+}
+
+impl KmerIndex {
+    /// Index every k-mer whose first and last base are unmasked.
+    pub fn build(g: &Genome, k: usize, mask: Option<&Mask>) -> KmerIndex {
+        let n = 1usize << (2 * k);
+        let cnt: Vec<AtomicU32> = (0..n + 1).into_par_iter().map(|_| AtomicU32::new(0)).collect();
+        let keep = |p: usize| mask.is_none_or(|m| !m.get(p) && !m.get(p + k - 1));
+        let ch = chunks(g.span());
+        ch.par_iter().for_each(|r| for_kmers(&g.codes, r.clone(), k, |p, x| if p < r.end && !is_simple(x, k) && keep(p) { cnt[x].fetch_add(1, Relaxed); }));
+        let mut off = vec![0u32; n + 1];
+        let mut s = 0u32;
+        for i in 0..n { off[i] = s; s += cnt[i].load(Relaxed); cnt[i].store(off[i], Relaxed); }
+        off[n] = s;
+        let pos: Vec<AtomicU32> = (0..s as usize).into_par_iter().map(|_| AtomicU32::new(0)).collect();
+        ch.par_iter().for_each(|r| for_kmers(&g.codes, r.clone(), k, |p, x| if p < r.end && !is_simple(x, k) && keep(p) {
+            pos[cnt[x].fetch_add(1, Relaxed) as usize].store(p as u32, Relaxed);
+        }));
+        drop(cnt);
+        let mut pos: Vec<u32> = pos.into_iter().map(|a| a.into_inner()).collect();
+        // concurrent filling leaves buckets unordered; sort them so results are deterministic
+        let mut parts: Vec<&mut [u32]> = Vec::new();
+        let mut rest: &mut [u32] = &mut pos;
+        let step = 1 << 12;
+        let mut bounds = Vec::new();
+        for b in (0..n).step_by(step) {
+            let e = (b + step).min(n);
+            let (a, r) = rest.split_at_mut((off[e] - off[b]) as usize);
+            parts.push(a); bounds.push(b); rest = r;
+        }
+        parts.into_par_iter().zip(bounds).for_each(|(p, b)| {
+            let base = off[b] as usize;
+            for x in b..(b + step).min(n) { p[off[x] as usize - base..off[x + 1] as usize - base].sort_unstable(); }
+        });
+        KmerIndex { k, off, pos }
+    }
+    #[inline(always)]
+    pub fn get(&self, x: usize) -> &[u32] { &self.pos[self.off[x] as usize..self.off[x + 1] as usize] }
+    pub fn len(&self) -> usize { self.pos.len() }
+    pub fn is_empty(&self) -> bool { self.pos.is_empty() }
+}
+
+/// Saturating counts of canonical k-mers, skipping masked bases.
+pub fn count_kmers(g: &Genome, k: usize, mask: Option<&Mask>) -> Vec<u16> {
+    let c: Vec<std::sync::atomic::AtomicU16> = (0..1usize << (2 * k)).into_par_iter().map(|_| 0.into()).collect();
+    chunks(g.span()).par_iter().for_each(|r| {
+        let m = (1usize << (2 * k)) - 1;
+        let (mut f, mut v, mut l) = (0usize, 0usize, 0usize);
+        for i in r.start..(r.end + k - 1).min(g.span()) {
+            let b = g.codes[i];
+            if b > 3 || mask.is_some_and(|m| m.get(i)) { l = 0; continue; }
+            f = (f << 2 | b as usize) & m;
+            v = v >> 2 | (3 - b as usize) << (2 * (k - 1));
+            l += 1;
+            if l >= k {
+                let a = &c[f.min(v)];
+                if a.load(Relaxed) < u16::MAX - 64 { a.fetch_add(1, Relaxed); }
+            }
+        }
+    });
+    c.into_iter().map(|a| a.into_inner()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seq::{revcomp, Rng, Iv};
+    #[test]
+    fn index_finds_all_positions() {
+        let mut r = Rng(3);
+        let s = r.seq(50_000);
+        let g = Genome::from_seqs(&[("a".into(), s.clone()), ("b".into(), revcomp(&s))]);
+        let ix = KmerIndex::build(&g, 8, None);
+        let mut n = 0;
+        for_kmers(&g.codes, 0..g.span(), 8, |p, x| if !is_simple(x, 8) { n += 1; assert!(ix.get(x).binary_search(&(p as u32)).is_ok()); });
+        assert_eq!(n, ix.len());
+        let c = count_kmers(&g, 8, None);
+        for_kmers(&s, 0..s.len(), 8, |_, x| assert!(c[x.min(rc_kmer(x, 8))] >= 2));
+        let mut m = Mask::new(g.span());
+        m.set(Iv::new(0, 40_000));
+        assert!(KmerIndex::build(&g, 8, Some(&m)).len() < n - 39_000);
+    }
+}
