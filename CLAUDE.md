@@ -22,5 +22,7 @@ De novo repeat annotator in Rust. `README.md` is for users, `docs/DESIGN.md` exp
 - `eval/sims.sh BINARY OUTDIR`: simulated genomes with known truth, including one without repeats, which must stay at 0 bp. Run it after every change to a stage.
 - `eval/bench.sh NAME OUTDIR [BINARY]`: a real genome against its reference (`dev2`, `citrus`, `rice`, `dm6`; keep `ce11` and `hg38` for final checks, not tuning).
 - `eval/confusion.py` shows which families annotate a reference class; `eval/rejected.py` what kept and rejected families really are in a simulation.
+- `eval/family_truth.py` lists the reference class at the copies of each family of a finished run; `examples/relabel.rs` names its families anew with the present profiles and rules, and `eval/protein_labels.py` scores the names. This takes seconds instead of a full run.
+- Built-in profiles: `assets/PROFILES.md` says how they are made. Check any change on host genes (`eval/cds_fasta.py`, then `examples/protein.rs`).
 - `eval/fit_confidence.py` refits `confidence.rs` from `REFRAIN_FEATURES=file` dumps or `examples/features.rs`.
 - The Citrus reference lacks many real families and mislabels most SINEs; "false positives" there need checking before tuning against them.

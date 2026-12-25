@@ -270,3 +270,5 @@ zf-C4
 zf-CCCH_2
 zf-H2C2_2
 zf-RING_2
+PNMA
+SCAN
