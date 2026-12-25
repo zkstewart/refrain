@@ -7,6 +7,7 @@ use crate::index::KmerIndex;
 use crate::seq::*;
 use crate::tandem::{self, Array};
 use crate::types::*;
+use rayon::prelude::*;
 
 /// Bases a unit needs across the genome, or in one array, to be called a satellite.
 const TOTAL: u64 = 10_000;
@@ -31,27 +32,34 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
     let ix = KmerIndex::build(&lib, 8, None);
     let f = Finder { g: &lib, ix: &ix, sc: Scoring::new(0.2, g.gc()) };
     let so = SearchOpts { min_score: 200, max_evalue: 1e-3, max_seeds: usize::MAX, max_masked: 1.0, ..Default::default() };
+    // related units of every array: most of the longer unit aligns
+    let near: Vec<Vec<usize>> = ord.par_iter().map(|&i| {
+        let unit = &arrays[i].unit;
+        let mut v: Vec<usize> = f.search(&turns(unit), None, &so).0.iter().filter_map(|c| {
+            let j = lib.seq_of(c.iv.s);
+            let u = arrays[ord[j]].unit.len().max(unit.len()) as u32;
+            (c.iv.len().max(c.qe - c.qs) * 10 >= u * 8 && c.ident >= 0.7).then_some(j)
+        }).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }).collect();
     let mut taken = vec![false; ord.len()];
     let mut out = vec![];
+    // the longest array left leads the next family
     for a in 0..ord.len() {
         if taken[a] { continue; }
-        let seed = &arrays[ord[a]];
-        // nothing smaller than this can seed a satellite once larger arrays are exhausted
-        if seed.iv.len() < 200 && (seed.iv.len() as u64) * (ord.len() - a) as u64 <= TOTAL { break; }
         taken[a] = true;
-        let q = turns(&seed.unit);
-        let (mut bases, mut n, mut top) = (seed.iv.len() as u64, 1u32, seed.iv.len());
-        let mut long = if seed.copies >= LONG { bases } else { 0 };
-        for c in f.search(&q, None, &so).0 {
-            let j = lib.seq_of(c.iv.s);
-            if taken[j] { continue; }
-            let u = arrays[ord[j]].unit.len().max(seed.unit.len()) as u32;
-            // related units: most of the longer one aligns
-            if c.iv.len().max(c.qe - c.qs) * 10 < u * 8 || c.ident < 0.7 { continue; }
+        let seed = &arrays[ord[a]];
+        let (mut bases, mut n, mut top) = (0u64, 0u32, 0);
+        let mut long = 0;
+        for j in std::iter::once(a).chain(near[a].iter().copied().filter(|&j| j != a)) {
+            if j != a && taken[j] { continue; }
             taken[j] = true;
-            let l = arrays[ord[j]].iv.len();
+            let x = &arrays[ord[j]];
+            let l = x.iv.len();
             bases += l as u64; n += 1; top = top.max(l);
-            if arrays[ord[j]].copies >= LONG { long += l as u64; }
+            if x.copies >= LONG { long += l as u64; }
         }
         if (bases < TOTAL && top < SINGLE) || long * 2 < bases { continue; }
         let id = format!("sat{}_{}", out.len() + 1, seed.unit.len());

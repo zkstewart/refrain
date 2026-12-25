@@ -171,11 +171,83 @@ fn pass(f: &Finder, models: &mut Vec<Model>, mask: &Mask, level: usize) -> usize
     n
 }
 
+/// Copies behind an LTR model's structure, if it is one.
+fn intact(m: &Model) -> Option<u32> { m.ev.notes.iter().find_map(|n| n.strip_prefix("intact=")).and_then(|n| n.parse().ok()) }
+
+/// LTR elements known from one or two copies may hold parts of other elements that no copy of their
+/// own exposes. Families of another superfamily with many independent copies overrule them: what
+/// those explain is cut out of the interior. Returns the indices of changed models.
+pub fn overrule(models: &mut [Model], gc: f64) -> Vec<usize> {
+    let weak: Vec<bool> = models.iter().map(|m| intact(m).is_some_and(|n| n <= 2) && m.parts.iter().any(|p| p.0 == Part::Internal)).collect();
+    let strong: Vec<usize> = (0..models.len()).filter(|&i| {
+        let m = &models[i];
+        !weak[i] && m.period.is_none() && m.class != "host" && !m.class.ends_with("Unknown") && m.ev.confidence >= 0.7 && (m.ev.independent >= 10 || intact(m).unwrap_or(0) >= 3)
+    }).collect();
+    if strong.is_empty() { return vec![]; }
+    let lib = Genome::from_seqs(&strong.iter().map(|&i| (String::new(), models[i].cons.clone())).collect::<Vec<_>>());
+    let ix = crate::index::KmerIndex::build(&lib, 9, None);
+    let f = Finder { g: &lib, ix: &ix, sc: crate::align::Scoring::new(0.22, gc) };
+    let so = SearchOpts { max_evalue: 1e-6, min_score: 300, max_seeds: usize::MAX, max_masked: 1.0, ..Default::default() };
+    let cut: Vec<(usize, Vec<Iv>)> = (0..models.len()).into_par_iter().filter(|&i| weak[i]).map(|i| {
+        let m = &models[i];
+        let inner = m.parts.iter().find(|p| p.0 == Part::Internal).map_or(Iv::new(0, 0), |p| Iv::new(p.1, p.2.min(m.cons.len() as u32)));
+        // where relatives of the same superfamily match as well, they keep the sequence
+        let (mut own, mut other) = (vec![], vec![]);
+        for c in f.search(&m.cons, None, &so).0 {
+            let iv = Iv::new(c.qs.max(inner.s), c.qe.min(inner.e));
+            if iv.len() < 80 { continue; }
+            if models[strong[lib.seq_of(c.iv.s)]].class == m.class { own.push(iv); } else { other.push(iv); }
+        }
+        let own = merge(own, 0);
+        let mut o = vec![];
+        for iv in merge(other, 60) {
+            let mut at = iv.s;
+            for k in own.iter().filter(|k| k.overlap(&iv) > 0) { if k.s > at { o.push(Iv::new(at, k.s)); } at = at.max(k.e); }
+            if at < iv.e { o.push(Iv::new(at, iv.e)); }
+        }
+        o.retain(|x| x.len() >= 150);
+        (i, o)
+    }).filter(|x| !x.1.is_empty()).collect();
+    let mut changed = vec![];
+    for (i, v) in cut {
+        let m = &mut models[i];
+        for iv in v.iter().rev() {
+            m.cons.drain(iv.s as usize..iv.e as usize);
+            for p in &mut m.parts { if p.1 >= iv.e { p.1 -= iv.len(); } if p.2 >= iv.e { p.2 -= iv.len(); } }
+        }
+        m.parts.retain(|p| p.2 > p.1);
+        m.domains.clear();
+        m.ev.notes.push(format!("{} bp of other elements removed", v.iter().map(|x| x.len()).sum::<u32>()));
+        changed.push(i);
+    }
+    changed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::align::Scoring;
     use crate::index::KmerIndex;
+
+    #[test]
+    fn well_known_families_overrule_a_single_copy() {
+        let mut r = Rng(5);
+        let (ltr, body, tir) = (r.seq(400), r.seq(3000), r.seq(2000));
+        let whole = [&ltr[..], &body[..1000], &r.mutate(&tir, 0.08, 0.005), &body[1000..], &ltr].concat();
+        let n = whole.len() as u32;
+        let model = |id: &str, class: &str, cons: Vec<u8>, ind: u32| Model { id: id.into(), class: class.into(), cons, parts: vec![], domains: vec![], ev: Evidence { independent: ind, confidence: 1.0, ..Default::default() }, period: None };
+        let mut a = model("ltr", "LTR/Copia", whole, 1);
+        a.parts = vec![(Part::Ltr5, 0, 400), (Part::Internal, 400, n - 400), (Part::Ltr3, n - 400, n)];
+        a.ev.notes.push("intact=1".into());
+        let mut v = vec![a.clone(), model("tir", "DNA/CMC-EnSpm", tir.clone(), 50)];
+        assert_eq!(overrule(&mut v, 0.5), vec![0]);
+        assert!(v[0].cons.len().abs_diff(3800) <= 30, "{}", v[0].cons.len());
+        assert_eq!(v[0].parts[2].2 as usize, v[0].cons.len());
+        // a model with several intact copies stands
+        a.ev.notes[0] = "intact=5".into();
+        let mut v = vec![a, model("tir", "DNA/CMC-EnSpm", tir, 50)];
+        assert!(overrule(&mut v, 0.5).is_empty());
+    }
 
     #[test]
     fn hidden_insertion_is_cut_out() {

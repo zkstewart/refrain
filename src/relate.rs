@@ -56,7 +56,7 @@ pub fn transfer(models: &mut [Model], gc: f64, rounds: usize) -> usize {
             // Copia elements that use a complete tRNA as primer use that of methionine
             let primer = note(&models[i], "pbs=").is_some_and(|p| !p.contains("Met"));
             // an element known from one copy may be a composite: only as a whole does it speak for others
-            let fit = |x: &Link| { let m = &models[x.b]; (x.cover_b >= 0.5 || note(m, "intact=").is_none_or(|n| n != "1")) && !(primer && m.class.contains("Copia")) };
+            let fit = |x: &Link| { let m = &models[x.b]; (match note(m, "intact=").as_deref() { Some("1") => x.cover_b >= 0.5 && !m.ev.notes.iter().any(|n| n.starts_with("insertion of")), _ => true }) && !(primer && m.class.contains("Copia")) };
             let order = models[i].class.strip_suffix("Unknown").unwrap_or("");
             for x in v.iter().filter(|x| (x.cover >= 0.5 || (order.is_empty() && x.bases >= 400)) && models[x.b].class.starts_with(order) && fit(x)) { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
             let tot: i64 = votes.values().sum();

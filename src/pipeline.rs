@@ -218,6 +218,17 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         std::fs::write(p, o).map_err(|e| e.to_string())?;
     }
     dump("4described", &models);
+    // composites first, so that they do not pass on a wrong class
+    let changed = hotspots::overrule(&mut models, gc);
+    if !changed.is_empty() {
+        log.say(format!("{} LTR elements known from one or two copies freed of parts of other families", changed.len()));
+        let mut hit = vec![false; models.len()];
+        for i in changed { hit[i] = true; }
+        models.par_iter_mut().zip(hit).filter(|x| x.1).for_each(|(m, _)| {
+            m.domains = db.search(&m.cons, 1e-3, 1e6);
+            m.class = protein::classify(&m.domains, m.cons.len()).map(|x| x.0).filter(|c| c.starts_with("LTR") || c.starts_with("Pararetro")).unwrap_or("LTR/Unknown".into());
+        });
+    }
     let n = relate::transfer(&mut models, gc, 3);
     log.say(format!("{} families in the library; class of {n} from relatives", models.len()));
     let (models, out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
