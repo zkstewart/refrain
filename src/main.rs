@@ -23,7 +23,7 @@ struct Args {
     #[arg(long)]
     hmm: Option<String>,
     /// leave out families less likely than this to be genuine repeats (0-1)
-    #[arg(long, default_value_t = 0.7)]
+    #[arg(long, default_value_t = 0.8)]
     min_confidence: f32,
     /// do not write the soft-masked genome
     #[arg(long)]

@@ -58,7 +58,10 @@ pub fn coding(g: &Genome, a: &Array) -> bool {
     let unit = a.period as f64 / if a.period % 3 == 0 { 3.0 } else { 1.0 };
     let codons = best as f64 / 3.0;
     let n = codons.min(unit + (codons - unit).max(0.0) * (3.0 * (1.0 - a.ident as f64)).min(1.0));
-    6.0 * (len as f64 / best as f64) * (1.0 - stop).powf(n) < 0.02
+    // chance that no stop interrupts the frame. Units of proteins are whole codons long; those of
+    // minisatellites are so only by chance, and have to be more than poor in stops
+    let open = |stop: f64| 6.0 * (len as f64 / best as f64) * (1.0 - stop).powf(n) < 0.02;
+    open(3.0 / 64.0) && (a.period % 3 == 0 && a.period >= 10 || open(stop))
 }
 
 /// Microsatellites: at each lag, runs scored +1 per self-match and -4 per mismatch.
@@ -361,9 +364,9 @@ mod tests {
     fn repetitive_proteins_are_told_apart() {
         let mut r = Rng(12);
         let mut u = vec![];
-        while u.len() < 600 { let c = r.seq(3); if !matches!(c[..], [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) { u.extend(c); } }
+        while u.len() < 420 { let c = r.seq(3); if !matches!(c[..], [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) { u.extend(c); } }
         let arr = |u: &[u8]| Array { iv: Iv::new(0, 0), period: u.len() as u32, unit: u.to_vec(), copies: 20.0, ident: 1.0, score: 0 };
-        for (unit, want) in [(u.clone(), true), (revcomp(&u), true), (r.seq(600), false), (u[..60].to_vec(), false)] {
+        for (unit, want) in [(u.clone(), true), (revcomp(&u), true), (r.seq(420), false), (u[..60].to_vec(), false)] {
             let g = genome(vec![unit.repeat(20)]);
             let mut a = arr(&unit);
             a.iv = g.bounds(g.offs[0]);

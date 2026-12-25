@@ -60,7 +60,7 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
             ready = next.into_par_iter().with_max_len(1).map(|k| (k, near(ord[k]))).collect();
             size = (2 * size).min(64);
         }
-        let kin = ready.remove(&a).unwrap_or_default();
+        let kin = ready.remove(&a).expect("computed with its batch");
         taken[a] = true;
         let seed = &arrays[ord[a]];
         let (mut bases, mut n, mut top) = (0u64, 0u32, 0);

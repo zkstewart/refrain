@@ -19,7 +19,7 @@ refrain -g genome.fasta -o results/genome
 | `-t`, `--threads` | threads (default: all) |
 | `-l`, `--library` | a library you already trust (names as `id#class`). It is used as it is, and only what it does not describe is discovered |
 | `--hmm` | extra HMMER3 profiles for classification, such as REXdb |
-| `--min-confidence` | leave out families less likely than this to be real (default 0.7) |
+| `--min-confidence` | leave out families less likely than this to be real (default 0.8) |
 | `--no-masked` | do not write the masked genome |
 | `--force` | replace earlier results |
 

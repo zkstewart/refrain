@@ -944,7 +944,7 @@ pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<Strin
         let c = if loci.iter().any(|(t, _)| t.role == "INT") { "LTR/Unknown" } else { "Unknown" };
         return Some((c.into(), 0.5 * (1.0 - (-te / 20.0).exp()), why));
     }
-    let places = |role: &str| -> Vec<(bool, u32)> { loci.iter().filter(|(t, _)| t.role == role && t.class != "host").map(|(t, _)| (t.rev, (t.s + t.e) / 2)).collect() };
+    let places = |role: &str| -> Vec<(bool, u32)> { loci.iter().filter(|(t, _)| t.role == role && t.class != "host").map(|(t, _)| (t.rev, t.s + (t.e - t.s) / 2)).collect() };
     // reading order of reverse transcriptase and integrase, if both are there on one strand
     let (rt, int) = (places("RT"), places("INT"));
     let int_first = rt.iter().flat_map(|r| int.iter().filter(|i| i.0 == r.0).map(|i| (i.1 < r.1) != r.0)).fold((0, 0), |a, x| if x { (a.0 + 1, a.1) } else { (a.0, a.1 + 1) });
