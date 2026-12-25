@@ -1,0 +1,78 @@
+//! Satellite families: tandem arrays in different places that share a repeat unit. Arrays without
+//! relatives and of modest size are local tandem duplications and keep no family.
+
+use crate::align::Scoring;
+use crate::family::*;
+use crate::index::KmerIndex;
+use crate::seq::*;
+use crate::tandem::Array;
+use crate::types::*;
+
+/// Bases a unit needs across the genome, or in one array, to be called a satellite.
+const TOTAL: u64 = 10_000;
+const SINGLE: u32 = 3_000;
+
+/// Group arrays by unit; one model per family, holding a single unit (`period` = its length).
+pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Model> {
+    let mut ord: Vec<usize> = (0..arrays.len()).filter(|&i| arrays[i].unit.len() >= 10).collect();
+    ord.sort_by_key(|&i| (std::cmp::Reverse(arrays[i].iv.len()), arrays[i].iv.s));
+    if ord.is_empty() { return vec![]; }
+    // units are circular: two rounds of each, at least 80 bp, contain every rotation
+    let turns = |u: &[u8]| -> Vec<u8> { let n = (2 * u.len()).max(80); u.iter().cycle().take(n).copied().collect() };
+    let lib = Genome::from_seqs(&ord.iter().map(|&i| (String::new(), turns(&arrays[i].unit))).collect::<Vec<_>>());
+    let ix = KmerIndex::build(&lib, 8, None);
+    let f = Finder { g: &lib, ix: &ix, sc: Scoring::new(0.2, g.gc()) };
+    let so = SearchOpts { min_score: 200, max_evalue: 1e-3, max_seeds: usize::MAX, max_masked: 1.0, ..Default::default() };
+    let mut taken = vec![false; ord.len()];
+    let mut out = vec![];
+    for a in 0..ord.len() {
+        if taken[a] { continue; }
+        let seed = &arrays[ord[a]];
+        // nothing smaller than this can seed a satellite once larger arrays are exhausted
+        if seed.iv.len() < 200 && (seed.iv.len() as u64) * (ord.len() - a) as u64 <= TOTAL { break; }
+        taken[a] = true;
+        let q = turns(&seed.unit);
+        let (mut bases, mut n, mut top) = (seed.iv.len() as u64, 1u32, seed.iv.len());
+        for c in f.search(&q, None, &so).0 {
+            let j = lib.seq_of(c.iv.s);
+            if taken[j] { continue; }
+            let u = arrays[ord[j]].unit.len().max(seed.unit.len()) as u32;
+            // related units: most of the longer one aligns
+            if c.iv.len().max(c.qe - c.qs) * 10 < u * 8 || c.ident < 0.7 { continue; }
+            taken[j] = true;
+            let l = arrays[ord[j]].iv.len();
+            bases += l as u64; n += 1; top = top.max(l);
+        }
+        if bases < TOTAL && top < SINGLE { continue; }
+        let id = format!("sat{}_{}", out.len() + 1, seed.unit.len());
+        out.push(Model { id, class: "Satellite".into(), cons: seed.unit.clone(), parts: vec![(Part::Unit, 0, seed.unit.len() as u32)], domains: vec![], period: Some(seed.unit.len() as u32),
+            ev: Evidence { independent: n, confidence: 1.0, notes: vec![format!("{n} arrays, {bases} bp")], ..Default::default() } });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tandem::*;
+
+    #[test]
+    fn arrays_group_by_unit() {
+        let mut r = Rng(3);
+        let (u, v) = (r.seq(170), r.seq(60));
+        let mut parts = vec![];
+        for (i, (unit, n)) in [(&u, 60), (&v, 4), (&u, 25), (&u, 12)].into_iter().enumerate() {
+            parts.push(r.seq(4000));
+            let a: Vec<u8> = (0..n).flat_map(|_| r.mutate(unit, 0.08, 0.005)).collect();
+            parts.push(if i == 2 { revcomp(&a) } else { a });
+        }
+        parts.push(r.seq(4000));
+        let g = Genome::from_seqs(&[("t".into(), parts.concat())]);
+        let a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
+        assert_eq!(a.len(), 4);
+        let m = families(&g, &a);
+        assert_eq!(m.len(), 1, "{:?}", m.iter().map(|x| &x.ev.notes).collect::<Vec<_>>());
+        assert_eq!(m[0].ev.independent, 3);
+        assert_eq!(m[0].period, Some(170));
+    }
+}

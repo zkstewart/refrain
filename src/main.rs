@@ -22,8 +22,8 @@ struct Args {
     /// additional profile database for classification (HMMER3 text format, e.g. REXdb)
     #[arg(long)]
     hmm: Option<String>,
-    /// leave out families less certain than this (0-1)
-    #[arg(long, default_value_t = 0.5)]
+    /// leave out families less likely than this to be genuine repeats (0-1)
+    #[arg(long, default_value_t = 0.7)]
     min_confidence: f32,
     /// do not write the soft-masked genome
     #[arg(long)]

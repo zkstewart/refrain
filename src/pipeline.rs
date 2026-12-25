@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, coding, confidence, denovo, family::*, index::*, library, ltr, output, protein, relate, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, coding, confidence, denovo, family::*, index::*, library, ltr, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -73,6 +73,9 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let low = tandem::low_complexity(g, &sc, &tmask);
     log.say(format!("{} simple repeats, {} tandem arrays, {} low-complexity regions: {:.2} Mb", simple.len(), arrays.len(), low.len(), tmask.count() as f64 / 1e6));
 
+    let sats = satellites::families(g, &arrays);
+    log.say(format!("{} satellite families", sats.len()));
+
     let k = if g.span() < 60_000_000 { 11 } else if g.span() < 1_500_000_000 { 12 } else { 13 };
     let ix = KmerIndex::build(g, k, None);
     let f = Finder { g, ix: &ix, sc: sc.clone() };
@@ -136,6 +139,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{} families kept, {} left out as uncertain or host genes", models.len(), out.len()));
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
 
+    let mut models = models;
+    models.extend(sats);
     let annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
     log.say(format!("{} annotated pieces", annots.len()));
     let r = output::Results { g, models: &models, annots: &annots, arrays: &arrays, simple: &simple, low: &low };

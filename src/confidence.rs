@@ -45,8 +45,8 @@ pub fn features(m: &Model, copies: &[Copy], selection: f32) -> [f32; NAMES.len()
 }
 
 /// Intercept and weights in the order of `NAMES`.
-const BIAS: f32 = 0.0;
-const W: [f32; NAMES.len()] = [0.0; NAMES.len()];
+const BIAS: f32 = -1.007;
+const W: [f32; NAMES.len()] = [1.226, 0.855, -0.560, 0.835, 0.234, 1.201, 1.202, -1.356, -0.455, 2.624, 0.686, -0.143, -0.828, -2.825, 0.568, 0.830];
 
 pub fn probability(x: &[f32; NAMES.len()]) -> f32 {
     let z = BIAS + x.iter().zip(&W).map(|(a, b)| a * b).sum::<f32>();

@@ -52,6 +52,7 @@ fn so_term(c: &str) -> &'static str {
     else if l.starts_with("dna") || l.starts_with("tir") { "terminal_inverted_repeat_element" }
     else if l.starts_with("pararetro") { "endogenous_retroviral_sequence" }
     else if l.starts_with("satellite") { "satellite_DNA" }
+    else if l.starts_with("tandem") { "tandem_repeat" }
     else if l.starts_with("simple") { "microsatellite" }
     else if l.starts_with("low") { "low_complexity_region" }
     else if l.starts_with("rrna") { "rRNA_gene" }
@@ -59,7 +60,7 @@ fn so_term(c: &str) -> &'static str {
 }
 
 /// Class label of a tandem array that no library model describes.
-pub fn array_class(a: &Array) -> &'static str { if a.period < 10 { "Simple_repeat" } else { "Satellite" } }
+pub fn array_class(a: &Array) -> &'static str { if a.period < 10 { "Simple_repeat" } else { "Tandem_repeat" } }
 
 struct Row { iv: Iv, rev: bool, name: String, class: String, score: i32, div: f32, ms: u32, me: u32, mlen: u32, copy: u32, attrs: String }
 
@@ -171,7 +172,7 @@ fn summary(r: &Results, rows: &[Row]) -> String {
         let e = t.entry(top).or_default().entry(&x.class).or_default();
         e.0.insert(x.copy); e.1 += x.iv.len() as u64;
         m.set(x.iv);
-        if !matches!(top, "Satellite" | "Simple_repeat" | "Low_complexity") { inter.set(x.iv); }
+        if !matches!(top, "Satellite" | "Tandem_repeat" | "Simple_repeat" | "Low_complexity") { inter.set(x.iv); }
     }
     let mut s = String::new();
     let _ = writeln!(s, "sequences: {}\ntotal length: {} bp ({} bp excluding N)\nGC: {:.2} %\nfamilies: {}\n", r.g.names.len(), r.g.total(), r.g.acgt(), r.g.gc() * 100.0, r.models.len());

@@ -20,10 +20,12 @@ GID = {g: i for i, g in enumerate(GROUPS)}
 def group(c):
     """Map any common class/family label onto one evaluation group."""
     l = c.lower()
+    if l == "tandem_repeat": return "Simple"          # local tandem duplications; most references omit them
+    if "tandem" in l: return "Satellite"
     if any(s in l for s in ("simple", "low_comp", "microsat", "ssr")): return "Simple"
     if "eve" == l.split("/")[-1] or "caulimo" in l or "pararetro" in l or "evirus" in l or "ertbv" in l: return "Pararetrovirus"
     if "host" in l or l in ("rrna", "trna", "snrna", "scrna", "srprna", "rna"): return "Host"
-    if "satellite" in l or l.startswith("sat") or "rdna" in l or "telomer" in l or "centromer" in l or "tandem" in l or l.startswith("centro"): return "Satellite"
+    if "satellite" in l or l.startswith("sat") or "rdna" in l or "telomer" in l or "centromer" in l or l.startswith("centro"): return "Satellite"
     if "helitron" in l or l.startswith("rc"): return "Helitron"
     if "sine" in l: return "SINE"
     if "line" in l.split("/")[0] or "penelope" in l or l.startswith("ple"): return "LINE"

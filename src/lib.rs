@@ -12,6 +12,7 @@ pub mod output;
 pub mod pipeline;
 pub mod protein;
 pub mod relate;
+pub mod satellites;
 pub mod seq;
 pub mod tandem;
 pub mod termini;
