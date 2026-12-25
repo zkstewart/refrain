@@ -545,6 +545,8 @@ impl Db {
     }
 
     /// Number of profiles.
+    /// Add the profiles of another database.
+    pub fn extend(&mut self, o: Db) { self.prof.extend(o.prof); self.led.extend(o.led); }
     pub fn len(&self) -> usize { self.prof.len() }
     pub fn is_empty(&self) -> bool { self.prof.is_empty() }
 

@@ -56,7 +56,8 @@ pub struct Genome {
     pub codes: Vec<u8>,
 }
 
-fn open(path: &str) -> std::io::Result<Box<dyn BufRead>> {
+/// Open a plain or gzipped file for reading.
+pub fn open(path: &str) -> std::io::Result<Box<dyn BufRead>> {
     let mut f = std::fs::File::open(path)?;
     let mut m = [0u8; 2];
     let n = f.read(&mut m)?;
@@ -77,7 +78,7 @@ impl Genome {
         loop {
             line.clear();
             if r.read_until(b'\n', &mut line).map_err(|e| format!("reading {path}: {e}"))? == 0 { break; }
-            while matches!(line.last(), Some(b'\n' | b'\r' | b' ')) { line.pop(); }
+            while matches!(line.last(), Some(b'\n' | b'\r' | b' ' | b'\t')) { line.pop(); }
             if line.first() == Some(&b'>') {
                 g.close();
                 let h = String::from_utf8_lossy(&line[1..]).to_string();
@@ -88,7 +89,8 @@ impl Genome {
                 g.offs.push(g.codes.len() as u32);
             } else if !line.is_empty() {
                 if g.names.is_empty() { return Err(format!("{path}: not a FASTA file (no '>' before sequence)")); }
-                g.codes.extend(line.iter().map(|&c| ENC[c as usize]));
+                // blanks inside lines are not bases
+                g.codes.extend(line.iter().filter(|c| c.is_ascii_alphabetic() || **c == b'*' || **c == b'-').map(|&c| ENC[c as usize]));
             }
             if g.codes.len() > u32::MAX as usize - 1024 { return Err("genomes over 4.29 Gb are not supported".into()); }
         }

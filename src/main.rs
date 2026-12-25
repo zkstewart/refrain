@@ -46,5 +46,5 @@ fn go(a: Args) -> Result<(), String> {
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).stack_size(256 << 20).build_global().map_err(|e| e.to_string())?;
     let log = Log::new();
     let g = Genome::read(&a.genome)?;
-    run(&g, &Config { prefix: a.output, hmm: a.hmm, library: a.library, masked: !a.no_masked, min_confidence: a.min_confidence }, &log)
+    run(&g, &Config { genome: a.genome, prefix: a.output, hmm: a.hmm, library: a.library, masked: !a.no_masked, min_confidence: a.min_confidence }, &log)
 }

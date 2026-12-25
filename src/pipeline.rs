@@ -6,6 +6,8 @@ use std::time::Instant;
 
 #[derive(Clone, Debug)]
 pub struct Config {
+    /// path of the genome, read again to write the masked copy with its original letters
+    pub genome: String,
     pub prefix: String,
     /// extra profile database (HMMER3 text), used in addition to the built-in one
     pub hmm: Option<String>,
@@ -45,6 +47,21 @@ fn settle(t: &termini::Termini, prot: &Option<(Class, f32, Vec<String>)>) -> (Cl
     (class, notes)
 }
 
+/// A library in FASTA format with names of the form id#class; a missing class is "Unknown".
+fn read_library(path: &str) -> Result<Vec<Model>, String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut v = vec![];
+    for (h, cons) in read_fasta(path)? {
+        let name = h.split_whitespace().next().unwrap_or("").to_string();
+        let (id, class) = name.split_once('#').unwrap_or((&name, "Unknown"));
+        if id.is_empty() || !seen.insert(id.to_string()) { return Err(format!("{path}: missing or repeated name '{id}'")); }
+        if cons.is_empty() { return Err(format!("{path}: {id} has no sequence")); }
+        v.push(Model { id: id.into(), class: class.into(), cons, parts: vec![], domains: vec![], ev: Evidence { confidence: 1.0, notes: vec!["given library".into()], ..Default::default() }, period: None });
+    }
+    if v.is_empty() { return Err(format!("{path}: no sequences found")); }
+    Ok(v)
+}
+
 /// Examine a family's ends and coding content and describe it as a library model.
 fn describe(f: &Finder, db: &protein::Db, id: String, x: &Family, tmask: &Mask) -> Model {
     let t = termini::examine(f, x, tmask);
@@ -79,8 +96,22 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let k = if g.span() < 60_000_000 { 11 } else if g.span() < 1_500_000_000 { 12 } else { 13 };
     let ix = KmerIndex::build(g, k, None);
     let f = Finder { g, ix: &ix, sc: sc.clone() };
-    let db = protein::Db::bundled();
-    let _ = &cfg.hmm;
+    let mut db = protein::Db::bundled();
+    if let Some(p) = &cfg.hmm {
+        let more = protein::Db::load(p)?;
+        log.say(format!("{} additional profiles", more.len()));
+        db.extend(more);
+    }
+    let db = db;
+
+    // what the user already knows need not be discovered again
+    let user = match &cfg.library { Some(p) => read_library(p)?, None => vec![] };
+    let mut known = Mask::new(g.span());
+    if !user.is_empty() {
+        let o = annotate::AnnotOpts { decoy: 8_000_000, ..Default::default() };
+        for a in annotate::annotate(g, &user, &arrays, &simple, &o, &|_| ()) { known.set(a.iv); }
+        log.say(format!("{} families of the given library explain {:.2} Mb", user.len(), known.count() as f64 / 1e6));
+    }
 
     // intact LTR retrotransposons
     let els = ltr::find(g, &sc, &tmask, &ltr::LtrOpts::default());
@@ -89,6 +120,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
 
     // everything else that recurs
     let mut mask = tmask.clone();
+    mask.or(&known);
     for iv in &low { mask.set(*iv); }
     let (so, go) = (SearchOpts::default(), GrowOpts::default());
     if !models.is_empty() {
@@ -150,11 +182,21 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let rare = lowcopy::propose(&f, &db, &mask, &tmask);
     log.say(format!("{} rare elements from their proteins", rare.len()));
     models.extend(rare);
+    if !user.is_empty() {
+        // discovered families that the given library already describes give way to it
+        let n = models.len();
+        models.extend(user);
+        let new: Vec<bool> = (0..models.len()).map(|i| i < n).collect();
+        let old: Vec<bool> = new.iter().map(|x| !x).collect();
+        let l = relate::links(&models, &new, &old, gc);
+        let mut i = 0;
+        models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
+    }
     models.extend(sats);
     let annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
     log.say(format!("{} annotated pieces", annots.len()));
     let r = output::Results { g, models: &models, annots: &annots, arrays: &arrays, simple: &simple, low: &low };
-    output::write_all(&r, &cfg.prefix, cfg.masked).map_err(|e| format!("writing results: {e}"))?;
+    output::write_all(&r, &cfg.prefix, cfg.masked.then_some(cfg.genome.as_str())).map_err(|e| format!("writing results: {e}"))?;
     log.say("done");
     Ok(())
 }

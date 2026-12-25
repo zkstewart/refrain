@@ -5,7 +5,7 @@ use crate::seq::*;
 use crate::tandem::{self, Array};
 use crate::types::*;
 use std::collections::BTreeMap;
-use std::io::{BufWriter, Write};
+use std::io::{BufRead, BufWriter, Write};
 
 /// Everything a run produces.
 pub struct Results<'a> {
@@ -94,7 +94,7 @@ fn rows(r: &Results) -> Vec<Row> {
     v
 }
 
-pub fn write_all(r: &Results, prefix: &str, mask: bool) -> std::io::Result<()> {
+pub fn write_all(r: &Results, prefix: &str, mask: Option<&str>) -> std::io::Result<()> {
     let rows = rows(r);
     let g = r.g;
 
@@ -144,21 +144,19 @@ pub fn write_all(r: &Results, prefix: &str, mask: bool) -> std::io::Result<()> {
     o.w.write_all(summary(r, &rows).as_bytes())?;
     o.done()?;
 
-    if mask {
+    if let Some(genome) = mask {
         let mut m = Mask::new(g.span());
         // masking repetitive proteins would only hide genes from gene prediction
         for x in rows.iter().filter(|x| !x.attrs.contains("Coding=yes")) { m.set(x.iv); }
         let mut o = Out::new(format!("{prefix}.masked.fasta"))?;
-        let mut line = Vec::with_capacity(81);
-        for i in 0..g.names.len() {
-            writeln!(o.w, ">{}", g.names[i])?;
-            let (s, e) = (g.offs[i] as usize, (g.offs[i] + g.lens[i]) as usize);
-            for c in (s..e).step_by(80) {
-                line.clear();
-                for p in c..(c + 80).min(e) { let b = DEC[g.codes[p] as usize]; line.push(if m.get(p) { b.to_ascii_lowercase() } else { b }); }
-                line.push(b'\n');
-                o.w.write_all(&line)?;
-            }
+        // stream the original so that headers, line lengths and ambiguity codes survive
+        let mut r = open(genome)?;
+        let mut line = Vec::new();
+        let (mut i, mut p) = (0, 0usize);
+        while { line.clear(); r.read_until(b'\n', &mut line)? > 0 } {
+            if line[0] == b'>' { p = g.offs[i] as usize; i += 1; }
+            else { for c in line.iter_mut().filter(|c| c.is_ascii_alphabetic() || **c == b'*' || **c == b'-') { *c = if m.get(p) { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() }; p += 1; } }
+            o.w.write_all(&line)?;
         }
         o.done()?;
     }

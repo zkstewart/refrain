@@ -49,9 +49,10 @@ def main():
     p.add_argument("--curated", required=True); p.add_argument("--pred", required=True)
     p.add_argument("--skip", default="simple_repeat,low_complexity,satellite,rrna,trna,centro", help="top-level classes to ignore")
     p.add_argument("--threads", default="8"); p.add_argument("--by-class", action="store_true")
+    p.add_argument("--whole", action="store_true", help="the curated library holds whole LTR elements: do not split predicted ones")
     a = p.parse_args(); sk = a.skip.split(",")
     C, P = fasta(a.curated, sk), fasta(a.pred, sk)
-    P = split_ltr(a.pred, P)
+    if not a.whole: P = split_ltr(a.pred, P)
     with tempfile.TemporaryDirectory() as d:
         cn, pn = list(C), list(P)
         for f, S, N in (("c", C, cn), ("p", P, pn)):
