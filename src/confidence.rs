@@ -2,12 +2,13 @@
 //! evidence. Weights were fitted to reference annotations (`eval/fit_confidence.py`).
 
 use crate::family::*;
+use crate::seq::*;
 use crate::types::*;
 
-pub const NAMES: [&str; 16] = ["independent", "full_length", "edge_low", "edge_high", "tsd", "structure", "te_domains", "host_domains", "selection", "spread", "identity", "length", "full_share", "coverage_even", "low_copy", "te_any"];
+pub const NAMES: [&str; 20] = ["independent", "full_length", "edge_low", "edge_high", "tsd", "structure", "te_domains", "host_domains", "selection", "spread", "identity", "length", "full_share", "coverage_even", "low_copy", "te_any", "open_frame", "splice", "selection_no_te", "unclassed"];
 
 /// Evidence in the order of `NAMES`, scaled to roughly 0..3.
-pub fn features(m: &Model, copies: &[Copy], selection: f32) -> [f32; NAMES.len()] {
+pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32) -> [f32; NAMES.len()] {
     let e = &m.ev;
     let n = e.independent.max(1) as f32;
     let bits = |host: bool| m.domains.iter().filter(|d| (d.role == "host") == host && d.evalue < 1e-5).map(|d| d.bits).sum::<f32>();
@@ -41,12 +42,58 @@ pub fn features(m: &Model, copies: &[Copy], selection: f32) -> [f32; NAMES.len()
         even,
         if n < 5.0 { 1.0 } else { 0.0 },
         if te > 25.0 { 1.0 } else { 0.0 },
+        if te > 25.0 { 0.0 } else { open_frame(&m.cons) },
+        splice(g, m, copies),
+        if te > 25.0 { 0.0 } else { (selection / 10.0).min(3.0) },
+        if m.class == "Unknown" { 1.0 } else { 0.0 },
     ]
+}
+
+/// Surprise (in units of 5 nats, at most 3) of the longest stop-free stretch over all six frames.
+fn open_frame(s: &[u8]) -> f32 {
+    let r = revcomp(s);
+    let gc = s.iter().filter(|&&c| c == 1 || c == 2).count() as f32 / s.len().max(1) as f32;
+    let (at, gc) = ((1.0 - gc) / 2.0, gc / 2.0);
+    let stop = (at * at * at + 2.0 * at * at * gc).max(0.005); // TAA, TAG, TGA
+    let mut best = 0;
+    for s in [s, &r[..]] { for f in 0..3 {
+        let mut run = 0;
+        for c in s[f.min(s.len())..].chunks_exact(3) {
+            run = if matches!(c, [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) { 0 } else { run + 1 };
+            best = best.max(run);
+        }
+    } }
+    let l = -(best as f32) * (1.0 - stop).ln() - (2.0 * s.len() as f32).max(1.0).ln();
+    (l.max(0.0) / 5.0).min(3.0)
+}
+
+/// Share of complete copies lying exactly between splice signals (AG before, GT after, on either
+/// strand), beyond what chance placement gives: copies of an exon rather than of an element.
+fn splice(g: &Genome, m: &Model, copies: &[Copy]) -> f32 {
+    let n = m.cons.len() as u32;
+    let full: Vec<&Copy> = copies.iter().filter(|c| c.qs <= 12 && c.qe + 12 >= n).take(60).collect();
+    if full.len() < 3 { return 0.0; }
+    // sequence around each end in consensus orientation; the ends may be off by a few bases, but by
+    // the same amount in every copy
+    let end = |c: &Copy, right: bool| -> Vec<u8> {
+        let b = g.bounds(c.iv.s);
+        let up = right != c.rev;
+        let p = if up { c.iv.e + if right { n - c.qe } else { c.qs } } else { c.iv.s.saturating_sub(if right { n - c.qe } else { c.qs }) };
+        let at = |k: i64| { let q = p as i64 + k; if q < b.s as i64 || q >= b.e as i64 { N } else { g.codes[q as usize] } };
+        let v: Vec<u8> = (-10i64..10).map(at).collect();
+        if c.rev { revcomp(&v) } else { v }
+    };
+    let (l, r): (Vec<_>, Vec<_>) = full.iter().map(|c| (end(c, false), end(c, true))).unzip();
+    let share = |v: &[Vec<u8>], w: [u8; 2]| (3..16).map(|i| v.iter().filter(|s| s[i..i + 2] == w).count()).max().unwrap_or(0) as f32 / v.len() as f32;
+    // sense: AG|exon|GT; antisense: AC|exon|CT
+    let sense = share(&l, [0, 2]).min(share(&r, [2, 3]));
+    let anti = share(&l, [0, 1]).min(share(&r, [1, 3]));
+    ((sense.max(anti) - 0.35) / 0.65).max(0.0)
 }
 
 /// Intercept and weights in the order of `NAMES`.
 const BIAS: f32 = -1.007;
-const W: [f32; NAMES.len()] = [1.226, 0.855, -0.560, 0.835, 0.234, 1.201, 1.202, -1.356, -0.455, 2.624, 0.686, -0.143, -0.828, -2.825, 0.568, 0.830];
+const W: [f32; NAMES.len()] = [1.226, 0.855, -0.560, 0.835, 0.234, 1.201, 1.202, -1.356, -0.455, 2.624, 0.686, -0.143, -0.828, -2.825, 0.568, 0.830, 0.0, 0.0, 0.0, 0.0];
 
 pub fn probability(x: &[f32; NAMES.len()]) -> f32 {
     let z = BIAS + x.iter().zip(&W).map(|(a, b)| a * b).sum::<f32>();

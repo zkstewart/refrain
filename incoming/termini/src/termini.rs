@@ -638,13 +638,17 @@ pub fn examine(f: &Finder, fam: &Family, mask: &Mask) -> Termini { examine_with(
 
 /// As `examine`; with `repair` the 5' flank of every copy is exchanged for that of another copy,
 /// which leaves everything but the TSDs intact (a null for calibration).
-pub fn examine_with(f: &Finder, fam: &Family, mask: &Mask, repair: bool) -> Termini {
-    let cut = examine_at(f, fam, mask, repair, 0, true);
+pub fn examine_with(f: &Finder, fam: &Family, mask: &Mask, repair: bool) -> Termini { examine_from(f, fam, mask, repair, 0) }
+
+/// `depth` counts how often the consensus has been halved or extended already; both can alternate
+/// without end on sequence with internal repeats.
+fn examine_from(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize) -> Termini {
+    let cut = examine_at(f, fam, mask, repair, depth, true);
     // giving up a large part of the consensus takes more than frequent fragments (solo LTRs, for
     // one): the short version must have a class of its own, and the long one none or far weaker
     let n = fam.cons.len() as i32;
     if cut.new_start.max(-cut.new_end) <= 300.min(n / 2) { return cut; }
-    let whole = examine_at(f, fam, mask, repair, 0, false);
+    let whole = examine_at(f, fam, mask, repair, depth, false);
     if cut.class.is_some() && (whole.class.is_none() || cut.score > whole.score + 20.0) { cut } else { whole }
 }
 
@@ -677,7 +681,7 @@ fn examine_at(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize,
     let n = fam.cons.len() as i32;
     let mut out = Termini { cons: fam.cons.clone(), ..Default::default() };
     if n < 30 || fam.copies.len() < 2 { return out; }
-    if let Some(t) = dimer(f, fam, mask, repair) { return t; }
+    if depth < 2 { if let Some(t) = dimer(f, fam, mask, repair, depth + 1) { return t; } }
     let cx = Ctx { f, n, repair };
     // copies free of tandem repeats, with at least one end near an end of the consensus
     let clean = |c: &&Copy| { let w = Iv::new(c.iv.s.saturating_sub(25), (c.iv.e + 25).min(f.g.span() as u32)); mask.frac(w) < 0.5 };
@@ -983,7 +987,7 @@ fn direct_repeat(s: &[u8], sc: &Scoring) -> Option<(u32, u32)> {
 }
 
 /// A consensus that is the same unit twice is examined as that unit.
-fn dimer(f: &Finder, fam: &Family, mask: &Mask, repair: bool) -> Option<Termini> {
+fn dimer(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize) -> Option<Termini> {
     let s = &fam.cons;
     let n = s.len();
     if n < 120 { return None; }
@@ -999,7 +1003,7 @@ fn dimer(f: &Finder, fam: &Family, mask: &Mask, repair: bool) -> Option<Termini>
     iv.sort_unstable();
     let near = iv.windows(2).filter(|w| w[1].s.saturating_sub(w[0].e) < 30).count();
     let sub = Family { cons: unit, copies, searched, left: Boundary::default(), right: Boundary::default() };
-    let mut t = examine_with(f, &sub, mask, repair);
+    let mut t = examine_from(f, &sub, mask, repair, depth);
     t.new_end -= (n - n / 2) as i32;
     t.ev.notes.push("dimer".into());
     if near * 2 > iv.len() { t.ev.notes.push("tandem".into()); }

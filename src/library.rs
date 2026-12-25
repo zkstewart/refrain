@@ -11,8 +11,6 @@ use crate::index::{for_kmers, is_simple, rc_kmer, KmerIndex};
 use crate::seq::*;
 use crate::types::*;
 use rayon::prelude::*;
-pub static TM:[std::sync::atomic::AtomicU64;4]=[const{std::sync::atomic::AtomicU64::new(0)};4];
-fn tm<R>(i:usize,f:impl FnOnce()->R)->R{let t=std::time::Instant::now();let r=f();TM[i].fetch_add(t.elapsed().as_micros() as u64,std::sync::atomic::Ordering::Relaxed);r}
 use std::collections::{HashMap, HashSet};
 
 /// A model with its copies in the genome, in genomic order. Alignment operations are dropped.
@@ -69,6 +67,9 @@ const NEAR: u32 = 15_000;
 /// Copies closer than this may stem from one local duplication; smaller in genomes too small to
 /// hold many such windows.
 fn cluster_gap(g: &Genome) -> u32 { (g.span() / 200).clamp(1_000, 50_000) as u32 }
+/// A model has to explain this many times its own length that better models do not explain. With 1.5,
+/// 3 and 6 a 20 Mb piece of rice kept 897, 749 and 325 models at a base sensitivity of 81, 80 and 73%.
+const WORTH: f64 = 2.5;
 /// longest sequence missing between two joined fragments
 const GAP: i64 = 2_000;
 
@@ -84,8 +85,7 @@ pub fn from_family(id: String, fam: &Family) -> Model {
 /// rare models in large genomes are not subsampled.
 fn opts(f: &Finder, len: usize) -> SearchOpts {
     let chance = 2.0 * len as f64 * f.ix.len() as f64 / 4f64.powi(f.ix.k as i32);
-    let base: usize = std::env::var("SEEDS").map_or(120_000, |x| x.parse().unwrap());
-    SearchOpts { max_seeds: base + (1.5 * chance) as usize, ..Default::default() }
+    SearchOpts { max_seeds: 120_000 + (1.5 * chance) as usize, ..Default::default() }
 }
 
 fn copies_of(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, Vec<[u32; 2]>, u32) {
@@ -100,9 +100,9 @@ fn copies_of(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, Vec<[u32;
 
 /// Find the copies of a model and assess them.
 pub fn entry(f: &Finder, model: Model, mask: Option<&Mask>) -> Entry {
-    let (copies, inner, cut) = tm(0,||copies_of(f, &model.cons, mask));
+    let (copies, inner, cut) = copies_of(f, &model.cons, mask);
     let mut e = Entry { model, copies, cut, sup: Support::default(), inner };
-    e.sup = tm(1,||assess(f, &e));
+    e.sup = assess(f, &e);
     e
 }
 
@@ -153,15 +153,22 @@ fn assess(f: &Finder, e: &Entry) -> Support {
         for a in 0..fl.len() { for b in a + 1..fl.len() { all += 1; same += same_flank(&fl[a], &fl[b], &f.sc) as u32; } }
         s.leak[i] = same as f32 / all.max(1) as f32;
     }
-    // duplicated insertions share both their extent and a flank
-    let v = sample(&e.copies, 40);
-    let fl: Vec<[Vec<u8>; 2]> = v.iter().map(|c| [flank(f.g, c, true, FLANK), flank(f.g, c, false, FLANK)]).collect();
+    // duplicated insertions share both their extent and a flank; what follows a piece is no flank if
+    // it is the next piece of the same copy
+    let v = sample(&(0..e.copies.len()).collect::<Vec<_>>(), 40);
+    let fl: Vec<[Vec<u8>; 2]> = v.iter().map(|&i| {
+        let c = &e.copies[i];
+        let near = |j: Option<usize>| j.and_then(|j| e.copies.get(j)).is_some_and(|x| x.iv.s < c.iv.e.saturating_add(FLANK as u32) && c.iv.s < x.iv.e.saturating_add(FLANK as u32));
+        let (dn, up) = (near(i.checked_sub(1)), near(Some(i + 1)));
+        [true, false].map(|left| if if left == c.rev { up } else { dn } { vec![] } else { flank(f.g, c, left, FLANK) })
+    }).collect();
+    let v: Vec<&Copy> = v.into_iter().map(|i| &e.copies[i]).collect();
     let mut u = Union::new(v.len());
     for a in 0..v.len() { for b in a + 1..v.len() {
         if v[a].qs.abs_diff(v[b].qs) > 30 || v[a].qe.abs_diff(v[b].qe) > 30 { continue; }
         if u.find(a) != u.find(b) && (0..2).any(|i| same_flank(&fl[a][i], &fl[b][i], &f.sc)) { u.join(a, b); }
     } }
-    s.independent = (u.groups() * insertions(e).len()).div_ceil(v.len().max(1)) as u32;
+    s.independent = (u.groups() * insertions(e, 12_000).len()).div_ceil(v.len().max(1)) as u32;
     let full: Vec<&Copy> = e.copies.iter().filter(|c| hit(c, true) && hit(c, false)).collect();
     s.full = full.len() as u32;
     (s.tsd, s.tsd_len) = tsd(f.g, &sample(&full, 40), n);
@@ -311,7 +318,7 @@ pub fn relate(seqs: &[&[u8]], sc: &Scoring) -> Vec<Rel> {
             let hull = |x: &dyn Fn(&Copy) -> (u32, u32)| Iv::new(v.iter().map(|c| x(c).0).min().unwrap(), v.iter().map(|c| x(c).1).max().unwrap());
             Rel { a, b, rev, ia: hull(&|c| (c.qs, c.qe)), ib: hull(&|c| (c.iv.s - g.offs[b], c.iv.e - g.offs[b])), aligned: al, ident: id }
         }).collect();
-        o.sort_unstable_by_key(|r| (r.b, std::cmp::Reverse(r.aligned), r.rev, r.ib));
+        o.sort_unstable_by_key(|r| (r.b, std::cmp::Reverse(r.aligned), r.rev, r.ib, r.ia));
         o
     }).collect()
 }
@@ -336,7 +343,7 @@ impl Rel {
 
 /// Copies overlapping an interval; `v` is in genomic order and `longest` bounds the copy length.
 fn over<'c>(v: &'c [Copy], longest: u32, iv: Iv) -> impl Iterator<Item = &'c Copy> {
-    let i = v.partition_point(|c| c.iv.s + longest <= iv.s);
+    let i = v.partition_point(|c| c.iv.s.saturating_add(longest) <= iv.s);
     v[i..].iter().take_while(move |c| c.iv.s < iv.e).filter(move |c| c.iv.e > iv.s)
 }
 
@@ -373,7 +380,7 @@ fn stands_alone(a: &Entry, b: &Entry, r: &Rel) -> bool {
     f >= 4 && f as f64 >= 0.6 * n as f64 && a.sup.leak[0].max(a.sup.leak[1]) < 0.3
 }
 
-/// Models, their pairwise relations, and for each pair whether the first is contained in the second.
+/// Pairwise relations, with those of model `i` at `first[i]..first[i + 1]`.
 struct Related { rels: Vec<Rel>, first: Vec<usize> }
 impl Related {
     fn new(v: &[Entry], sc: &Scoring) -> Related {
@@ -382,32 +389,51 @@ impl Related {
         Related { rels, first }
     }
     fn of(&self, a: usize) -> &[Rel] { &self.rels[self.first[a]..self.first[a + 1]] }
+    /// Relations among the models that are kept, renumbered.
+    fn keep(self, k: &[bool]) -> Related {
+        let at: Vec<usize> = k.iter().scan(0, |n, &x| { *n += x as usize; Some(*n - x as usize) }).collect();
+        let rels: Vec<Rel> = self.rels.into_iter().filter(|r| k[r.a] && k[r.b]).map(|r| Rel { a: at[r.a], b: at[r.b], ..r }).collect();
+        let n = k.iter().filter(|x| **x).count();
+        let first = (0..=n).map(|i| rels.partition_point(|r| r.a < i)).collect();
+        Related { rels, first }
+    }
 }
 
-/// `a` equals both ends of `b`: it is the long terminal repeat of `b`.
+/// `a` equals both ends of `b`, on the same strand: it is the long terminal repeat of `b`.
 fn is_ltr_of(rels: &[Rel], b: usize, nb: usize) -> bool {
-    let at = |left: bool| rels.iter().any(|r| r.b == b && !r.rev && if left { r.ib.s <= 40 } else { r.ib.e as usize + 40 >= nb });
-    let two = rels.iter().filter(|r| r.b == b && !r.rev).count() >= 2;
-    two && at(true) && at(false)
+    [false, true].iter().any(|&s| {
+        let v: Vec<&Rel> = rels.iter().filter(|r| r.b == b && r.rev == s).collect();
+        v.len() >= 2 && v.iter().any(|r| r.ib.s <= 40) && v.iter().any(|r| r.ib.e as usize + 40 >= nb)
+    })
 }
 
 /// Merge models of the same family: at least 80% identity over 80% of both, where a deletion inside
 /// a model counts against it only if the shorter form is a subfamily of its own. The model with the
 /// best supported ends stays; a model that finds copies the other cannot is kept too.
-pub fn merge_redundant(f: &Finder, v: Vec<Entry>) -> Vec<Entry> {
-    let rel = Related::new(&v, &f.sc);
+pub fn merge_redundant(f: &Finder, v: Vec<Entry>) -> Vec<Entry> { let r = Related::new(&v, &f.sc); merge_with(v, r).0 }
+
+/// `merge_redundant`, then `remove_contained`, aligning the models only once.
+fn purge(f: &Finder, v: Vec<Entry>) -> Vec<Entry> {
+    let r = Related::new(&v, &f.sc);
+    let (v, r) = merge_with(v, r);
+    contained_with(f, v, r)
+}
+
+fn merge_with(v: Vec<Entry>, rel: Related) -> (Vec<Entry>, Related) {
     let mut order: Vec<usize> = (0..v.len()).collect();
     let quality = |e: &Entry| (e.sup.ends() + 0.5) * if e.sup.terminal() { 2.0 } else { 1.0 };
     let bases = |e: &Entry| e.copies.iter().map(|c| c.iv.len() as u64).sum::<u64>();
     let key: Vec<(f64, u64)> = v.par_iter().map(|e| (quality(e), bases(e))).collect();
-    order.sort_by(|&a, &b| key[b].0.total_cmp(&key[a].0).then(key[b].1.cmp(&key[a].1)).then(a.cmp(&b)));
+    order.sort_by(|&a, &b| vouched(&v[b]).cmp(&vouched(&v[a])).then(key[b].0.total_cmp(&key[a].0)).then(key[b].1.cmp(&key[a].1)).then(a.cmp(&b)));
     let mut kept = vec![false; v.len()];
+    let mut v = v;
     for &a in &order {
         let n = v[a].model.cons.len();
-        let dup = rel.of(a).iter().any(|r| kept[r.b] && r.ident >= 0.8 && r.cover_a(n) >= 0.8 && r.cover_a(v[r.b].model.cons.len()) >= 0.8 && covered(&v[a], &v[r.b]) >= 0.85);
-        kept[a] = !dup;
+        let dup = rel.of(a).iter().find(|r| kept[r.b] && r.ident >= 0.8 && r.cover_a(n) >= 0.8 && r.cover_a(v[r.b].model.cons.len()) >= 0.8 && covered(&v[a], &v[r.b]) >= 0.85);
+        kept[a] = dup.is_none();
+        if let Some(r) = dup { if v[r.b].model.class == "Unknown" { v[r.b].model.class = v[a].model.class.clone(); } }
     }
-    keep(v, &kept)
+    (keep(v, &kept), rel.keep(&kept))
 }
 
 fn keep(v: Vec<Entry>, k: &[bool]) -> Vec<Entry> { v.into_iter().zip(k).filter(|x| *x.1).map(|x| x.0).collect() }
@@ -429,19 +455,19 @@ fn covered(a: &Entry, b: &Entry) -> f64 {
 /// Remove models whose copies are found by better ones: fragments, solo LTRs and shadows of merged
 /// families. Models that only happen to lie inside another (`stands_alone`) and deletion derivatives
 /// stay.
-pub fn remove_contained(f: &Finder, v: Vec<Entry>) -> Vec<Entry> {
-    let rel = Related::new(&v, &f.sc);
+pub fn remove_contained(f: &Finder, v: Vec<Entry>) -> Vec<Entry> { let r = Related::new(&v, &f.sc); contained_with(f, v, r) }
+
+fn contained_with(f: &Finder, v: Vec<Entry>, rel: Related) -> Vec<Entry> {
     let bases = |e: &Entry| e.copies.iter().map(|c| c.iv.len() as f64).sum::<f64>() / (e.cut.max(1) as f64 / u32::MAX as f64) * if e.sup.terminal() { 1.3 } else { 1.0 };
     let key: Vec<f64> = v.par_iter().map(bases).collect();
     let mut order: Vec<usize> = (0..v.len()).collect();
-    order.sort_by(|&a, &b| key[b].total_cmp(&key[a]).then(a.cmp(&b)));
+    order.sort_by(|&a, &b| vouched(&v[b]).cmp(&vouched(&v[a])).then(key[b].total_cmp(&key[a])).then(a.cmp(&b)));
     // models that must not count as an explanation of `a`
     let apart: Vec<Vec<usize>> = (0..v.len()).into_par_iter().map(|a| {
         let n = v[a].model.cons.len();
         rel.of(a).iter().filter(|r| r.cover_a(n) >= 0.8 && !is_ltr_of(rel.of(a), r.b, v[r.b].model.cons.len()) && v[a].sup.full >= 3
             && (r.deleted() || stands_alone(&v[a], &v[r.b], r))).map(|r| r.b).collect()
     }).collect();
-    let worth: f64 = std::env::var("WORTH").map_or(2.5, |x| x.parse().unwrap());
     let mut paint = Mask::new(f.g.span());
     let mut kept = vec![false; v.len()];
     for &a in &order {
@@ -459,7 +485,7 @@ pub fn remove_contained(f: &Finder, v: Vec<Entry>) -> Vec<Entry> {
             if left >= 0.5 { n += 1; bp += left * c.iv.len() as f64; }
         }
         // a model has to explain clearly more sequence than it takes to write it down
-        kept[a] = n >= 3 && bp * whole >= worth * e.model.cons.len() as f64;
+        kept[a] = if vouched(e) { bp * 2.0 >= e.model.cons.len() as f64 } else { n >= 3 && bp * whole >= WORTH * e.model.cons.len() as f64 };
         if kept[a] { for c in &e.copies { paint.set(c.iv); } }
     }
     keep(v, &kept)
@@ -468,13 +494,18 @@ pub fn remove_contained(f: &Finder, v: Vec<Entry>) -> Vec<Entry> {
 // ---------------------------------------------------------------------------------------------
 // changes to single models
 
-/// Copies of one insertion interrupted by something else, linked: (first, last consensus base).
-fn insertions(e: &Entry) -> Vec<(u32, u32)> {
+/// Copies that continue one another within `reach` bases, linked: (first, last consensus base).
+fn insertions(e: &Entry, reach: u32) -> Vec<(u32, u32)> {
     let mut o: Vec<(u32, u32)> = vec![];
     let mut open: Vec<(usize, &Copy)> = vec![]; // insertion and its latest piece
     for c in &e.copies {
-        open.retain(|x| x.1.iv.e + 12_000 > c.iv.s);
-        let fit = |p: &Copy| p.rev == c.rev && if c.rev { c.qe <= p.qs + 40 && p.qs <= c.qe + 60 } else { p.qe <= c.qs + 40 && c.qs <= p.qe + 60 };
+        open.retain(|x| x.1.iv.e.saturating_add(reach) > c.iv.s);
+        // bases of the consensus missing between neighbours are a deletion (or an insertion that only
+        // the consensus has); at a distance only pieces that fit together are linked
+        let fit = |p: &Copy| {
+            let miss = if c.iv.s < p.iv.e + 300 { u32::MAX / 2 } else { 60 };
+            p.rev == c.rev && if c.rev { c.qe <= p.qs + 40 && p.qs <= c.qe + miss } else { p.qe <= c.qs + 40 && c.qs <= p.qe + miss }
+        };
         match open.iter().rposition(|x| fit(x.1)) {
             Some(i) => { let k = open[i].0; o[k] = (o[k].0.min(c.qs), o[k].1.max(c.qe)); open[i].1 = c; }
             None => { o.push((c.qs, c.qe)); open.push((o.len() - 1, c)); }
@@ -488,8 +519,8 @@ fn insertions(e: &Entry) -> Vec<(u32, u32)> {
 pub fn split_chimeras(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> Vec<Entry> {
     let cuts: Vec<Vec<usize>> = v.par_iter().map(|e| {
         let n = e.model.cons.len();
-        if n < 160 || e.copies.len() < 8 { return vec![]; }
-        let mut h: Vec<(u32, u32)> = insertions(e);
+        if n < 160 || e.copies.len() < 8 || vouched(e) { return vec![]; }
+        let mut h: Vec<(u32, u32)> = insertions(e, 300);
         let (mut st, mut en) = (vec![0u32; n + 1], vec![0u32; n + 1]);
         for c in &h { st[c.0 as usize] += 1; en[c.1 as usize] += 1; }
         h.sort_unstable();
@@ -534,6 +565,7 @@ pub fn unroll(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> V
     let o = v.into_par_iter().with_max_len(1).map(|e| {
         let q = &e.model.cons;
         let n = q.len();
+        if vouched(&e) { return e; }
         let Some(l) = lag(q, &f.sc) else { return e };
         let d = (l.b.s - l.a.s) as usize; // period of the cycle
         // the repeat has to account for the whole consensus beyond one period
@@ -552,7 +584,7 @@ pub fn unroll(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> V
         let len = if ltr < 40 || ltr + 40 > d { d } else if (80..=d * 7 / 10).contains(&ltr) { d + ltr } else { return e };
         if n.abs_diff(len) < 30 && p < 30 { return e; }
         let c: Vec<u8> = (p..p + len).map(at).collect();
-        let x = derived(f, &e.model, c, "u", "unrolled", mask);
+        let x = derived(f, &e.model, polish(f, &c, mask), "u", "unrolled", mask);
         // the new form has to be seen complete
         if x.sup.full < 1.max(e.sup.full) && x.sup.reach[0].min(x.sup.reach[1]) < 3 { return e; }
         n0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -589,18 +621,25 @@ pub fn annotate_nested(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Stri
         let q = &e.model.cons;
         let who: Vec<&str> = c.iter().map(|x| &ids[x.1][..]).collect();
         let mut o = vec![];
+        let mut gone: Vec<(u32, u32)> = vec![];
         let mut at = 0;
         for iv in merge(c.iter().map(|x| x.0).collect(), 0) {
             let (s, mut z) = (iv.s as usize, iv.e as usize);
             o.extend_from_slice(&q[at..s.max(at)]);
             // the insertion duplicated its target site
             if let Some(k) = (4..=20).rev().find(|&k| s >= k && z + k <= q.len() && q[s - k..s] == q[z..z + k]) { z += k; }
+            gone.push((at.max(s) as u32, z as u32));
             at = z;
         }
         o.extend_from_slice(&q[at.min(q.len())..]);
         if o.len() < 60 { return None; }
-        let x = derived(f, &e.model, o, "x", &format!("removed insertion {}", who.join(",")), mask);
-        if x.copies.len() >= 3 { Some(x) } else { None }
+        let mut x = derived(f, &e.model, o, "x", &format!("removed insertion {}", who.join(",")), mask);
+        // what lay outside the insertions is still there
+        let m = |p: u32| p - gone.iter().map(|g| p.clamp(g.0, g.1) - g.0).sum::<u32>();
+        x.model.parts = e.model.parts.iter().map(|p| (p.0, m(p.1), m(p.2))).filter(|p| p.2 > p.1).collect();
+        x.model.domains = e.model.domains.iter().filter(|d| m(d.e) - m(d.s) == d.e - d.s).cloned().map(|mut d| { (d.s, d.e) = (m(d.s), m(d.e)); d }).collect();
+        if vouched(&e) { x.model.ev = Evidence { notes: x.model.ev.notes, ..e.model.ev.clone() }; }
+        (x.copies.len() >= 3 || vouched(&x)).then_some(x)
     }).collect()
 }
 
@@ -617,9 +656,9 @@ struct Edge { x: u32, y: u32, n: u32, share: f64, gap: i64, at: (u32, u32), brid
 
 /// Ends are numbered 2 * model + side (0 left, 1 right).
 fn edges(f: &Finder, v: &[Entry]) -> Vec<Edge> {
-    const LAP: i64 = 400;
+    const LAP: i64 = 2_500;
     let apart = cluster_gap(f.g);
-    let mut ev: Vec<End> = v.par_iter().enumerate().flat_map_iter(|(i, e)| {
+    let mut ev: Vec<End> = v.par_iter().enumerate().filter(|x| !vouched(x.1)).flat_map_iter(|(i, e)| {
         let n = e.model.cons.len() as u32;
         let tol = 30.min(n / 4);
         e.copies.iter().flat_map(move |c| {
@@ -635,7 +674,7 @@ fn edges(f: &Finder, v: &[Entry]) -> Vec<Edge> {
     let mut hit: Vec<(u32, u32, i32, u32)> = ev.par_iter().filter(|e| e.up).flat_map_iter(|x| {
         let b = f.g.bounds(x.pos.min(x.far));
         let i = down.partition_point(|y| (y.pos as i64) < x.pos as i64 - LAP);
-        down[i..].iter().take(80).take_while(move |y| y.pos as i64 <= x.pos as i64 + GAP && y.pos <= b.e).filter_map(move |y| {
+        down[i..].iter().take(200).take_while(move |y| y.pos as i64 <= x.pos as i64 + GAP && y.pos <= b.e).filter_map(move |y| {
             let gap = y.pos as i64 - x.pos as i64;
             // overlapping copies must each extend well beyond the overlap
             if y.node == x.node || (gap < 0 && (y.far as i64 - x.pos as i64) < -gap || gap < 0 && (y.pos as i64 - x.far as i64) < -gap) { return None; }
@@ -673,7 +712,7 @@ fn edges(f: &Finder, v: &[Entry]) -> Vec<Edge> {
 
 /// Join families that are pieces of one element: their ends face each other at a constant distance
 /// in at least three places, and this is how a good part of either family occurs. The joined
-/// consensus is rebuilt from the genome; the pieces are returned as well for `remove_contained`.
+/// consensus is called again from the genome; the pieces are returned as well for `remove_contained`.
 pub fn join_fragments(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> Vec<Entry> {
     let mut shelf: Vec<Entry> = vec![];
     let mut v = v;
@@ -689,13 +728,12 @@ pub fn join_fragments(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Strin
         for (i, e) in e.iter().enumerate() { if mate[e.x as usize].is_none() && mate[e.y as usize].is_none() && e.x / 2 != e.y / 2 { mate[e.x as usize] = Some(i); mate[e.y as usize] = Some(i); } }
         // walk the paths; a cycle is an LTR element and is opened at its commonest piece, the LTR
         let mut used = vec![false; v.len()];
-        let mut paths: Vec<(Vec<u32>, bool)> = vec![]; // nodes at which each model is entered
+        let mut paths: Vec<Vec<u32>> = vec![]; // nodes at which each model is entered
         let mut start: Vec<u32> = (0..2 * v.len() as u32).filter(|&n| mate[n as usize].is_none()).collect();
         let mut rest: Vec<u32> = (0..v.len() as u32).map(|i| 2 * i).collect();
         rest.sort_by_key(|&n| (std::cmp::Reverse(v[n as usize / 2].copies.len()), n));
-        let open = start.len();
         start.extend(rest);
-        for (i, &s) in start.iter().enumerate() {
+        for &s in &start {
             if used[s as usize / 2] { continue; }
             let mut p = vec![];
             let mut at = s;
@@ -707,18 +745,20 @@ pub fn join_fragments(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(Strin
                 if at == s { p.push(s); break; }
                 if used[at as usize / 2] { break; }
             }
-            if p.len() > 1 { paths.push((p, i >= open)); }
+            if p.len() > 1 { paths.push(p); }
         }
-        let jobs: Vec<(Vec<u32>, Vec<String>)> = paths.into_iter().map(|(p, _)| { let k: Vec<String> = p.iter().map(|&n| format!("{}{}", v[n as usize / 2].model.id, n & 1)).collect(); (p, k) }).filter(|j| tried.insert(j.1.clone())).collect();
+        let jobs: Vec<(Vec<u32>, Vec<String>)> = paths.into_iter().map(|p| { let k: Vec<String> = p.iter().map(|&n| format!("{}{}", v[n as usize / 2].model.id, n & 1)).collect(); (p, k) }).filter(|j| tried.insert(j.1.clone())).collect();
         if jobs.is_empty() { break; }
         let done: Vec<Option<Entry>> = jobs.par_iter().with_max_len(1).map(|(p, _)| {
             let seq = assemble(f, &v, p, &e, &mate)?;
             if seq.len() > GrowOpts::default().max_len { return None; }
-            let cons = tm(3,||polish(f, &seq, mask));
+            let cons = polish(f, &seq, mask);
             if (cons.len() as f64) < 0.8 * seq.len() as f64 { return None; }
             let big = p.iter().max_by_key(|&&n| (v[n as usize / 2].model.cons.len(), std::cmp::Reverse(n))).unwrap();
             let ids: Vec<&str> = p.iter().map(|&n| &v[n as usize / 2].model.id[..]).collect();
-            let x = derived(f, &v[*big as usize / 2].model, cons, "j", &format!("joined {}", ids.join("+")), mask);
+            let mut m = v[*big as usize / 2].model.clone();
+            if m.class == "Unknown" { if let Some(n) = p.iter().find(|&&n| v[n as usize / 2].model.class != "Unknown") { m.class = v[*n as usize / 2].model.class.clone(); } }
+            let x = derived(f, &m, cons, "j", &format!("joined {}", ids.join("+")), mask);
             (weakest(&x) >= 3).then_some(x)
         }).collect();
         let mut gone = vec![false; v.len()];
@@ -745,7 +785,7 @@ fn polish(f: &Finder, q: &[u8], mask: &Mask) -> Vec<u8> {
 fn weakest(e: &Entry) -> u32 {
     let n = e.model.cons.len();
     let mut d = vec![0i32; n + 1];
-    for (a, b) in insertions(e) { let (a, b) = (a as usize + 30, (b as usize).saturating_sub(30)); if a < b { d[a] += 1; d[b] -= 1; } }
+    for (a, b) in insertions(e, 300) { let (a, b) = (a as usize + 30, (b as usize).saturating_sub(30)); if a < b { d[a] += 1; d[b] -= 1; } }
     let mut s = 0;
     let c: Vec<i32> = d.iter().map(|x| { s += x; s }).collect();
     c[(n / 20).max(35).min(n)..(n - n / 20).min(n.saturating_sub(35)).max((n / 20).max(35).min(n))].iter().copied().min().unwrap_or(0).max(0) as u32
@@ -777,8 +817,9 @@ fn assemble(f: &Finder, v: &[Entry], path: &[u32], e: &[Edge], mate: &[Option<us
 
 /// Extend models whose copies stay homologous beyond the model's ends: pieces left over when
 /// discovery masked their neighbourhood. Many pieces grow into the same element; only the first to
-/// do so is followed up, and `remove_contained` takes the rest.
-pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> Vec<Entry> {
+/// do so is followed up, and `remove_contained` takes the rest. Only models chosen by `which` are
+/// tried.
+pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, which: impl Fn(&Entry) -> bool, log: &dyn Fn(String)) -> Vec<Entry> {
     const KM: usize = 14;
     let go = GrowOpts::default();
     let open = |e: &Entry, i: usize| e.sup.reach[i] >= 3 && e.sup.leak[i] >= 0.2;
@@ -794,7 +835,7 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> V
             a.sort_unstable();
             let a: Vec<(u32, bool)> = a.iter().take(go.max_copies).map(|x| (x.1, x.2)).collect();
             if a.len() < go.min_active { return vec![]; }
-            let x = tm(2,||f.grow_side(&a, s == 1, room, Some(mask), &go).0);
+            let x = f.grow_side(&a, s == 1, room, Some(mask), &go).0;
             if x.len() < EDGE as usize + 20 { vec![] } else { x[EDGE as usize..].to_vec() }
         };
         let (mut l, r) = (side(0), side(1));
@@ -805,7 +846,7 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> V
     };
     let mut v = v;
     let mut done = vec![false; v.len()];
-    let mut todo: Vec<usize> = (0..v.len()).collect();
+    let mut todo: Vec<usize> = (0..v.len()).filter(|&i| which(&v[i]) && !vouched(&v[i])).collect();
     todo.sort_by_key(|&i| (std::cmp::Reverse(bases(&v[i])), i));
     let mut seen: HashSet<u32> = HashSet::new();
     let (mut n, mut same) = (0, 0);
@@ -815,10 +856,11 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> V
             let mut new: Vec<(usize, Vec<u8>)> = batch.par_iter().with_max_len(1).filter_map(|&i| grow(&v[i]).map(|x| (i, x))).collect();
             new.sort_by_key(|x| (std::cmp::Reverse(x.1.len()), x.0));
             let mut here: HashSet<u32> = HashSet::new();
+            let mut wait: Vec<(usize, Vec<u32>)> = vec![];
+            let known = |w: &[u32], a: &HashSet<u32>, b: &HashSet<u32>| w.iter().filter(|k| a.contains(k) || b.contains(k)).count() * 2 > w.len();
             new.retain(|x| {
                 let w = words(&x.1);
-                let known = w.iter().filter(|k| seen.contains(k) || here.contains(k)).count();
-                if known * 2 > w.len() { same += 1; again.push(x.0); return false; }
+                if known(&w, &seen, &here) { wait.push((x.0, w)); return false; }
                 here.extend(w);
                 true
             });
@@ -827,9 +869,9 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> V
                 (i, (x.copies.len() >= 3 && weakest(&x) >= 3).then_some(x))
             }).collect();
             for (i, x) in got { if let Some(x) = x { seen.extend(words(&x.model.cons)); n += !done[i] as u32; done[i] = true; again.push(i); v[i] = x; } }
+            // those that waited for a model that failed get another chance
+            for (i, w) in wait { if known(&w, &seen, &HashSet::new()) { same += 1; } else { again.push(i); } }
         }
-        // pieces of a known element have had their chance unless they were taken for a failed one
-        again.retain(|&i| done[i] || { let w = words(&v[i].model.cons); w.iter().filter(|k| seen.contains(k)).count() * 2 <= w.len() });
         todo = again;
     }
     log(format!("  {n} open-ended models extended; {same} times into a known element"));
@@ -839,34 +881,44 @@ pub fn regrow(f: &Finder, v: Vec<Entry>, mask: &Mask, log: &dyn Fn(String)) -> V
 // ---------------------------------------------------------------------------------------------
 // rejecting duplications
 
-/// Why a family is not a repeat family in its own right, if so.
+/// Separate places in which a family without terminal evidence must be seen, `size` being the length
+/// of the genome. A whole genome has many families of paralogous genes with up to ten members
+/// whatever its size; a small `size` usually means a piece of a genome.
+pub fn places_needed(size: usize) -> u32 { (size / 12_000_000).clamp(4, 10) as u32 }
+
+/// Why a family is not a repeat family in its own right, if so. `need` comes from `places_needed`.
 ///
-/// The rules were set on families without terminal evidence in rice (chr 4 and 10) and citrus
-/// (25 Mb), judged by whether their copies lie in the curated annotation. The number of separate
-/// places was the best single predictor (AUC 0.75 in both genomes; adding copy number, length, flank
-/// sharing, completeness, GC and coding potential did not transfer from one to the other): about 20%
-/// of families seen in two places are known repeats, 40% in three, 50% in four, 60% in five to seven
-/// and 75% in ten. Shared flanks say no more once the number of places is known. Families of
-/// under 100 insertions with 2.5 or more per 15 kb neighbourhood are taken for gene arrays (0 of 5
-/// were known in rice, 1 of 2 in citrus); LTR families crowded into the pericentromere come close to
-/// this, so the rule must not be made stricter.
-pub fn rejection(e: &Entry) -> Option<&'static str> {
+/// The number of separate places was the best single predictor of whether a family without terminal
+/// evidence is in the curated library (AUC 0.75 in rice and in citrus; adding copy number, length,
+/// flank sharing, completeness, GC and coding potential did not transfer from one to the other).
+/// Known are, for 3 to 5, 6 to 9, 10 to 19 and 20 to 49 places, 6, 14, 25 and 42% in Arabidopsis
+/// and about 10, 15, 22 and 33% in citrus (whole genomes), and 39, 61, 76 and 86% in two
+/// chromosomes of rice. A target site duplication makes up for few copies; inverted repeats do so
+/// only in part (of those with fewer than ten places, none of 14 is known in Arabidopsis and 6 of 12
+/// in rice), a tail not at all.
+/// Shared flanks say no more once the number of places is known. Families of under 100 insertions
+/// with 2.5 or more per 15 kb neighbourhood are taken for gene arrays; LTR families crowded into the
+/// pericentromere come close to this, so the rule must not be made stricter.
+pub fn rejection(e: &Entry, need: u32) -> Option<&'static str> {
     let s = &e.sup;
     if e.copies.len() < 2 { return Some("no copies"); }
-    // another stage has established what this is
-    if e.model.ev.confidence >= 0.5 || e.model.domains.iter().any(|d| d.role != "host") { return None; }
-    if s.clusters <= 2 && s.tsd < 7.0 { return Some("one or two places"); }
-    if s.terminal() { return None; }
-    if s.clusters <= 3 { return Some("three places, no terminal evidence"); }
-    if s.independent < 100 && 5 * s.arrays < 2 * s.independent { return Some("clustered"); }
+    if vouched(e) || s.tsd > 7.0 { return None; }
+    if s.clusters <= 2 { return Some("one or two places"); }
+    let repeat = s.tir > 0 || s.ltr > 0;
+    if s.clusters < if repeat { need / 2 } else { need } { return Some("few places, no target site duplication"); }
+    if !repeat && s.independent < 100 && 5 * s.arrays < 2 * s.independent { return Some("clustered"); }
     None
 }
 
+/// Another stage has established what this is.
+fn vouched(e: &Entry) -> bool { e.model.ev.confidence >= 0.5 || e.model.domains.iter().any(|d| d.role != "host") }
+
 /// Drop families explained by few duplication events: all copies in one or two places, copies that
 /// share their flanks, or copies clustered like tandem gene families.
-pub fn drop_duplications(v: Vec<Entry>, log: &dyn Fn(String)) -> Vec<Entry> {
+pub fn drop_duplications(f: &Finder, v: Vec<Entry>, log: &dyn Fn(String)) -> Vec<Entry> {
+    let need = places_needed(f.g.total() as usize);
     let mut why: std::collections::BTreeMap<&str, u32> = Default::default();
-    let o = v.into_iter().filter(|e| match rejection(e) { Some(w) => { *why.entry(w).or_default() += 1; false } None => true }).collect();
+    let o = v.into_iter().filter(|e| match rejection(e, need) { Some(w) => { *why.entry(w).or_default() += 1; false } None => true }).collect();
     if !why.is_empty() { log(format!("  dropped: {why:?}")); }
     o
 }
@@ -876,40 +928,26 @@ pub fn drop_duplications(v: Vec<Entry>, log: &dyn Fn(String)) -> Vec<Entry> {
 pub fn reduce(f: &Finder, fams: Vec<Model>, mask: &Mask, log: &dyn Fn(String)) -> Vec<Model> {
     let (tandem, fams): (Vec<Model>, Vec<Model>) = fams.into_iter().partition(|m| m.period.is_some());
     let mut v = entries(f, fams, mask);
-    let say = |s: &str, v: &[Entry]| log(format!("library: {s}: {} models {:?}", v.len(), TM.iter().map(|x|x.load(std::sync::atomic::Ordering::Relaxed)/1000).collect::<Vec<_>>()));
-    let dump = |s: &str, v: &[Entry]| if let Ok(d) = std::env::var("DUMP") { let mut o = std::fs::File::create(format!("{d}.{s}.lib.fasta")).unwrap(); for e in v { write_fasta(&mut o, &e.model.id, &e.model.cons).unwrap(); } };//D
+    let say = |s: &str, v: &[Entry]| log(format!("library: {s}: {} models", v.len()));
     say("searched", &v);
-    v.retain(|e| e.sup.terminal() || e.sup.clusters >= 2 && e.copies.len() >= 3);
+    // pieces of an element occur in about as many places as the whole, but some allowance is needed
+    let few = places_needed(f.g.total() as usize) / 2;
+    v.retain(|e| vouched(e) || e.sup.tsd > 7.0 || e.sup.clusters >= few && e.copies.len() >= 3);
     say("in several places", &v);
     v = unroll(f, v, mask, log);
-    dump("d01unroll", &v);//D
     v = split_chimeras(f, v, mask, log);
-    dump("d02split_chimeras", &v);//D
-    v = merge_redundant(f, v);
-    dump("d03merge_redundant", &v);//D
-    v = remove_contained(f, v);
-    dump("d04remove_contained", &v);//D
+    v = purge(f, v);
     say("without redundancy", &v);
-    v = regrow(f, v, mask, log);
-    dump("d05regrow", &v);//D
-    v = merge_redundant(f, v);
-    dump("d06merge_redundant", &v);//D
-    v = remove_contained(f, v);
-    dump("d07remove_contained", &v);//D
+    v = regrow(f, v, mask, |_| true, log);
+    v = purge(f, v);
     say("extended", &v);
     v = join_fragments(f, v, mask, log);
-    v = regrow(f, v, mask, log);
-    dump("d08join_fragments", &v);//D
+    v = regrow(f, v, mask, |_| true, log);
     v = unroll(f, v, mask, log);
-    dump("d09unroll", &v);//D
     v = annotate_nested(f, v, mask, log);
-    dump("d10annotate_nested", &v);//D
-    v = merge_redundant(f, v);
-    dump("d11merge_redundant", &v);//D
-    v = remove_contained(f, v);
-    dump("d12remove_contained", &v);//D
+    v = purge(f, v);
     say("joined", &v);
-    if std::env::var("NODROP").is_err() { v = drop_duplications(v, log); }
+    v = drop_duplications(f, v, log);
     say("kept", &v);
     v.into_iter().map(finish).chain(tandem).collect()
 }
@@ -917,10 +955,164 @@ pub fn reduce(f: &Finder, fams: Vec<Model>, mask: &Mask, log: &dyn Fn(String)) -
 /// Record the support found here in the model, without overriding what other stages have measured.
 fn finish(e: Entry) -> Model {
     let mut m = e.model;
+    if m.period.is_some() || m.ev.confidence >= 0.5 && m.ev.independent > 0 { return m; }
     m.ev.independent = e.sup.independent;
     m.ev.full_length = e.sup.full;
     if m.ev.tsd_llr == 0.0 { m.ev.tsd_llr = e.sup.tsd; m.ev.tsd_len = e.sup.tsd_len; }
     if m.ev.tir_len == 0 { m.ev.tir_len = e.sup.tir; }
     if m.ev.ltr_len == 0 { m.ev.ltr_len = e.sup.ltr; }
     m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Random background with room for elements at random places.
+    struct World { r: Rng, bg: Vec<u8>, items: Vec<(usize, Vec<u8>)> }
+    impl World {
+        fn new(seed: u64) -> World { let mut r = Rng(seed); let bg = r.seq(900_000); World { r, bg, items: vec![] } }
+        /// Insert `n` mutated copies, each duplicating `tsd` bases of its target.
+        fn add(&mut self, e: &[u8], n: usize, div: f64, tsd: usize) {
+            for i in 0..n {
+                let at = 1000 + self.r.below(self.bg.len() - 2000);
+                let mut c = self.r.mutate(e, div, div * 0.1);
+                if i % 2 == 1 { c = revcomp(&c); }
+                c.extend_from_slice(&self.bg[at - tsd..at]);
+                self.items.push((at, c));
+            }
+        }
+        fn genome(mut self) -> Genome {
+            self.items.sort();
+            let mut s = vec![];
+            let mut last = 0;
+            for (at, c) in self.items { s.extend_from_slice(&self.bg[last..at]); s.extend(c); last = at; }
+            s.extend_from_slice(&self.bg[last..]);
+            Genome::from_seqs(&[("t".into(), s)])
+        }
+    }
+
+    fn model(id: &str, q: Vec<u8>) -> Model { from_family(id.into(), &Family { cons: q, copies: vec![], searched: 1.0, left: Default::default(), right: Default::default() }) }
+
+    fn run(g: &Genome, m: Vec<(&str, Vec<u8>)>) -> Vec<Model> {
+        let ix = KmerIndex::build(g, 10, None);
+        let f = Finder { g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        reduce(&f, m.into_iter().map(|(i, q)| model(i, q)).collect(), &Mask::new(g.span()), &|s| eprintln!("{s}"))
+    }
+
+    /// Is the element recovered: one model of its length, aligned throughout?
+    fn has(v: &[Model], e: &[u8]) -> bool {
+        let sc = Scoring::new(0.18, 0.5);
+        v.iter().any(|m| m.cons.len().abs_diff(e.len()) <= 25 && [e.to_vec(), revcomp(e)].iter().any(|e| { let a = with_buf(|b| local(&m.cons, e, &sc, b)); a.qe - a.qs + 25 >= e.len() && a.stats(&m.cons, e).identity() > 0.95 }))
+    }
+
+    #[test]
+    fn redundant_models_and_fragments_become_one() {
+        let mut w = World::new(1);
+        let a = w.r.seq(1500);
+        w.add(&a, 14, 0.06, 5);
+        // the same element without its middle is a subfamily of its own
+        let small = [&a[..200], &a[1250..]].concat();
+        w.add(&small, 16, 0.05, 5);
+        let near = w.r.mutate(&a, 0.05, 0.005);
+        let g = w.genome();
+        let v = run(&g, vec![("a", a.clone()), ("rc", revcomp(&near)), ("frag", a[300..900].to_vec()), ("small", small.clone())]);
+        assert_eq!(v.len(), 2, "{:?}", v.iter().map(|m| (&m.id, m.cons.len())).collect::<Vec<_>>());
+        assert!(has(&v, &a) && has(&v, &small));
+        assert!(v.iter().all(|m| m.ev.tsd_llr > 7.0 && m.ev.full_length >= 10 && m.ev.independent >= 13));
+    }
+
+    #[test]
+    fn pieces_are_joined() {
+        let mut w = World::new(2);
+        let a = w.r.seq(4000);
+        w.add(&a, 12, 0.08, 5);
+        let g = w.genome();
+        let v = run(&g, vec![("p1", a[..1500].to_vec()), ("p2", revcomp(&a[1560..2700])), ("p3", a[2650..].to_vec())]);
+        assert_eq!(v.len(), 1);
+        assert!(has(&v, &a));
+    }
+
+    #[test]
+    fn chimera_is_split_and_insertion_removed() {
+        let mut w = World::new(3);
+        let (a, b, h, t) = (w.r.seq(900), w.r.seq(1100), w.r.seq(2500), w.r.seq(400));
+        for (e, n) in [(&a, 14), (&b, 12), (&h, 10), (&t, 20)] { w.add(e, n, 0.05, 6); }
+        let fused = [&a[..], &b[..]].concat();
+        let host = [&h[..1200], &t[..], &h[1194..]].concat();
+        w.add(&fused, 1, 0.02, 0);
+        w.add(&host, 2, 0.02, 6);
+        let g = w.genome();
+        let v = run(&g, vec![("fused", fused), ("host", host), ("t", t.clone())]);
+        assert_eq!(v.len(), 4, "{:?}", v.iter().map(|m| (&m.id, m.cons.len())).collect::<Vec<_>>());
+        for e in [&a, &b, &h, &t] { assert!(has(&v, e)); }
+        assert!(v.iter().any(|m| m.ev.notes.iter().any(|n| n == "removed insertion t")));
+    }
+
+    #[test]
+    fn circular_ltr_consensus_is_unrolled() {
+        let mut w = World::new(4);
+        let (l, i) = (w.r.seq(400), w.r.seq(2200));
+        let e = [&l[..], &i[..], &l[..]].concat();
+        w.add(&e, 9, 0.05, 5);
+        w.add(&l, 14, 0.05, 5);
+        let g = w.genome();
+        let v = run(&g, vec![("cycle", [&i[..], &l[..], &i[..]].concat())]);
+        assert_eq!(v.len(), 1);
+        assert!(has(&v, &e) && v[0].ev.ltr_len.abs_diff(400) < 20);
+    }
+
+    #[test]
+    fn duplications_are_rejected() {
+        let mut w = World::new(5);
+        let (gene, dup, te) = (w.r.seq(1200), w.r.seq(9000), w.r.seq(700));
+        let mut array = vec![];
+        for _ in 0..12 { let s = w.r.mutate(&gene, 0.1, 0.01); array.extend(s); let k = 900 + w.r.below(1500); array.extend(w.r.seq(k)); }
+        w.add(&array, 1, 0.0, 0);
+        w.add(&dup, 3, 0.03, 0);
+        w.add(&te, 9, 0.1, 5);
+        let g = w.genome();
+        let v = run(&g, vec![("gene", gene), ("dup", dup[3000..5000].to_vec()), ("te", te.clone())]);
+        assert_eq!(v.iter().map(|m| &m.id[..]).collect::<Vec<_>>(), ["te"]);
+    }
+
+    #[test]
+    fn known_elements_are_kept_as_they_are() {
+        let mut w = World::new(6);
+        let a = w.r.seq(3000);
+        w.add(&a, 2, 0.02, 5);
+        let g = w.genome();
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let mut m = model("ltr1", a.clone());
+        m.class = "LTR/Copia".into(); m.ev.confidence = 0.9; m.parts = vec![(Part::Ltr5, 0, 300)];
+        let v = reduce(&f, vec![m, model("piece", a[500..900].to_vec())], &Mask::new(g.span()), &|_| ());
+        assert_eq!(v.len(), 1);
+        assert_eq!((&v[0].cons, &v[0].class[..], v[0].parts.len()), (&a, "LTR/Copia", 1));
+    }
+
+    #[test]
+    fn odd_input() {
+        for s in [vec![], vec![N; 5000], vec![0; 50], Rng(1).seq(50)] {
+            let g = Genome::from_seqs(&[("x".into(), s.clone())]);
+            assert!(run(&g, vec![("a", s), ("e", vec![]), ("n", vec![N; 300]), ("s", vec![0, 1, 2]), ("r", Rng(9).seq(500))]).is_empty());
+            assert!(run(&g, vec![]).is_empty());
+        }
+    }
+
+    #[test]
+    fn target_site_duplications_are_told_from_chance() {
+        assert!((binom_tail(10, 3, 0.2) - 0.3222).abs() < 1e-3);
+        for (tsd_len, yes) in [(8, true), (0, false)] {
+            let mut w = World::new(7);
+            let a = w.r.seq(500);
+            w.add(&a, 10, 0.05, tsd_len);
+            let g = w.genome();
+            let ix = KmerIndex::build(&g, 10, None);
+            let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+            let s = entry(&f, model("a", a), None).sup;
+            assert_eq!(s.tsd > 7.0, yes, "{s:?}");
+            if yes { assert_eq!(s.tsd_len, 8); }
+        }
+    }
 }

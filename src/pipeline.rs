@@ -124,8 +124,10 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
             copies = if n.cons == fam.cons { fam.copies } else { f.search(&n.cons, Some(&tmask), &so).0 };
             m = n;
         }
-        let x = confidence::features(&m, &copies, coding::selection(g, &m.cons, &copies).llr);
-        m.ev.confidence = confidence::probability(&x);
+        let x = confidence::features(g, &m, &copies, coding::selection(g, &m.cons, &copies).llr);
+        // an intact LTR element is proven by its structure, however few relatives it has
+        let own = if m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence } else { 0.0 };
+        m.ev.confidence = confidence::probability(&x).max(own);
         let id = m.id.clone();
         (m, (id, x, copies))
     }).unzip();
