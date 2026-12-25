@@ -52,7 +52,7 @@ pub fn transfer(models: &mut [Model], gc: f64, rounds: usize) -> usize {
             if !unk[i] || v.is_empty() { continue; }
             let mut votes: std::collections::BTreeMap<&str, i64> = Default::default();
             let order = models[i].class.strip_suffix("Unknown").unwrap_or("");
-            for x in v.iter().filter(|x| (x.cover >= 0.3 || x.bases >= 200) && models[x.b].class.starts_with(order)) { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
+            for x in v.iter().filter(|x| (x.cover >= 0.5 || (order.is_empty() && x.bases >= 400)) && models[x.b].class.starts_with(order)) { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
             let tot: i64 = votes.values().sum();
             let Some((c, s)) = votes.into_iter().max_by_key(|x| x.1) else { continue };
             if s * 10 >= tot * 7 { set.push((i, c.to_string(), format!("class from {}", models[v[0].b].id))); }

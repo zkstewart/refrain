@@ -53,6 +53,48 @@ fn find(copies: &[Copy], n: usize, lo: usize, hi: usize) -> Option<(usize, usize
     (e > s + 50).then_some((s, e))
 }
 
+/// Positions in `lo..hi` where copies reach from both sides but hardly any runs across.
+fn junctions(copies: &[Copy], n: usize, lo: usize, hi: usize) -> Vec<usize> {
+    const REACH: u32 = 40;
+    let mut v: Vec<(usize, usize)> = vec![]; // (copies ending or starting here, position)
+    let (mut starts, mut stops) = (vec![0usize; n + 1], vec![0usize; n + 1]);
+    for c in copies { starts[(c.qs as usize).min(n)] += 1; stops[(c.qe as usize).min(n)] += 1; }
+    let sum = |x: &[usize], p: usize| x[p.saturating_sub(12)..(p + 13).min(n + 1)].iter().sum::<usize>();
+    for p in (lo + 60..hi.saturating_sub(60)).step_by(4) {
+        let (a, b) = (sum(&stops, p), sum(&starts, p));
+        if a < 3 || b < 3 { continue; }
+        let q = p as u32;
+        let left = copies.iter().filter(|c| c.qs + REACH <= q && c.qe + 12 >= q).count();
+        let right = copies.iter().filter(|c| c.qs <= q + 12 && c.qe >= q + REACH).count();
+        let across = copies.iter().filter(|c| c.qs + REACH <= q && c.qe >= q + REACH).count();
+        if across * 5 <= left.min(right) { v.push((a.min(b), p)); }
+    }
+    // keep the strongest of neighbouring positions
+    v.sort_by_key(|x| (std::cmp::Reverse(x.0), x.1));
+    let mut o: Vec<usize> = vec![];
+    for (_, p) in v { if o.iter().all(|x| x.abs_diff(p) > 60) && o.len() < 8 { o.push(p); } }
+    o.sort_unstable();
+    o
+}
+
+/// An insertion between two junctions, proven by its empty site: other copies of the host in which
+/// the sequences on both sides are joined.
+fn insertion(f: &Finder, cons: &[u8], copies: &[Copy], lo: usize, hi: usize, mask: &Mask) -> Option<(usize, usize)> {
+    const ARM: usize = 160;
+    let j = junctions(copies, cons.len(), lo, hi);
+    let mut best: Option<(usize, usize, usize)> = None;
+    for a in 0..j.len() { for b in a + 1..j.len() {
+        if j[b] - j[a] < 70 { continue; }
+        // junctions are known to a few bases, and the insertion carries a duplicated target site
+        let left = &cons[j[a].saturating_sub(ARM)..j[a]];
+        let q = [left, &cons[j[b]..(j[b] + ARM).min(cons.len())]].concat();
+        let at = left.len() as u32;
+        let n = f.search(&q, Some(mask), &SearchOpts::default()).0.iter().filter(|c| c.qs + 40 <= at && c.qe >= at + 40).count();
+        if n >= 3 && best.is_none_or(|x| (n, j[b] - j[a]) > (x.0, x.2 - x.1)) { best = Some((n, j[a], j[b])); }
+    } }
+    best.map(|x| (x.1, x.2))
+}
+
 /// Cut hidden insertions out of the models. What is cut becomes a model of its own, to be examined
 /// and compared with the rest of the library. Returns the number of insertions removed.
 pub fn excise(f: &Finder, models: &mut Vec<Model>, mask: &Mask) -> usize {
@@ -60,11 +102,11 @@ pub fn excise(f: &Finder, models: &mut Vec<Model>, mask: &Mask) -> usize {
     let cut: Vec<(Model, Vec<Model>)> = std::mem::take(models).into_par_iter().with_max_len(1).map(|mut m| {
         let mut out = vec![];
         if m.period.is_some() || m.cons.len() < 600 { return (m, out); }
-        for round in 0..4 {
+        for round in 0..8 {
             let (copies, _) = f.search(&m.cons, Some(mask), &so);
             // terminal repeats have solo copies and are covered twice by complete ones
             let inner = m.parts.iter().find(|p| p.0 == Part::Internal).map_or((0, m.cons.len()), |p| (p.1 as usize, (p.2 as usize).min(m.cons.len())));
-            let Some((s, e)) = find(&copies, m.cons.len(), inner.0, inner.1) else { break };
+            let Some((s, e)) = insertion(f, &m.cons, &copies, inner.0, inner.1, mask).or_else(|| find(&copies, m.cons.len(), inner.0, inner.1)) else { break };
             let piece = m.cons[s..e].to_vec();
             m.cons.drain(s..e);
             let gone = (e - s) as u32;
@@ -108,6 +150,20 @@ mod tests {
         assert_eq!(excise(&f, &mut v, &mask), 1);
         assert!(v[0].cons.len().abs_diff(4000) <= 6 && v[1].cons.len().abs_diff(600) <= 6, "{} {}", v[0].cons.len(), v[1].cons.len());
         assert!(v[0].parts[0].1.abs_diff(3800) <= 6);
+        // host and guest equally common: only the empty sites give the insertion away
+        let mut s = r.seq(3000);
+        for i in 0..41 {
+            let e: &[u8] = if i < 1 { &with } else if i % 2 == 0 { &host } else { &guest };
+            s.extend(r.mutate(e, 0.05, 0.005));
+            let k = 1500 + r.below(1000);
+            s.extend(r.seq(k));
+        }
+        let g2 = Genome::from_seqs(&[("t".into(), s)]);
+        let ix2 = KmerIndex::build(&g2, 10, None);
+        let f2 = Finder { g: &g2, ix: &ix2, sc: Scoring::new(0.18, 0.5) };
+        let mut v = vec![model(&with)];
+        assert_eq!(excise(&f2, &mut v, &Mask::new(g2.span())), 1);
+        assert!(v[0].cons.len().abs_diff(4000) <= 16, "{}", v[0].cons.len());
         // truncated copies crowding one end are no insertion
         let mut v = vec![model(&host)];
         v[0].parts.clear();
