@@ -24,6 +24,19 @@ def fasta(p, skip):
     return {k: "".join(v) for k, v in L.items()}
 
 
+def split_ltr(path, P):
+    """Store LTR elements as LTR and internal part, as curated libraries usually do."""
+    for l in open(path):
+        if l[0] != ">" or " parts=" not in l: continue
+        n = l[1:].split()[0]
+        if n not in P: continue
+        q = dict(x.split(":") for x in l.rsplit(" parts=", 1)[1].split()[0].split(","))
+        if "Ltr5" in q and "Internal" in q:
+            s = P.pop(n)
+            for k in ("Ltr5", "Internal"): b, e = map(int, q[k].split("-")); P[f"{n}_{k}"] = s[b - 1:e]
+    return P
+
+
 def merge(iv):
     t = 0; e = -1
     for a, b in sorted(iv):
@@ -38,6 +51,7 @@ def main():
     p.add_argument("--threads", default="8"); p.add_argument("--by-class", action="store_true")
     a = p.parse_args(); sk = a.skip.split(",")
     C, P = fasta(a.curated, sk), fasta(a.pred, sk)
+    P = split_ltr(a.pred, P)
     with tempfile.TemporaryDirectory() as d:
         cn, pn = list(C), list(P)
         for f, S, N in (("c", C, cn), ("p", P, pn)):

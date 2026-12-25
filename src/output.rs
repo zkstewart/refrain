@@ -121,7 +121,10 @@ pub fn write_all(r: &Results, prefix: &str, mask: bool) -> std::io::Result<()> {
     o.done()?;
 
     let mut o = Out::new(format!("{prefix}.library.fasta"))?;
-    for m in r.models { write_fasta(&mut o.w, &format!("{}#{} confidence={:.2} independent_copies={}", m.id, m.class, m.ev.confidence, m.ev.independent), &m.cons)?; }
+    for m in r.models {
+        let parts: Vec<String> = m.parts.iter().map(|p| format!("{:?}:{}-{}", p.0, p.1 + 1, p.2)).collect();
+        write_fasta(&mut o.w, &format!("{}#{} confidence={:.2} independent_copies={}{}", m.id, m.class, m.ev.confidence, m.ev.independent, if parts.is_empty() { String::new() } else { format!(" parts={}", parts.join(",")) }), &m.cons)?;
+    }
     o.done()?;
 
     // per-family table

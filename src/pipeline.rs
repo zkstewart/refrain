@@ -102,6 +102,11 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     // where families end, and what that says about them
     let base = models.len();
     let ex: Vec<Model> = fams.par_iter().with_max_len(4).enumerate().map(|(i, x)| describe(&f, &db, format!("D{}", base + i + 1), x, &tmask)).collect();
+    let n = ex.len();
+    // a few similar places without any sign of an element are duplications; sorting them out is the
+    // costliest part of building the library and never saves them
+    let ex: Vec<Model> = ex.into_iter().filter(|m| m.class != "Unknown" || m.ev.independent > 3 || m.ev.tsd_llr > 7.0 || m.domains.iter().any(|d| d.role != "host" && d.evalue < 1e-5)).collect();
+    log.say(format!("{} of them without evidence of being elements", n - ex.len()));
     models.extend(ex);
     models.par_iter_mut().take(base).for_each(|m| {
         m.domains = db.search(&m.cons, 1e-3, 1e6);
