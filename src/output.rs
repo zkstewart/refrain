@@ -28,7 +28,17 @@ impl Out {
     fn done(mut self) -> std::io::Result<()> { self.w.flush()?; std::fs::rename(&self.tmp, &self.path) }
 }
 
-pub const SUFFIXES: [&str; 6] = ["gff3", "out", "library.fasta", "families.tsv", "summary.txt", "masked.fasta"];
+/// Families that were found but not trusted, with the evidence, so that the decision can be reviewed.
+pub fn write_rejected(v: &[Model], prefix: &str) -> std::io::Result<()> {
+    let mut o = Out::new(format!("{prefix}.rejected.fasta"))?;
+    for m in v {
+        write_fasta(&mut o.w, &format!("{}#{} confidence={:.2} independent_copies={} full_length={} edges={:.1}/{:.1} tsd={}:{:.1} tir={} ltr={} notes={}", m.id, m.class, m.ev.confidence, m.ev.independent, m.ev.full_length,
+            m.ev.edge5_llr, m.ev.edge3_llr, m.ev.tsd_len, m.ev.tsd_llr, m.ev.tir_len, m.ev.ltr_len, m.ev.notes.join("; ")), &m.cons)?;
+    }
+    o.done()
+}
+
+pub const SUFFIXES: [&str; 7] = ["rejected.fasta", "gff3", "out", "library.fasta", "families.tsv", "summary.txt", "masked.fasta"];
 
 /// GFF3 feature type (Sequence Ontology term) for a class.
 fn so_term(c: &str) -> &'static str {

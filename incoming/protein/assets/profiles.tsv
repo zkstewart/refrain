@@ -1,0 +1,722 @@
+#name	class	role	use	source
+2OG-FeII_Oxy	host	host	scout	Pfam PF03171.27
+7tm_1	host	host	scout	Pfam PF00001.27
+7tm_4	host	host	scout	Pfam PF13853.13
+7tm_6	host	host	scout	Pfam PF02949.26
+7TM_GPCR_Srh	host	host	scout	Pfam PF10318.16
+7TM_GPCR_Sri	host	host	scout	Pfam PF10327.16
+7TM_GPCR_Srz	host	host	scout	Pfam PF10325.16
+7TM_GPCR_Str	host	host	scout	Pfam PF10326.16
+AAA	host	host	scout	Pfam PF00004.36
+Aa_trans	host	host	scout	Pfam PF01490.25
+ABC2_membrane	host	host	scout	Pfam PF01061.30
+ABC_membrane	host	host	scout	Pfam PF00664.29
+ABC_tran	host	host	scout	Pfam PF00005.34
+Abhydrolase_1	host	host	scout	Pfam PF00561.27
+ACP_syn_III_C	host	host	scout	Pfam PF08541.17
+Actin	host	host	scout	Pfam PF00022.26
+adh_short	host	host	scout	Pfam PF00106.32
+Aminotran_1_2	host	host	scout	Pfam PF00155.28
+AMP-binding	host	host	scout	Pfam PF00501.35
+Ank_2	host	host	scout	Pfam PF12796.14
+AP2	host	host	scout	Pfam PF00847.27
+APH	host	host	scout	Pfam PF01636.30
+Arf	host	host	scout	Pfam PF00025.28
+Arm	host	host	scout	Pfam PF00514.30
+Asp	host	host	scout	Pfam PF00026.29
+Asp_protease	Ambiguous	PROT	scout	Pfam PF09668.17
+Asp_protease_2	Retroelement	PROT	scout	Pfam PF13650.12
+Astacin	host	host	scout	Pfam PF01400.31
+ATHILA	LTR/Gypsy	ENV	scout	Pfam PF03078.21
+ATP-synt_A	host	host	scout	Pfam PF00119.26
+ATP-synt_ab	host	host	scout	Pfam PF00006.32
+Auxin_inducible	host	host	scout	Pfam PF02519.20
+AUX_IAA	host	host	scout	Pfam PF02309.23
+Avian_gp85	LTR/ERVK	ENV	scout	Pfam PF03708.19
+B3	host	host	scout	Pfam PF02362.27
+BACK	host	host	scout	Pfam PF07707.22
+Baculo_F	LTR/Gypsy	ENV	scout	Pfam PF12259.14
+Baculo_FP_2nd	LINE/L2	ORF1	scout	Pfam PF25298.2
+BD-FAE	host	host	scout	Pfam PF20434.6
+Beta-prop_KIB1-4	host	host	scout	Pfam PF03478.25
+Beta-prop_THOC3	host	host	scout	Pfam PF25174.2
+Bet_v_1	host	host	scout	Pfam PF00407.26
+Bromodomain	host	host	scout	Pfam PF00439.31
+BTB	host	host	scout	Pfam PF00651.38
+bZIP_2	host	host	scout	Pfam PF07716.21
+B_lectin	host	host	scout	Pfam PF01453.31
+C1-set	host	host	scout	Pfam PF07654.22
+C1_2	host	host	scout	Pfam PF03107.23
+C2	host	host	scout	Pfam PF00168.37
+Cadherin	host	host	scout	Pfam PF00028.24
+CAP	host	host	scout	Pfam PF00188.33
+Caulimovir_coat_dom	Pararetrovirus	CP	scout	Pfam PF22909.2
+Cauli_AT	Pararetrovirus	AT	scout	Pfam PF03233.19
+Cauli_DNA-bind	Pararetrovirus	VAP	scout	Pfam PF03310.19
+Cauli_VI	Ambiguous	RH-N	scout	Pfam PF01693.23
+CBM_14	host	host	scout	Pfam PF01607.30
+Cellulose_synt	host	host	scout	Pfam PF03552.21
+CENP-B_N	Ambiguous	HTH	scout	Pfam PF04218.20
+CENP-T_C	host	host	scout	Pfam PF15511.13
+CH	host	host	scout	Pfam PF00307.37
+Chal_sti_synt_N	host	host	scout	Pfam PF00195.26
+Chitin_bind_4	host	host	scout	Pfam PF00379.30
+Chromo	Ambiguous	CHD	scout	Pfam PF00385.31
+COesterase	host	host	scout	Pfam PF00135.35
+Collagen	host	host	scout	Pfam PF01391.24
+Col_cuticle_N	host	host	scout	Pfam PF01484.23
+COX1	host	host	scout	Pfam PF00115.26
+COX2	host	host	scout	Pfam PF00116.27
+COX3	host	host	scout	Pfam PF00510.24
+Cpn60_TCP1	host	host	scout	Pfam PF00118.30
+CRAL_TRIO	host	host	scout	Pfam PF00650.26
+Cu-oxidase	host	host	scout	Pfam PF00394.29
+CUB	host	host	scout	Pfam PF00431.27
+Cupin_1	host	host	scout	Pfam PF00190.29
+Cu_bind_like	host	host	scout	Pfam PF02298.24
+CxC1	DNA/Zisupton	ZF	scout	Pfam PF18802.7
+CxC2	DNA/Zisupton	ZF	scout	Pfam PF18803.7
+CxC3	DNA/Zisupton	ZF	scout	Pfam PF18804.7
+CxC4	DNA/Zisupton	ZF	scout	Pfam PF18717.7
+Cystatin	host	host	scout	Pfam PF00031.28
+Cyt-b5	host	host	scout	Pfam PF00173.34
+Cytochrom_B_C	host	host	scout	Pfam PF00032.23
+Cytochrom_C	host	host	scout	Pfam PF00034.27
+DBD_Tnp_Hermes	DNA/hAT	ZF	scout	Pfam PF10683.15
+DBD_Tnp_Mut	DNA/MULE-MuDR	ZF	scout	Pfam PF03108.21
+DDE_1	DNA/TcMar	TPase	scout	Pfam PF03184.26
+DDE_3	DNA/TcMar	TPase	scout	Pfam PF13358.13
+DDE_Tnp_1	DNA	TPase	scout	Pfam PF01609.28
+DDE_Tnp_1_7	DNA/PiggyBac	TPase	scout	Pfam PF13843.13
+DDE_Tnp_4	DNA/PIF-Harbinger	TPase	scout	Pfam PF13359.13
+DDE_Tnp_IS1595	DNA/Merlin	TPase	scout	Pfam PF12762.14
+Defensin_1	host	host	scout	Pfam PF00323.25
+Defensin_beta	host	host	scout	Pfam PF00711.25
+Dehydrin	host	host	scout	Pfam PF00257.25
+Dimer_Tnp_hAT	DNA/hAT	TPase	scout	Pfam PF05699.20
+DIOX_N	host	host	scout	Pfam PF14226.13
+Dirigent	host	host	scout	Pfam PF03018.20
+DJR-like_dom	DNA/Maverick	CP	scout	Pfam PF21738.2
+DnaJ	host	host	scout	Pfam PF00226.37
+DNA_pol_B_2	DNA/Maverick	POL	scout	Pfam PF03175.19
+DSPc	host	host	scout	Pfam PF00782.26
+dsrm	host	host	scout	Pfam PF00035.33
+DUF1091	host	host	scout	Pfam PF06477.19
+DUF1319	Pararetrovirus	VAP	scout	Pfam PF07028.17
+DUF1758	LTR/Pao	PROT	scout	Pfam PF05585.17
+DUF1759	LTR/Pao	GAG	scout	Pfam PF03564.22
+DUF1985	Ambiguous	ORF2	scout	Pfam PF09331.17
+DUF247	host	host	scout	Pfam PF03140.21
+DUF3504	DNA/Crypton	YR	scout	Pfam PF12012.14
+DUF4100	LTR/Gypsy	ORF3	scout	Pfam PF13352.12
+DUF4216	DNA/CMC-EnSpm	TPase	scout	Pfam PF13952.12
+DUF4218	DNA/CMC-EnSpm	TPase	scout	Pfam PF13960.12
+DUF4219	LTR/Copia	GAG	scout	Pfam PF13961.13
+DUF4283	LINE/L1	ORF1	scout	Pfam PF14111.13
+DUF4371	DNA/hAT	TPase	scout	Pfam PF14291.11
+DUF4780	LINE/R1	ORF1	scout	Pfam PF16012.11
+DUF4817	DNA/TcMar	HTH	scout	Pfam PF16087.12
+DUF4939	LTR/Gypsy	GAG	scout	Pfam PF16297.11
+DUF538	host	host	scout	Pfam PF04398.18
+DUF5641	LTR/Pao	INT-C	scout	Pfam PF18701.7
+DUF594	host	host	scout	Pfam PF04578.19
+DUF6451	LINE/RTE	RT-C	scout	Pfam PF20049.5
+DUF6570	RC/Helitron	REP	scout	Pfam PF20209.4
+DUF6589	DNA/Academ	TPase	scout	Pfam PF20231.4
+DUF659	DNA/hAT	TPase	scout	Pfam PF04937.21
+DUF6729	DNA/Dada	TPase	scout	Pfam PF20499.4
+DUF6818	DNA/PIF-Harbinger	ORF2	scout	Pfam PF20681.3
+DUF7041	LTR/Gypsy	GAG	scout	Pfam PF23055.2
+DUF7083	LTR/Gypsy	GAG	scout	Pfam PF23309.2
+DUF7588	Pararetrovirus	CP	scout	Pfam PF24496.2
+DUF7597	LINE/L1	ORF1	scout	Pfam PF24530.2
+DUF7745	LTR/Gypsy	GAG	scout	Pfam PF24924.1
+DUF7746	Pararetrovirus	CP	scout	Pfam PF24925.2
+DUF7769	DNA/TcMar	HTH	scout	Pfam PF24964.1
+DUF7869	DNA/Sola	TPase	scout	Pfam PF25273.1
+DUF8039	DNA/CMC-EnSpm	TPase	scout	Pfam PF26133.1
+DUF8040	DNA/PIF-Harbinger	TPase	scout	Pfam PF26138.1
+DUF8207	DNA/Maverick	CP	scout	Pfam PF26634.1
+DYW_deaminase	host	host	scout	Pfam PF14432.13
+EamA	host	host	scout	Pfam PF00892.27
+EF-hand_7	host	host	scout	Pfam PF13499.13
+EGF_CA	host	host	scout	Pfam PF07645.22
+ELO	host	host	scout	Pfam PF01151.24
+Epimerase	host	host	scout	Pfam PF01370.28
+Ets	host	host	scout	Pfam PF00178.29
+Exo_endo_phos	Ambiguous	EN	scout	Pfam PF03372.30
+Exo_endo_phos_2	LINE	EN	scout	Pfam PF14529.13
+Expansin_C	host	host	scout	Pfam PF01357.28
+E_motif	host	host	scout	Pfam PF20431.5
+F-box	host	host	scout	Pfam PF00646.39
+F-box-like	host	host	scout	Pfam PF12937.13
+FAD_binding_4	host	host	scout	Pfam PF01565.29
+FAR1	host	host	scout	Pfam PF03101.22
+FBA_1	host	host	scout	Pfam PF07734.19
+FBA_2	host	host	scout	Pfam PF07735.23
+FBD	host	host	scout	Pfam PF08387.16
+Filament	host	host	scout	Pfam PF00038.27
+FKBP_C	host	host	scout	Pfam PF00254.35
+fn3_6	host	host	scout	Pfam PF17766.8
+FNIP	host	host	scout	Pfam PF05725.19
+Forkhead	host	host	scout	Pfam PF00250.25
+FTH	host	host	scout	Pfam PF01827.33
+FYVE	host	host	scout	Pfam PF01363.28
+G-patch	host	host	scout	Pfam PF01585.29
+gag-asp_proteas	LTR/Gypsy	PROT	scout	Pfam PF13975.12
+Gag_FV_central	LTR/ERV	GAG	scout	Pfam PF20672.4
+Gag_MA	LTR/ERV1	GAG	scout	Pfam PF01140.25
+Gag_p10	LTR/ERVK	GAG	scout	Pfam PF02337.23
+Gag_p12	LTR/ERV1	GAG	scout	Pfam PF01141.24
+Gag_p17	LTR/ERV	GAG	scout	Pfam PF00540.24
+Gag_p19	LTR/ERV	GAG	scout	Pfam PF02228.22
+Gag_p24	LTR/ERV	GAG	scout	Pfam PF00607.26
+Gag_p24_C	LTR/ERV	GAG	scout	Pfam PF19317.5
+Gag_p30	LTR/ERV1	GAG	scout	Pfam PF02093.21
+gag_pre-integrs	LTR/Copia	INT-N	scout	Pfam PF13976.12
+Gag_spuma_N	LTR/ERV	GAG	scout	Pfam PF03276.20
+Galactosyl_T	host	host	scout	Pfam PF01762.28
+GCR1_C	DNA/Crypton	YR	scout	Pfam PF12550.14
+Gemini_AL1	Virus/Geminivirus	REP	scout	Pfam PF00799.27
+Gemini_AL1_M	Virus/Geminivirus	REP	scout	Pfam PF08283.17
+GIY-YIG	Ambiguous	EN	scout	Pfam PF01541.31
+Gliadin	host	host	scout	Pfam PF13016.12
+Globin	host	host	scout	Pfam PF00042.29
+Glutaredoxin	host	host	scout	Pfam PF00462.31
+Glyco_hydro_18	host	host	scout	Pfam PF00704.35
+Glyco_transf_8	host	host	scout	Pfam PF01501.27
+Glyco_transf_92	host	host	scout	Pfam PF01697.34
+GOLGA2L5	host	host	scout	Pfam PF15070.12
+GP41	LTR/ERVK	ENV	scout	Pfam PF00517.23
+Gp_dh_C	host	host	scout	Pfam PF02800.26
+Gp_dh_N	host	host	scout	Pfam PF00044.31
+GST_C	host	host	scout	Pfam PF00043.31
+GST_N_2	host	host	scout	Pfam PF13409.13
+GTP_EFTU	host	host	scout	Pfam PF00009.34
+GUB_WAK_bind	host	host	scout	Pfam PF13947.12
+Gypsy	LTR/Gypsy	ENV	scout	Pfam PF07253.16
+hAT-like_RNase-H	DNA/hAT	TPase	scout	Pfam PF14372.12
+Helicase_C	host	host	scout	Pfam PF00271.38
+Helitron_like_N	RC/Helitron	REP	scout	Pfam PF14214.12
+HERV-K_env_2	LTR/ERVK	ENV	scout	Pfam PF13804.12
+HERV-K_REC	LTR/ERVK	ENV	scout	Pfam PF15695.11
+Histone	host	host	scout	Pfam PF00125.31
+HLH	host	host	scout	Pfam PF00010.32
+HMA	host	host	scout	Pfam PF00403.33
+HMG_box	host	host	scout	Pfam PF00505.26
+Homeobox_KN	host	host	scout	Pfam PF05920.18
+Homeodomain	host	host	scout	Pfam PF00046.36
+Hormone_recep	host	host	scout	Pfam PF00104.36
+HSP20	host	host	scout	Pfam PF00011.28
+HSP70	host	host	scout	Pfam PF00012.27
+HSP90	host	host	scout	Pfam PF00183.24
+HTH_48	DNA/TcMar	HTH	scout	Pfam PF17906.8
+HTH_animal	PLE	HTH	scout	Pfam PF26215.1
+HTH_SB	DNA/TcMar	HTH	scout	Pfam PF25787.2
+HTH_Tnp_4	DNA/PIF-Harbinger	HTH	scout	Pfam PF13613.13
+HTH_Tnp_Tc3_1	DNA/TcMar	HTH	scout	Pfam PF11427.15
+HTH_Tnp_Tc3_2	DNA/TcMar	HTH	scout	Pfam PF01498.25
+HTH_Tnp_Tc3_2_like	DNA/TcMar	HTH	scout	Pfam PF21517.4
+HTH_Tnp_Tc5	DNA/TcMar	HTH	scout	Pfam PF03221.23
+Hydrolase	host	host	scout	Pfam PF00702.33
+Ig_3	host	host	scout	Pfam PF13927.13
+Inhibitor_I9	host	host	scout	Pfam PF05922.22
+Integrase_H2C2	Retroelement	INT	scout	Pfam PF17921.8
+Integrase_p58_C	LTR/Gypsy	INT-C	scout	Pfam PF22938.3
+Integrase_Zn	LTR/ERV	INT-N	scout	Pfam PF02022.26
+IN_DBD_C	LTR/ERV	INT-C	scout	Pfam PF00552.28
+Ion_trans	host	host	scout	Pfam PF00520.38
+Jacalin	host	host	scout	Pfam PF01419.23
+JHBP	host	host	scout	Pfam PF06585.18
+K-box	host	host	scout	Pfam PF01486.23
+Kazal_2	host	host	scout	Pfam PF07648.21
+KDZ	DNA/Zisupton	TPase	scout	Pfam PF18758.8
+Kelch_1	host	host	scout	Pfam PF01344.32
+Kelch_KLHDC2_KLHL20_DRC7	host	host	scout	Pfam PF24681.2
+Keratin_B2	host	host	scout	Pfam PF01500.23
+Keratin_B2_2	host	host	scout	Pfam PF13885.12
+KH_1	host	host	scout	Pfam PF00013.36
+Kinesin	host	host	scout	Pfam PF00225.30
+KRAB	host	host	scout	Pfam PF01352.33
+KRTAP	host	host	scout	Pfam PF11759.14
+LAP2alpha	LTR/DIRS	GAG	scout	Pfam PF11560.14
+LEA_4	host	host	scout	Pfam PF02987.22
+Lectin_C	host	host	scout	Pfam PF00059.28
+Lectin_legB	host	host	scout	Pfam PF00139.27
+Lig_chan	host	host	scout	Pfam PF00060.33
+Linker_histone	host	host	scout	Pfam PF00538.26
+Lipase_GDSL	host	host	scout	Pfam PF00657.29
+LOB	host	host	scout	Pfam PF03195.20
+LRRNT_2	host	host	scout	Pfam PF08263.18
+LRR_1	host	host	scout	Pfam PF00560.40
+LRR_14	host	host	scout	Pfam PF23598.2
+LRR_8	host	host	scout	Pfam PF13855.13
+LSM	host	host	scout	Pfam PF01423.29
+LTP_2	host	host	scout	Pfam PF14368.12
+Malectin_like	host	host	scout	Pfam PF12819.14
+MatE	host	host	scout	Pfam PF01554.24
+MATH	host	host	scout	Pfam PF00917.33
+MATH_2	host	host	scout	Pfam PF22486.3
+Metallophos	host	host	scout	Pfam PF00149.34
+Methyltransf_25	host	host	scout	Pfam PF13649.13
+MFS_1	host	host	scout	Pfam PF07690.22
+MHC_I	host	host	scout	Pfam PF00129.24
+Microtub_bd	host	host	scout	Pfam PF16796.12
+MIP	host	host	scout	Pfam PF00230.26
+Mito_carr	host	host	scout	Pfam PF00153.33
+MLVIN_C	LTR/ERV1	INT-C	scout	Pfam PF18697.8
+MMR_HSR1	host	host	scout	Pfam PF01926.30
+Motile_Sperm	host	host	scout	Pfam PF00635.33
+MP	Pararetrovirus	MP	scout	Pfam PF01107.24
+MULE	DNA/MULE-MuDR	TPase	scout	Pfam PF10551.16
+Mutator	DNA/Kolobok	TPase	scout	Pfam PF20700.4
+Myb_DNA-binding	host	host	scout	Pfam PF00249.38
+Myb_DNA-bind_4	host	host	scout	Pfam PF13837.13
+NAF	host	host	scout	Pfam PF03822.21
+NAM	host	host	scout	Pfam PF02365.21
+NB-ARC	host	host	scout	Pfam PF00931.29
+NDC10_II	DNA/Crypton	YR	scout	Pfam PF16787.11
+Neur_chan_LBD	host	host	scout	Pfam PF02931.29
+NPIP	host	host	scout	Pfam PF06409.17
+Olduvai	host	host	scout	Pfam PF06758.19
+p450	host	host	scout	Pfam PF00067.28
+PAN_2	host	host	scout	Pfam PF08276.18
+PB1	host	host	scout	Pfam PF00564.31
+PB1-like	DNA/MULE-MuDR	ZF	scout	Pfam PF26130.1
+PBP_GOBP	host	host	scout	Pfam PF01395.28
+PDZ	host	host	scout	Pfam PF00595.30
+Pectate_lyase_4	host	host	scout	Pfam PF00544.26
+Pectinesterase	host	host	scout	Pfam PF01095.26
+Peptidase_A17	LTR/Pao	RT-C	scout	Pfam PF05380.19
+Peptidase_A2B	LTR/Gypsy	PROT	scout	Pfam PF12384.13
+Peptidase_A3	Pararetrovirus	PROT	scout	Pfam PF02160.20
+Peptidase_C1	host	host	scout	Pfam PF00112.30
+Peptidase_S8	host	host	scout	Pfam PF00082.28
+peroxidase	host	host	scout	Pfam PF00141.29
+PH	host	host	scout	Pfam PF00169.36
+Phage_integrase	Ambiguous	YR	scout	Pfam PF00589.28
+Photo_RC	host	host	scout	Pfam PF00124.25
+PIF1	RC/Helitron	HEL	scout	Pfam PF05970.21
+Pif1_2B_dom	RC/Helitron	HEL	scout	Pfam PF21530.4
+Pkinase	host	host	scout	Pfam PF00069.32
+PLAC8	host	host	scout	Pfam PF04749.23
+Plant_tran	DNA/PIF-Harbinger	TPase	scout	Pfam PF04827.21
+Plavaka	DNA/CMC-EnSpm	TPase	scout	Pfam PF18759.8
+PMD	Ambiguous	PMD	scout	Pfam PF10536.15
+PMEI	host	host	scout	Pfam PF04043.21
+PMG	host	host	scout	Pfam PF05287.18
+PMR5N	host	host	scout	Pfam PF14416.12
+Pol_BBD	LTR/Copia	PROT	scout	Pfam PF22936.2
+Pox_A32	Ambiguous	ATPase	scout	Pfam PF04665.19
+PP2C	host	host	scout	Pfam PF00481.27
+PPR_1	host	host	scout	Pfam PF12854.14
+PPR_2	host	host	scout	Pfam PF13041.13
+PRE_C2HC	LINE/I-Jockey	GAG	scout	Pfam PF07530.17
+Prolamin_like	host	host	scout	Pfam PF05617.17
+Proteasome	host	host	scout	Pfam PF00227.32
+Proton_antipo_M	host	host	scout	Pfam PF00361.26
+Pro_isomerase	host	host	scout	Pfam PF00160.27
+PsaA_PsaB	host	host	scout	Pfam PF00223.25
+RabGAP-TBC	host	host	scout	Pfam PF00566.26
+RAG1	host	host	scout	Pfam PF12940.13
+Ras	host	host	scout	Pfam PF00071.29
+Retrotrans_gag	LTR/Gypsy	GAG	scout	Pfam PF03732.24
+Retrotran_gag_2	LTR/Copia	GAG	scout	Pfam PF14223.14
+Retrotran_gag_3	LTR/Copia	GAG	scout	Pfam PF14244.13
+Retrotran_gag_4	LTR/Copia	GAG	scout	Pfam PF17241.9
+Retro_M	LTR/ERVK	GAG	scout	Pfam PF02813.19
+Rhodanese	host	host	scout	Pfam PF00581.26
+Ribosomal_60s	host	host	scout	Pfam PF00428.25
+Ribosomal_L10	host	host	scout	Pfam PF00466.26
+Ribosomal_L21e	host	host	scout	Pfam PF01157.25
+Ribosomal_L22	host	host	scout	Pfam PF00237.25
+Ribosomal_L23	host	host	scout	Pfam PF00276.26
+Ribosomal_L39	host	host	scout	Pfam PF00832.26
+Ribosomal_L5	host	host	scout	Pfam PF00281.25
+Ribosomal_L6	host	host	scout	Pfam PF00347.29
+Ribosomal_L7Ae	host	host	scout	Pfam PF01248.32
+Ribosomal_S2	host	host	scout	Pfam PF00318.26
+Ribosomal_S27e	host	host	scout	Pfam PF01667.24
+Ribosomal_S3_C	host	host	scout	Pfam PF00189.26
+Ribosomal_S4e	host	host	scout	Pfam PF00900.27
+Ribosomal_S7	host	host	scout	Pfam PF00177.28
+Ribosomal_S8	host	host	scout	Pfam PF00410.25
+RINGv	host	host	scout	Pfam PF12906.14
+RNase_H	Retroelement	RH	scout	Pfam PF00075.31
+RNA_pol_Rpb2_6	host	host	scout	Pfam PF00562.34
+RPW8	host	host	scout	Pfam PF05659.17
+RRM_1	host	host	scout	Pfam PF00076.29
+RT_RNaseH	Retroelement	RH	scout	Pfam PF17917.8
+RT_RNaseH_2	Retroelement	RH	scout	Pfam PF17919.8
+RuBisCO_large	host	host	scout	Pfam PF00016.27
+rva_4	DNA/IS3EU	TPase	scout	Pfam PF24764.2
+rve	Retroelement	INT	scout	Pfam PF00665.33
+RVP	Retroelement	PROT	scout	Pfam PF00077.26
+RVP_2	LTR/Gypsy	PROT	scout	Pfam PF08284.17
+RVT_1	Retroelement	RT	scout	Pfam PF00078.33
+RVT_2	LTR/Copia	RT	scout	Pfam PF07727.20
+RVT_3	Ambiguous	RH	scout	Pfam PF13456.13
+RVT_connect	LTR/ERV	RT-C	scout	Pfam PF06815.19
+RVT_thumb	LTR/ERV	RT-C	scout	Pfam PF06817.20
+SAM_1	host	host	scout	Pfam PF00536.38
+SAP	host	host	scout	Pfam PF02037.34
+Sec7	host	host	scout	Pfam PF01369.26
+Self-incomp_S1	host	host	scout	Pfam PF05938.18
+Serpin	host	host	scout	Pfam PF00079.26
+SET	host	host	scout	Pfam PF00856.34
+SH3_9	host	host	scout	Pfam PF14604.13
+SH3_retrovirus	LTR/Copia	INT-C	scout	Pfam PF25597.2
+SH3_Tf2-1	LTR/Gypsy	INT-C	scout	Pfam PF24626.2
+Skp1_POZ	host	host	scout	Pfam PF03931.22
+Spuma_A9PTase	LTR/ERV	PROT	scout	Pfam PF03539.20
+SPX	host	host	scout	Pfam PF03105.25
+SRF-TF	host	host	scout	Pfam PF00319.24
+Stress-antifung	host	host	scout	Pfam PF01657.23
+Sulfotransfer_1	host	host	scout	Pfam PF00685.34
+SWIM	Ambiguous	ZF	scout	Pfam PF04434.23
+S_locus_glycop	host	host	scout	Pfam PF00954.26
+TAXi_N	host	host	scout	Pfam PF14543.12
+Telomerase_RBD	host	host	scout	Pfam PF12009.14
+Tetraspanin	host	host	scout	Pfam PF00335.27
+THAP	Ambiguous	ZF	scout	Pfam PF05485.18
+THAP9_C	DNA/P	TPase	scout	Pfam PF22824.2
+Thaumatin	host	host	scout	Pfam PF00314.23
+Thioredoxin	host	host	scout	Pfam PF00085.27
+TIR	host	host	scout	Pfam PF01582.26
+TLV_coat	LTR/ERV1	ENV	scout	Pfam PF00429.25
+TNP-like_GBD	DNA/P	TPase	scout	Pfam PF21788.3
+TNP-like_RNaseH_C	DNA/P	TPase	scout	Pfam PF21789.4
+TNP-like_RNaseH_N	DNA/P	TPase	scout	Pfam PF21787.4
+Tnp_22_dsRBD	LINE/L1	ORF1	scout	Pfam PF17490.8
+Tnp_22_trimer	LINE/L1	ORF1	scout	Pfam PF17489.8
+Tnp_P_element	DNA/P	TPase	scout	Pfam PF12017.14
+Tnp_P_element_C	DNA/P	TPase	scout	Pfam PF12596.14
+TPR_1	host	host	scout	Pfam PF00515.35
+Transposase_1	DNA/TcMar	TPase	scout	Pfam PF01359.25
+Transposase_21	DNA/CMC-EnSpm	TPase	scout	Pfam PF02992.21
+Transposase_22	LINE/L1	ORF1	scout	Pfam PF02994.21
+Transposase_23	DNA/CMC-EnSpm	TNPA	scout	Pfam PF03017.19
+Transposase_24	DNA/CMC-EnSpm	TNPA	scout	Pfam PF03004.20
+Transposase_28	LTR/Gypsy	ORF3	scout	Pfam PF04195.18
+Transposase_32	Retroelement	ORF3	scout	Pfam PF20167.4
+Transposase_mut	DNA/MULE-MuDR	TPase	scout	Pfam PF00872.25
+Transpos_assoc	DNA/CMC-EnSpm	TPase	scout	Pfam PF13963.12
+Transp_Tc5_C	DNA/TcMar	TPase	scout	Pfam PF04236.21
+Trypsin	host	host	scout	Pfam PF00089.33
+Tryp_alpha_amyl	host	host	scout	Pfam PF00234.28
+TSP_1	host	host	scout	Pfam PF00090.26
+TTR-52	host	host	scout	Pfam PF01060.30
+Tubulin	host	host	scout	Pfam PF00091.32
+Tubulin_C	host	host	scout	Pfam PF03953.23
+Ty3_capsid	LTR/Gypsy	GAG	scout	Pfam PF19259.5
+TYA	LTR/Copia	GAG	scout	Pfam PF01021.26
+U-box	host	host	scout	Pfam PF04564.22
+UBA	host	host	scout	Pfam PF00627.38
+ubiquitin	host	host	scout	Pfam PF00240.30
+UCH	host	host	scout	Pfam PF00443.36
+UDPGT	host	host	scout	Pfam PF00201.25
+UQ_con	host	host	scout	Pfam PF00179.32
+V-set	host	host	scout	Pfam PF07686.24
+VQ	host	host	scout	Pfam PF05678.20
+VWA_2	host	host	scout	Pfam PF13519.13
+WD40	host	host	scout	Pfam PF00400.39
+WHD_DRP	host	host	scout	Pfam PF23559.2
+WRKY	host	host	scout	Pfam PF03106.22
+XET_C	host	host	scout	Pfam PF06955.20
+Zea_mays_MuDR	DNA/MULE-MuDR	ORF2	scout	Pfam PF05928.17
+Zein	host	host	scout	Pfam PF01559.22
+zf-BED	Ambiguous	ZF	scout	Pfam PF02892.22
+zf-C2H2	host	host	scout	Pfam PF00096.33
+zf-C3HC4_3	host	host	scout	Pfam PF13920.13
+zf-C4	host	host	scout	Pfam PF00105.25
+zf-CCCH_2	host	host	scout	Pfam PF14608.13
+zf-CCHC	Ambiguous	GAG	scout	Pfam PF00098.29
+zf-CCHC_4	Ambiguous	GAG	scout	Pfam PF14392.12
+zf-CCHC_5	LTR/ERVK	GAG	scout	Pfam PF14787.12
+zf-CCHC_6	Ambiguous	GAG	scout	Pfam PF15288.12
+zf-H2C2	Retroelement	INT	scout	Pfam PF09337.17
+zf-H2C2_2	host	host	scout	Pfam PF13465.13
+zf-H3C2	LTR/ERV1	INT-N	scout	Pfam PF16721.12
+zf-RING_2	host	host	scout	Pfam PF13639.13
+zf-RVT	LINE/L1	RT-C	scout	Pfam PF13966.12
+zf-Tnp_2	DNA/PiggyBac	ZF	scout	Pfam PF13842.13
+Zn_ribbon_IS1595	DNA/Merlin	ZF	scout	Pfam PF12760.13
+ZSWIM1-3_RNaseH-like	DNA/MULE-MuDR	TPase	scout	Pfam PF21056.4
+TPase.DNA_Academ.1	DNA/Academ	TPase	member	59 consensi: Dfam
+TPase.DNA_Academ.2	DNA/Academ	TPase	scout	7 consensi: Dfam
+TPase.DNA_Academ.3	DNA/Academ	TPase	scout	6 consensi: Dfam
+TPase.DNA_Academ.4	DNA/Academ	TPase	scout	5 consensi: Dfam
+TPase.DNA_Academ.5	DNA/Academ	TPase	scout	4 consensi: Dfam
+TPase.DNA_Academ.6	DNA/Academ	TPase	scout	4 consensi: Dfam
+TPase.DNA_Academ.7	DNA/Academ	TPase	scout	3 consensi: Dfam
+TPase.DNA_Academ.8	DNA/Academ	TPase	member	3 consensi: Dfam
+TPase.DNA_CMC-Chapaev.1	DNA/CMC-Chapaev	TPase	scout	3 consensi: Dfam
+TPase.DNA_CMC-EnSpm.1	DNA/CMC-EnSpm	TPase	member	15 consensi: Citrus
+TPase.DNA_CMC-EnSpm.2	DNA/CMC-EnSpm	TPase	scout	11 consensi: Dfam
+TPase.DNA_CMC-EnSpm.3	DNA/CMC-EnSpm	TPase	scout	10 consensi: Citrus
+TPase.DNA_CMC-EnSpm.4	DNA/CMC-EnSpm	TPase	member	6 consensi: Citrus
+TPase.DNA_CMC-EnSpm.5	DNA/CMC-EnSpm	TPase	scout	6 consensi: Citrus
+TPase.DNA_CMC-Transib.1	DNA/CMC-Transib	TPase	scout	4 consensi: Dfam
+TPase.DNA_CMC-Transib.2	DNA/CMC-Transib	TPase	scout	3 consensi: Dfam
+YR.DNA_Crypton.1	DNA/Crypton	YR	scout	1 consensi: Dfam
+YR.DNA_Crypton.2	DNA/Crypton	YR	scout	1 consensi: Dfam
+YR.DNA_Crypton.3	DNA/Crypton	YR	scout	1 consensi: Dfam
+YR.DNA_Crypton.4	DNA/Crypton	YR	scout	1 consensi: Dfam
+TPase.DNA_Dada.1	DNA/Dada	TPase	scout	1 consensi: Dfam
+TPase.DNA_Dada.2	DNA/Dada	TPase	scout	1 consensi: Dfam
+TPase.DNA_Dada.3	DNA/Dada	TPase	scout	1 consensi: Dfam
+TPase.DNA_Dada.4	DNA/Dada	TPase	scout	1 consensi: Dfam
+TPase.DNA_Dada.5	DNA/Dada	TPase	scout	1 consensi: Dfam
+TPase.DNA_Ginger.1	DNA/Ginger	TPase	scout	1 consensi: Dfam
+TPase.DNA_IS3EU.1	DNA/IS3EU	TPase	scout	1 consensi: Dfam
+TPase.DNA_IS3EU.2	DNA/IS3EU	TPase	scout	1 consensi: Dfam
+TPase.DNA_IS3EU.3	DNA/IS3EU	TPase	scout	1 consensi: Dfam
+TPase.DNA_Kolobok.1	DNA/Kolobok	TPase	scout	16 consensi: Dfam
+TPase.DNA_Kolobok.2	DNA/Kolobok	TPase	member	6 consensi: Dfam
+TPase.DNA_Kolobok.3	DNA/Kolobok	TPase	member	4 consensi: Dfam
+TPase.DNA_Kolobok.4	DNA/Kolobok	TPase	member	3 consensi: Dfam
+TPase.DNA_Kolobok.5	DNA/Kolobok	TPase	member	3 consensi: Dfam
+TPase.DNA_MULE-MuDR.1	DNA/MULE-MuDR	TPase	scout	34 consensi: Dfam
+TPase.DNA_MULE-MuDR.2	DNA/MULE-MuDR	TPase	scout	24 consensi: Citrus
+TPase.DNA_MULE-MuDR.3	DNA/MULE-MuDR	TPase	member	16 consensi: Citrus
+TPase.DNA_MULE-MuDR.4	DNA/MULE-MuDR	TPase	scout	12 consensi: Citrus
+TPase.DNA_MULE-MuDR.5	DNA/MULE-MuDR	TPase	scout	11 consensi: Citrus
+TPase.DNA_MULE-MuDR.6	DNA/MULE-MuDR	TPase	scout	9 consensi: Citrus
+TPase.DNA_MULE-MuDR.7	DNA/MULE-MuDR	TPase	scout	7 consensi: Citrus
+TPase.DNA_MULE-MuDR.8	DNA/MULE-MuDR	TPase	scout	6 consensi: Citrus
+TPase.DNA_MULE-NOF.1	DNA/MULE-NOF	TPase	scout	1 consensi: Dfam
+TPase.DNA_MULE-NOF.2	DNA/MULE-NOF	TPase	scout	1 consensi: Dfam
+ORF.DNA_Maverick.1	DNA/Maverick	ORF	scout	5 consensi: Dfam
+ORF.DNA_Maverick.2	DNA/Maverick	ORF	member	3 consensi: Dfam
+ORF.DNA_Maverick.3	DNA/Maverick	ORF	member	3 consensi: Dfam
+TPase.DNA_Merlin.1	DNA/Merlin	TPase	member	8 consensi: Dfam
+TPase.DNA_Merlin.2	DNA/Merlin	TPase	scout	1 consensi: Dfam
+TPase.DNA_PIF-Harbinger.1	DNA/PIF-Harbinger	TPase	scout	11 consensi: Dfam
+TPase.DNA_PIF-Harbinger.2	DNA/PIF-Harbinger	TPase	scout	11 consensi: Dfam
+TPase.DNA_PIF-Harbinger.3	DNA/PIF-Harbinger	TPase	scout	11 consensi: Dfam
+TPase.DNA_PIF-Harbinger.4	DNA/PIF-Harbinger	TPase	scout	8 consensi: Citrus+Dfam
+TPase.DNA_PIF-Harbinger.5	DNA/PIF-Harbinger	TPase	scout	8 consensi: Dfam
+TPase.DNA_PIF-Harbinger.6	DNA/PIF-Harbinger	TPase	member	7 consensi: Citrus
+TPase.DNA_PIF-Harbinger.7	DNA/PIF-Harbinger	TPase	member	6 consensi: Dfam
+TPase.DNA_PiggyBac.1	DNA/PiggyBac	TPase	scout	35 consensi: Dfam
+TPase.DNA_PiggyBac.2	DNA/PiggyBac	TPase	member	3 consensi: Dfam
+TPase.DNA_Sola-1.1	DNA/Sola-1	TPase	scout	3 consensi: Dfam
+TPase.DNA_Sola-1.2	DNA/Sola-1	TPase	scout	2 consensi: Dfam
+TPase.DNA_Sola-1.3	DNA/Sola-1	TPase	scout	1 consensi: Dfam
+TPase.DNA_Sola-1.4	DNA/Sola-1	TPase	scout	1 consensi: Dfam
+TPase.DNA_Sola-1.5	DNA/Sola-1	TPase	scout	1 consensi: Dfam
+TPase.DNA_Sola-1.6	DNA/Sola-1	TPase	scout	1 consensi: Dfam
+TPase.DNA_Sola-2.1	DNA/Sola-2	TPase	scout	12 consensi: Dfam
+TPase.DNA_Sola-2.2	DNA/Sola-2	TPase	scout	5 consensi: Dfam
+TPase.DNA_Sola-2.3	DNA/Sola-2	TPase	scout	3 consensi: Dfam
+TPase.DNA_TcMar.1	DNA/TcMar	TPase	scout	174 consensi: Dfam
+TPase.DNA_TcMar.2	DNA/TcMar	TPase	member	38 consensi: Dfam
+TPase.DNA_TcMar.3	DNA/TcMar	TPase	scout	33 consensi: Dfam
+TPase.DNA_TcMar.4	DNA/TcMar	TPase	scout	28 consensi: Dfam
+TPase.DNA_TcMar.5	DNA/TcMar	TPase	scout	27 consensi: Dfam
+TPase.DNA_TcMar.6	DNA/TcMar	TPase	scout	25 consensi: Dfam
+TPase.DNA_TcMar.7	DNA/TcMar	TPase	member	25 consensi: Citrus+Dfam
+TPase.DNA_TcMar.8	DNA/TcMar	TPase	member	23 consensi: Dfam
+TPase.DNA_Zator.1	DNA/Zator	TPase	scout	3 consensi: Dfam
+TPase.DNA_Zisupton.1	DNA/Zisupton	TPase	scout	2 consensi: Dfam
+TPase.DNA_Zisupton.2	DNA/Zisupton	TPase	scout	1 consensi: Dfam
+TPase.DNA_hAT.1	DNA/hAT	TPase	scout	53 consensi: Citrus+Dfam
+TPase.DNA_hAT.2	DNA/hAT	TPase	scout	33 consensi: Citrus+Dfam
+TPase.DNA_hAT.3	DNA/hAT	TPase	scout	26 consensi: Dfam
+TPase.DNA_hAT.4	DNA/hAT	TPase	member	21 consensi: Citrus
+TPase.DNA_hAT.5	DNA/hAT	TPase	member	15 consensi: Dfam
+TPase.DNA_hAT.6	DNA/hAT	TPase	scout	14 consensi: Dfam
+TPase.DNA_hAT.7	DNA/hAT	TPase	member	12 consensi: Dfam
+TPase.DNA_hAT.8	DNA/hAT	TPase	scout	12 consensi: Dfam
+EN.LINE_CR1.1	LINE/CR1	EN	scout	162 consensi: Dfam
+EN.LINE_CR1.2	LINE/CR1	EN	scout	85 consensi: Dfam
+ORF1.LINE_CR1.1	LINE/CR1	ORF1	scout	1 consensi: Dfam
+RT.LINE_CR1.1	LINE/CR1	RT	member	233 consensi: Dfam
+RT.LINE_CR1.2	LINE/CR1	RT	member	175 consensi: Dfam
+RT.LINE_CR1.3	LINE/CR1	RT	member	142 consensi: Dfam
+RT.LINE_CR1.4	LINE/CR1	RT	member	59 consensi: Dfam
+RT.LINE_CR1.5	LINE/CR1	RT	member	33 consensi: Dfam
+RT.LINE_CR1.6	LINE/CR1	RT	member	28 consensi: Dfam
+RT.LINE_CR1.7	LINE/CR1	RT	scout	24 consensi: Dfam
+EN.LINE_I.1	LINE/I	EN	scout	50 consensi: Dfam
+EN.LINE_I.2	LINE/I	EN	member	30 consensi: Dfam
+ORF1.LINE_I.1	LINE/I	ORF1	scout	1 consensi: Dfam
+RH.LINE_I.1	LINE/I	RH	member	74 consensi: Dfam
+RH.LINE_I.2	LINE/I	RH	scout	35 consensi: Dfam
+RH.LINE_I.3	LINE/I	RH	scout	18 consensi: Dfam
+RH.LINE_I.4	LINE/I	RH	member	16 consensi: Dfam
+RT.LINE_I.1	LINE/I	RT	scout	73 consensi: Dfam
+RT.LINE_I.2	LINE/I	RT	member	67 consensi: Dfam
+RT.LINE_I.3	LINE/I	RT	member	16 consensi: Dfam
+RT.LINE_I.4	LINE/I	RT	member	8 consensi: Dfam
+RT.LINE_I.5	LINE/I	RT	member	5 consensi: Dfam
+RT.LINE_I.6	LINE/I	RT	member	3 consensi: Dfam
+RT.LINE_I.7	LINE/I	RT	member	3 consensi: Dfam
+EN.LINE_I-Jockey.1	LINE/I-Jockey	EN	scout	26 consensi: Dfam
+EN.LINE_I-Jockey.2	LINE/I-Jockey	EN	member	5 consensi: Dfam
+RT.LINE_I-Jockey.1	LINE/I-Jockey	RT	member	34 consensi: Dfam
+RT.LINE_I-Jockey.2	LINE/I-Jockey	RT	scout	8 consensi: Dfam
+EN.LINE_L1.1	LINE/L1	EN	scout	289 consensi: Dfam
+EN.LINE_L1.2	LINE/L1	EN	member	47 consensi: Dfam
+ORF1.LINE_L1.1	LINE/L1	ORF1	scout	283 consensi: Dfam
+ORF1.LINE_L1.2	LINE/L1	ORF1	scout	22 consensi: Dfam
+ORF1.LINE_L1.3	LINE/L1	ORF1	member	8 consensi: Dfam
+RT.LINE_L1.1	LINE/L1	RT	scout	149 consensi: Citrus+Dfam
+RT.LINE_L1.2	LINE/L1	RT	member	122 consensi: Dfam
+RT.LINE_L1.3	LINE/L1	RT	member	73 consensi: Citrus
+RT.LINE_L1.4	LINE/L1	RT	scout	62 consensi: Dfam
+RT.LINE_L1.5	LINE/L1	RT	member	30 consensi: Citrus
+RT.LINE_L1.6	LINE/L1	RT	member	27 consensi: Citrus
+RT.LINE_L1.7	LINE/L1	RT	scout	20 consensi: Dfam
+EN.LINE_L2.1	LINE/L2	EN	member	50 consensi: Dfam
+EN.LINE_L2.2	LINE/L2	EN	scout	43 consensi: Dfam
+RT.LINE_L2.1	LINE/L2	RT	scout	82 consensi: Dfam
+RT.LINE_L2.2	LINE/L2	RT	member	63 consensi: Dfam
+RT.LINE_L2.3	LINE/L2	RT	member	46 consensi: Dfam
+RT.LINE_L2.4	LINE/L2	RT	member	46 consensi: Dfam
+RT.LINE_L2.5	LINE/L2	RT	member	31 consensi: Dfam
+RT.LINE_L2.6	LINE/L2	RT	member	27 consensi: Dfam
+RT.LINE_L2.7	LINE/L2	RT	member	19 consensi: Dfam
+EN.LINE_R1.1	LINE/R1	EN	scout	21 consensi: Dfam
+EN.LINE_R1.2	LINE/R1	EN	member	7 consensi: Dfam
+RH.LINE_R1.1	LINE/R1	RH	member	10 consensi: Dfam
+RH.LINE_R1.2	LINE/R1	RH	scout	1 consensi: Dfam
+RT.LINE_R1.1	LINE/R1	RT	scout	38 consensi: Dfam
+RT.LINE_R1.2	LINE/R1	RT	member	6 consensi: Dfam
+RT.LINE_R1.3	LINE/R1	RT	member	5 consensi: Dfam
+RT.LINE_R1.4	LINE/R1	RT	member	4 consensi: Dfam
+EN.LINE_R2.1	LINE/R2	EN	scout	1 consensi: Dfam
+RT.LINE_R2.1	LINE/R2	RT	scout	11 consensi: Dfam
+EN.LINE_RTE.1	LINE/RTE	EN	scout	67 consensi: Dfam
+EN.LINE_RTE.2	LINE/RTE	EN	scout	21 consensi: Dfam
+ORF1.LINE_RTE.1	LINE/RTE	ORF1	scout	1 consensi: Dfam
+RT.LINE_RTE.1	LINE/RTE	RT	scout	64 consensi: Dfam
+RT.LINE_RTE.2	LINE/RTE	RT	scout	38 consensi: Dfam
+RT.LINE_RTE.3	LINE/RTE	RT	member	25 consensi: Dfam
+RT.LINE_RTE.4	LINE/RTE	RT	member	24 consensi: Dfam
+RT.LINE_RTE.5	LINE/RTE	RT	member	18 consensi: Dfam
+RT.LINE_RTE.6	LINE/RTE	RT	member	17 consensi: Dfam
+RT.LINE_RTE.7	LINE/RTE	RT	member	15 consensi: Dfam
+GAG.LTR_Copia.1	LTR/Copia	GAG	scout	74 consensi: Citrus+Dfam
+GAG.LTR_Copia.2	LTR/Copia	GAG	scout	50 consensi: Citrus+Dfam
+GAG.LTR_Copia.3	LTR/Copia	GAG	scout	43 consensi: Citrus+Dfam
+GAG.LTR_Copia.4	LTR/Copia	GAG	scout	31 consensi: Citrus+Dfam
+GAG.LTR_Copia.5	LTR/Copia	GAG	scout	22 consensi: Citrus+Dfam
+GAG.LTR_Copia.6	LTR/Copia	GAG	member	20 consensi: Citrus
+INT.LTR_Copia.1	LTR/Copia	INT	scout	69 consensi: Citrus+Dfam
+INT.LTR_Copia.2	LTR/Copia	INT	member	62 consensi: Citrus+Dfam
+INT.LTR_Copia.3	LTR/Copia	INT	scout	44 consensi: Citrus+Dfam
+INT.LTR_Copia.4	LTR/Copia	INT	member	42 consensi: Citrus+Dfam
+INT.LTR_Copia.5	LTR/Copia	INT	member	35 consensi: Citrus+Dfam
+RH.LTR_Copia.1	LTR/Copia	RH	scout	4 consensi: Citrus+Dfam
+RT.LTR_Copia.1	LTR/Copia	RT	member	310 consensi: Citrus+Dfam
+RT.LTR_Copia.2	LTR/Copia	RT	member	42 consensi: Citrus+Dfam
+RT.LTR_Copia.3	LTR/Copia	RT	scout	34 consensi: Citrus+Dfam
+RT.LTR_Copia.4	LTR/Copia	RT	scout	16 consensi: Citrus+Dfam
+RT.LTR_Copia.5	LTR/Copia	RT	member	14 consensi: Citrus
+RT.LTR_Copia.6	LTR/Copia	RT	member	7 consensi: Citrus
+RT.LTR_Copia.7	LTR/Copia	RT	member	5 consensi: Citrus
+RH.LTR_DIRS.1	LTR/DIRS	RH	scout	13 consensi: Dfam
+RH.LTR_DIRS.2	LTR/DIRS	RH	member	3 consensi: Dfam
+RT.LTR_DIRS.1	LTR/DIRS	RT	scout	12 consensi: Dfam
+RT.LTR_DIRS.2	LTR/DIRS	RT	member	4 consensi: Dfam
+YR.LTR_DIRS.1	LTR/DIRS	YR	member	5 consensi: Dfam
+YR.LTR_DIRS.2	LTR/DIRS	YR	scout	1 consensi: Dfam
+INT.LTR_ERV.1	LTR/ERV	INT	member	6 consensi: Dfam
+INT.LTR_ERV.2	LTR/ERV	INT	scout	1 consensi: Dfam
+INT.LTR_ERV.3	LTR/ERV	INT	scout	1 consensi: Dfam
+RH.LTR_ERV.1	LTR/ERV	RH	member	5 consensi: Dfam
+RH.LTR_ERV.2	LTR/ERV	RH	scout	1 consensi: Dfam
+RH.LTR_ERV.3	LTR/ERV	RH	scout	1 consensi: Dfam
+RH.LTR_ERV.4	LTR/ERV	RH	scout	1 consensi: Dfam
+RT.LTR_ERV.1	LTR/ERV	RT	member	6 consensi: Dfam
+RT.LTR_ERV.2	LTR/ERV	RT	scout	1 consensi: Dfam
+RT.LTR_ERV.3	LTR/ERV	RT	scout	1 consensi: Dfam
+GAG.LTR_ERV1.1	LTR/ERV1	GAG	scout	3 consensi: Dfam
+GAG.LTR_ERV1.2	LTR/ERV1	GAG	scout	2 consensi: Dfam
+GAG.LTR_ERV1.3	LTR/ERV1	GAG	scout	1 consensi: Dfam
+INT.LTR_ERV1.1	LTR/ERV1	INT	member	81 consensi: Dfam
+INT.LTR_ERV1.2	LTR/ERV1	INT	scout	48 consensi: Dfam
+INT.LTR_ERV1.3	LTR/ERV1	INT	member	3 consensi: Dfam
+RH.LTR_ERV1.1	LTR/ERV1	RH	scout	118 consensi: Dfam
+RH.LTR_ERV1.2	LTR/ERV1	RH	scout	33 consensi: Dfam
+RH.LTR_ERV1.3	LTR/ERV1	RH	member	5 consensi: Dfam
+RH.LTR_ERV1.4	LTR/ERV1	RH	member	4 consensi: Dfam
+RT.LTR_ERV1.1	LTR/ERV1	RT	scout	115 consensi: Dfam
+RT.LTR_ERV1.2	LTR/ERV1	RT	member	10 consensi: Dfam
+INT.LTR_ERVK.1	LTR/ERVK	INT	scout	60 consensi: Dfam
+INT.LTR_ERVK.2	LTR/ERVK	INT	member	31 consensi: Dfam
+RH.LTR_ERVK.1	LTR/ERVK	RH	member	39 consensi: Dfam
+RH.LTR_ERVK.2	LTR/ERVK	RH	scout	38 consensi: Dfam
+RH.LTR_ERVK.3	LTR/ERVK	RH	scout	7 consensi: Dfam
+RT.LTR_ERVK.1	LTR/ERVK	RT	scout	66 consensi: Dfam
+RT.LTR_ERVK.2	LTR/ERVK	RT	member	12 consensi: Dfam
+INT.LTR_ERVL.1	LTR/ERVL	INT	scout	18 consensi: Dfam
+RH.LTR_ERVL.1	LTR/ERVL	RH	scout	27 consensi: Dfam
+RH.LTR_ERVL.2	LTR/ERVL	RH	scout	8 consensi: Dfam
+RT.LTR_ERVL.1	LTR/ERVL	RT	scout	21 consensi: Dfam
+RT.LTR_ERVL.2	LTR/ERVL	RT	member	3 consensi: Dfam
+EN.LTR_Gypsy.1	LTR/Gypsy	EN	scout	1 consensi: Dfam
+GAG.LTR_Gypsy.1	LTR/Gypsy	GAG	scout	37 consensi: Dfam
+GAG.LTR_Gypsy.2	LTR/Gypsy	GAG	scout	25 consensi: Citrus+Dfam
+GAG.LTR_Gypsy.3	LTR/Gypsy	GAG	scout	24 consensi: Citrus+Dfam
+GAG.LTR_Gypsy.4	LTR/Gypsy	GAG	scout	24 consensi: Citrus+Dfam
+GAG.LTR_Gypsy.5	LTR/Gypsy	GAG	scout	23 consensi: Citrus+Dfam
+GAG.LTR_Gypsy.6	LTR/Gypsy	GAG	scout	20 consensi: Dfam
+INT.LTR_Gypsy.1	LTR/Gypsy	INT	scout	437 consensi: Citrus+Dfam
+INT.LTR_Gypsy.2	LTR/Gypsy	INT	scout	65 consensi: Dfam
+INT.LTR_Gypsy.3	LTR/Gypsy	INT	member	62 consensi: Citrus+Dfam
+INT.LTR_Gypsy.4	LTR/Gypsy	INT	scout	52 consensi: Dfam
+INT.LTR_Gypsy.5	LTR/Gypsy	INT	member	30 consensi: Citrus+Dfam
+RH.LTR_Gypsy.1	LTR/Gypsy	RH	scout	393 consensi: Citrus+Dfam
+RH.LTR_Gypsy.2	LTR/Gypsy	RH	scout	69 consensi: Citrus+Dfam
+RH.LTR_Gypsy.3	LTR/Gypsy	RH	member	47 consensi: Citrus+Dfam
+RH.LTR_Gypsy.4	LTR/Gypsy	RH	member	46 consensi: Dfam
+RT.LTR_Gypsy.1	LTR/Gypsy	RT	scout	88 consensi: Dfam
+RT.LTR_Gypsy.2	LTR/Gypsy	RT	member	77 consensi: Citrus+Dfam
+RT.LTR_Gypsy.3	LTR/Gypsy	RT	scout	76 consensi: Citrus+Dfam
+RT.LTR_Gypsy.4	LTR/Gypsy	RT	member	62 consensi: Dfam
+RT.LTR_Gypsy.5	LTR/Gypsy	RT	member	51 consensi: Dfam
+RT.LTR_Gypsy.6	LTR/Gypsy	RT	member	48 consensi: Dfam
+RT.LTR_Gypsy.7	LTR/Gypsy	RT	member	43 consensi: Dfam
+RT-RH.LTR_Gypsy.1	LTR/Gypsy	RT-RH	scout	1 consensi: Dfam
+RT.LTR_Ngaro.1	LTR/Ngaro	RT	scout	7 consensi: Dfam
+YR.LTR_Ngaro.1	LTR/Ngaro	YR	scout	4 consensi: Dfam
+GAG.LTR_Pao.1	LTR/Pao	GAG	scout	67 consensi: Dfam
+GAG.LTR_Pao.2	LTR/Pao	GAG	scout	27 consensi: Dfam
+GAG.LTR_Pao.3	LTR/Pao	GAG	member	23 consensi: Dfam
+GAG.LTR_Pao.4	LTR/Pao	GAG	scout	22 consensi: Dfam
+GAG.LTR_Pao.5	LTR/Pao	GAG	scout	21 consensi: Dfam
+GAG.LTR_Pao.6	LTR/Pao	GAG	member	16 consensi: Dfam
+INT.LTR_Pao.1	LTR/Pao	INT	scout	87 consensi: Dfam
+RH.LTR_Pao.1	LTR/Pao	RH	scout	3 consensi: Dfam
+RH.LTR_Pao.2	LTR/Pao	RH	scout	1 consensi: Dfam
+RT.LTR_Pao.1	LTR/Pao	RT	scout	59 consensi: Dfam
+RT.LTR_Pao.2	LTR/Pao	RT	member	54 consensi: Dfam
+RT.LTR_Pao.3	LTR/Pao	RT	scout	26 consensi: Dfam
+RT.LTR_Pao.4	LTR/Pao	RT	scout	6 consensi: Dfam
+RT.LTR_Pao.5	LTR/Pao	RT	member	4 consensi: Dfam
+RT.LTR_Pao.6	LTR/Pao	RT	member	4 consensi: Dfam
+RT-RH.LTR_Pao.1	LTR/Pao	RT-RH	scout	120 consensi: Dfam
+GAG.PLE.1	PLE	GAG	scout	1 consensi: Dfam
+RT.PLE.1	PLE	RT	scout	29 consensi: Dfam
+RT.PLE.2	PLE	RT	scout	24 consensi: Dfam
+RT.PLE.3	PLE	RT	scout	8 consensi: Dfam
+RT.PLE.4	PLE	RT	member	6 consensi: Dfam
+RT.PLE.5	PLE	RT	member	3 consensi: Dfam
+RT.PLE.6	PLE	RT	member	3 consensi: Dfam
+MP.Pararetrovirus.1	Pararetrovirus	MP	member	17 consensi: Citrus
+MP.Pararetrovirus.2	Pararetrovirus	MP	member	9 consensi: Citrus
+MP.Pararetrovirus.3	Pararetrovirus	MP	member	7 consensi: Citrus
+MP.Pararetrovirus.4	Pararetrovirus	MP	scout	4 consensi: Citrus
+RH.Pararetrovirus.1	Pararetrovirus	RH	scout	44 consensi: Citrus+Dfam
+RH.Pararetrovirus.2	Pararetrovirus	RH	member	8 consensi: Citrus
+RH.Pararetrovirus.3	Pararetrovirus	RH	member	3 consensi: Citrus
+RT.Pararetrovirus.1	Pararetrovirus	RT	scout	26 consensi: Citrus
+RT.Pararetrovirus.2	Pararetrovirus	RT	member	15 consensi: Citrus
+HEL.RC_Helitron.1	RC/Helitron	HEL	scout	11 consensi: Dfam
+HEL.RC_Helitron.2	RC/Helitron	HEL	scout	8 consensi: Dfam
+HEL.RC_Helitron.3	RC/Helitron	HEL	scout	5 consensi: Dfam
+HEL.RC_Helitron.4	RC/Helitron	HEL	member	5 consensi: Dfam
+HEL.RC_Helitron.5	RC/Helitron	HEL	scout	4 consensi: Dfam
+HEL.RC_Helitron.6	RC/Helitron	HEL	member	3 consensi: Dfam

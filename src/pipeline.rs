@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, coding, denovo, family::*, index::*, library, ltr, output, protein, relate, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, coding, confidence, denovo, family::*, index::*, library, ltr, output, protein, relate, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -45,6 +45,18 @@ fn settle(t: &termini::Termini, prot: &Option<(Class, f32, Vec<String>)>) -> (Cl
     (class, notes)
 }
 
+/// Examine a family's ends and coding content and describe it as a library model.
+fn describe(f: &Finder, db: &protein::Db, id: String, x: &Family, tmask: &Mask) -> Model {
+    let t = termini::examine(f, x, tmask);
+    let sel = coding::selection(f.g, &x.cons, &x.copies);
+    let dom = db.search(&t.cons, 1e-3, 1e6);
+    let (class, mut notes) = settle(&t, &protein::classify(&dom, t.cons.len()));
+    if sel.llr > 5.0 { notes.push(format!("codon-phased variation {:.0}", sel.llr)); }
+    let mut ev = t.ev.clone();
+    ev.notes.extend(notes);
+    Model { id, class, cons: t.cons, parts: t.parts, domains: dom, ev, period: None }
+}
+
 pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let gc = g.gc();
     log.say(format!("{} sequences, {} bp, GC {:.1} %", g.names.len(), g.total(), gc * 100.0));
@@ -76,34 +88,53 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let mut mask = tmask.clone();
     for iv in &low { mask.set(*iv); }
     let (so, go) = (SearchOpts::default(), GrowOpts::default());
-    let hits: Vec<Vec<Iv>> = models.par_iter().with_max_len(1).map(|m| f.search_all(&m.cons, None, &so).into_iter().map(|c| c.iv).collect()).collect();
-    for iv in hits.into_iter().flatten() { mask.set(iv); }
+    if !models.is_empty() {
+        let o = annotate::AnnotOpts { decoy: 8_000_000, ..Default::default() };
+        for a in annotate::annotate(g, &models, &arrays, &simple, &o, &|_| ()) { mask.set(a.iv); }
+    }
     log.say(format!("{:.2} Mb explained so far", mask.count() as f64 / 1e6));
     let fams = denovo::discover(&f, &mut mask, &denovo::DenovoOpts::default(), &so, &go, &|s| log.say(s));
     log.say(format!("{} families from recurring sequence", fams.len()));
 
     // where families end, and what that says about them
     let base = models.len();
-    let ex: Vec<Model> = fams.par_iter().with_max_len(4).enumerate().map(|(i, x)| {
-        let t = termini::examine(&f, x, &tmask);
-        let sel = coding::selection(g, &x.cons, &x.copies);
-        let dom = db.search(&t.cons, 1e-3, 1e6);
-        let (class, mut notes) = settle(&t, &protein::classify(&dom, t.cons.len()));
-        if sel.llr > 5.0 { notes.push(format!("codon-phased variation {:.0}", sel.llr)); }
-        let mut ev = t.ev.clone();
-        ev.notes.extend(notes);
-        Model { id: format!("D{}", base + i + 1), class, cons: t.cons, parts: t.parts, domains: dom, ev, period: None }
-    }).collect();
+    let ex: Vec<Model> = fams.par_iter().with_max_len(4).enumerate().map(|(i, x)| describe(&f, &db, format!("D{}", base + i + 1), x, &tmask)).collect();
     models.extend(ex);
     models.par_iter_mut().take(base).for_each(|m| {
         m.domains = db.search(&m.cons, 1e-3, 1e6);
         if let Some((c, _, _)) = protein::classify(&m.domains, m.cons.len()) { if c != "host" { m.class = c; } }
     });
     let models = library::reduce(&f, models, &tmask, &|s| log.say(s));
-    let mut models = models;
+    // rewriting a consensus invalidates what was known about its ends
+    let (mut models, feats): (Vec<Model>, Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)>) = models.into_par_iter().with_max_len(2).map(|mut m| {
+        let (mut copies, searched) = f.search(&m.cons, Some(&tmask), &so);
+        if m.ev.confidence == 0.0 && copies.len() >= 2 {
+            let fam = Family { cons: m.cons.clone(), copies, searched, left: Boundary::default(), right: Boundary::default() };
+            let mut n = describe(&f, &db, m.id.clone(), &fam, &tmask);
+            n.ev.notes.extend(m.ev.notes);
+            if n.class == "Unknown" { n.class = m.class; }
+            copies = if n.cons == fam.cons { fam.copies } else { f.search(&n.cons, Some(&tmask), &so).0 };
+            m = n;
+        }
+        let x = confidence::features(&m, &copies, coding::selection(g, &m.cons, &copies).llr);
+        m.ev.confidence = confidence::probability(&x);
+        let id = m.id.clone();
+        (m, (id, x, copies))
+    }).unzip();
+    if let Ok(p) = std::env::var("REFRAIN_FEATURES") {
+        let mut o = format!("id\tclass\t{}\tcopies\n", confidence::NAMES.join("\t"));
+        for (m, (id, x, c)) in models.iter().zip(&feats) {
+            o += &format!("{id}\t{}\t{}\t", m.class, x.iter().map(|v| format!("{v:.4}")).collect::<Vec<_>>().join("\t"));
+            for y in c.iter().take(200) { let (s, q) = g.local(y.iv.s); o += &format!("{}:{}-{},", g.names[s], q, q + y.iv.len()); }
+            o.push('\n');
+        }
+        std::fs::write(p, o).map_err(|e| e.to_string())?;
+    }
     let n = relate::transfer(&mut models, gc, 3);
     log.say(format!("{} families in the library; class of {n} from relatives", models.len()));
-    models.retain(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
+    let (models, out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
+    log.say(format!("{} families kept, {} left out as uncertain or host genes", models.len(), out.len()));
+    output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
 
     let annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
     log.say(format!("{} annotated pieces", annots.len()));

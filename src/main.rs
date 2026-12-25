@@ -1,31 +1,50 @@
-use refrain::{align::*, denovo::*, family::*, index::*, seq::*, tandem};
-use std::time::Instant;
+//! refrain: one genome in, one finished repeat annotation out.
+use clap::Parser;
+use refrain::{output, pipeline::*, seq::Genome};
+
+/// De novo repeat annotation of a genome: transposable elements of every major class, satellites and
+/// simple repeats, with a classified library, in one step.
+#[derive(Parser)]
+#[command(version)]
+struct Args {
+    /// genome FASTA (may be gzipped)
+    #[arg(short, long)]
+    genome: String,
+    /// prefix of the output files
+    #[arg(short, long)]
+    output: String,
+    /// threads (default: all)
+    #[arg(short, long, default_value_t = 0)]
+    threads: usize,
+    /// additional library to annotate with (FASTA; names as id#class)
+    #[arg(short, long)]
+    library: Option<String>,
+    /// additional profile database for classification (HMMER3 text format, e.g. REXdb)
+    #[arg(long)]
+    hmm: Option<String>,
+    /// leave out families less certain than this (0-1)
+    #[arg(long, default_value_t = 0.5)]
+    min_confidence: f32,
+    /// do not write the soft-masked genome
+    #[arg(long)]
+    no_masked: bool,
+    /// replace existing output files
+    #[arg(long)]
+    force: bool,
+}
+
 fn main() {
-    let a: Vec<String> = std::env::args().collect();
-    let t = Instant::now();
-    let g = Genome::read(&a[1]).unwrap();
-    eprintln!("[{:.1}s] read {} bp gc {:.3}", t.elapsed().as_secs_f64(), g.total(), g.gc());
-    let ix = KmerIndex::build(&g, if g.span() < 100_000_000 { 11 } else { 12 }, None);
-    eprintln!("[{:.1}s] index {}", t.elapsed().as_secs_f64(), ix.len());
-    let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, g.gc()) };
-    let mut mask = Mask::new(g.span());
-    let to = tandem::TandemOpts::default();
-    let ssr = tandem::simple(&g, &to);
-    let mut sm = Mask::new(g.span());
-    for a in &ssr { sm.set(a.iv); }
-    let arr = tandem::arrays(&g, &f.sc, &sm, &to);
-    for a in &arr { mask.set(a.iv); }
-    eprintln!("[{:.1}s] {} simple repeats {:.2} Mb; {} arrays {:.2} Mb", t.elapsed().as_secs_f64(), ssr.len(), sm.count() as f64 / 1e6, arr.len(), mask.count() as f64 / 1e6);
-    let mut tb = std::io::BufWriter::new(std::fs::File::create(format!("{}.tandem.bed", a[2])).unwrap());
-    { use std::io::Write; for (l, v) in [("Simple_repeat", &ssr), ("Satellite", &arr)] { for a in v { let (s, p) = g.local(a.iv.s); writeln!(tb, "{}\t{}\t{}\t{l}\tp{}\t{:.1}\t{:.2}\t{}", g.names[s], p, p + a.iv.len(), a.period, a.copies, a.ident, decode(&a.unit)).unwrap(); } } tb.flush().unwrap(); }
-    mask.or(&sm);
-    let fams = discover(&f, &mut mask, &DenovoOpts::default(), &SearchOpts::default(), &GrowOpts::default(), &|s| eprintln!("[{:.1}s] {s}", t.elapsed().as_secs_f64()));
-    eprintln!("[{:.1}s] {} families, {:.2} Mb masked", t.elapsed().as_secs_f64(), fams.len(), mask.count() as f64 / 1e6);
-    use std::io::Write;
-    let mut o = std::io::BufWriter::new(std::fs::File::create(format!("{}.lib.fasta", a[2])).unwrap());
-    let mut b = std::io::BufWriter::new(std::fs::File::create(format!("{}.bed", a[2])).unwrap());
-    for (i, x) in fams.iter().enumerate() {
-        write_fasta(&mut o, &format!("f{i} copies={} left={:?} right={:?}", x.copies.len(), x.left, x.right), &x.cons).unwrap();
-        for c in &x.copies { let (s, p) = g.local(c.iv.s); writeln!(b, "{}\t{}\t{}\tUnknown\tf{i}\t{}", g.names[s], p, p + c.iv.len(), if c.rev { "-" } else { "+" }).unwrap(); }
+    let a = Args::parse();
+    if let Err(e) = go(a) { eprintln!("error: {e}"); std::process::exit(1); }
+}
+
+fn go(a: Args) -> Result<(), String> {
+    if !a.force {
+        for s in output::SUFFIXES { let p = format!("{}.{s}", a.output); if std::path::Path::new(&p).exists() { return Err(format!("{p} exists; use --force to replace earlier results")); } }
     }
+    // idle workers pick up further tasks while waiting inside one, so stacks can grow deep
+    rayon::ThreadPoolBuilder::new().num_threads(a.threads).stack_size(256 << 20).build_global().map_err(|e| e.to_string())?;
+    let log = Log::new();
+    let g = Genome::read(&a.genome)?;
+    run(&g, &Config { prefix: a.output, hmm: a.hmm, library: a.library, masked: !a.no_masked, min_confidence: a.min_confidence }, &log)
 }

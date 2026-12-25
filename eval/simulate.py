@@ -80,17 +80,32 @@ def orf(r, naa):
 
 
 # family generators return (class, consensus, tsd spec, info)
+PBS = ["TGGTATCAGAGCCATGGT", "TGGTATCAGATTCGGTAC", "TGGCGCCGTCTGTGGGAA", "TGGCGCCGTTGCCGGGGA", "TGGCGCGCCAGGTAGCGA", "TGGTGCTTTCATTGAGAG"]
+
+
+def ltr_ends(r):
+    """Mostly canonical TG..CA; the rest from the reported non-canonical pairs."""
+    return ("TG", "CA") if r.random() < .9 else r.choice([("TG", "TA"), ("TA", "CA"), ("TG", "GA"), ("TG", "CT"), ("TC", "CA"), ("TG", "TT")])
+
+
+def pbs_site(r):
+    if r.random() < .15: return rseq(r, 18)            # self-primed or unknown primer
+    p = list(r.choice(PBS)[:r.randint(12, 18)])
+    for _ in range(r.randint(0, 2)): p[r.randrange(3, len(p))] = r.choice(B)
+    return rseq(r, r.randint(0, 6)) + "".join(p)
+
+
 def fam_ltr(r, sup):
-    L = int(r.triangular(150, 2500, 450)); ltr = "TG" + rseq(r, L - 4) + "CA"
-    pbs = rseq(r, r.randint(0, 3)) + "TGGTATCAGAGCCATGGT"[:r.randint(13, 18)]
+    a, z = ltr_ends(r); L = int(r.triangular(150, 2500, 450)); ltr = a + rseq(r, L - 4) + z
+    pbs = pbs_site(r)
     body = orf(r, r.randint(900, 1700)) + rseq(r, r.randint(100, 1500))
     ppt = "".join(r.choices("AG", weights=[.5, .5], k=r.randint(11, 15)))
     return f"LTR/{sup}", ltr + pbs + body + ppt + ltr, (5, "N" * 5), L
 
 
 def fam_trim(r):
-    L = r.randint(110, 250); ltr = "TG" + rseq(r, L - 4) + "CA"
-    return "LTR/TRIM", ltr + "TGGTATCAGAGCC" + rseq(r, r.randint(100, 500)) + "AAGGGAGAAGAG" + ltr, (5, "N" * 5), L
+    a, z = ltr_ends(r); L = r.randint(110, 250); ltr = a + rseq(r, L - 4) + z
+    return "LTR/TRIM", ltr + pbs_site(r) + rseq(r, r.randint(100, 500)) + "AAGGGAGAAGAG" + ltr, (5, "N" * 5), L
 
 
 def fam_line(r):
@@ -123,12 +138,36 @@ def fam_dup(r):          # low-copy unclassified interspersed family without hal
     return "Unknown", rseq(r, r.randint(200, 2500)), ((5, 9), None), 0
 
 
+def real_families(r, path, k):
+    """Up to k curated elements per superfamily, with that superfamily's target site duplication."""
+    L, n = {}, None
+    for l in open(path):
+        if l[0] == ">": n = l[1:].split()[0]; L[n] = []
+        else: L[n].append(l.strip().upper())
+    by = {}
+    for n in sorted(L):
+        s = "".join(L[n]); c = n.split("#")[-1] if "#" in n else ""
+        if set(s) - set(B) or not 150 <= len(s) <= 15000: continue
+        if any(t in c for t in ("LTR", "LINE", "SINE", "DNA", "MITE", "RC")): by.setdefault(c, []).append((n, s))
+    out = []
+    for c, v in sorted(by.items()):
+        for n, s in r.sample(v, min(k, len(v))):
+            tsd = (5, "N" * 5) if c.startswith("LTR") else ((7, 18), None) if "INE" in c else (0, "A|T") if "elitron" in c else \
+                next(((t[0], t[1]) for x, t in TIR.items() if x.split("-")[0].lower() in c.lower()), (8, "N" * 8))
+            inf = 0
+            if c.startswith("LTR"):            # length of the terminal repeat, for solo LTRs
+                inf = next((i for i in range(min(len(s) // 2, 4000), 60, -1) if s[:20] == s[-i:][:20]), 0)
+            out.append((c, s, tsd, inf))
+    return out
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--train", required=True); p.add_argument("-o", required=True)
     p.add_argument("--size", type=float, default=20e6, help="background size"); p.add_argument("--seed", type=int, default=1)
     p.add_argument("--chroms", type=int, default=2); p.add_argument("--density", type=float, default=1.0)
     p.add_argument("--max-div", type=float, default=.25)
+    p.add_argument("--real", help="curated library (name#class) whose elements are planted as well"); p.add_argument("--per-class", type=int, default=2)
     a = p.parse_args(); r = random.Random(a.seed); rng = np.random.default_rng(a.seed)
     tr = []; n = 0
     for l in open(a.train):
@@ -144,6 +183,9 @@ def main():
     add(lambda: fam_trim(r), 4, ln(25, .7)); add(lambda: fam_line(r), 6, ln(40, .8)); add(lambda: fam_sine(r), 5, ln(120, .8))
     for sup in TIR: add(lambda: fam_tir(r, sup, False), 3, ln(6, .6)); add(lambda: fam_tir(r, sup, True), 6, ln(60, .9))
     add(lambda: fam_hel(r, True), 5, ln(25, .8)); add(lambda: fam_hel(r, False), 2, ln(6, .5)); add(lambda: fam_dup(r), 10, ln(15, .8))
+    if a.real:
+        for c, s, tsd, inf in real_families(r, a.real, a.per_class):
+            fams.append(dict(cls=c, seq=s, tsd=tsd, inf=inf, n=max(3, round(r.lognormvariate(np.log(15 if len(s) > 1500 else 50), .8))), age=r.uniform(0, a.max_div)))
     for i, f in enumerate(fams): f["name"] = f"sim{i:03d}"
     ins = [(f, max(0.0, r.gauss(f["age"], .25 * f["age"] + .005))) for f in fams for _ in range(f["n"])]
     ins.sort(key=lambda x: -x[1])             # oldest first so young elements nest inside old ones
@@ -199,7 +241,7 @@ def main():
         it = []; G = len(genome)
         for f, d in batch:
             s = f["seq"]; full = 1; c = f["cls"]; x = r.random()
-            if c.startswith("LTR") and x < .35: L = f["inf"]; s = s[:L]; full = .5   # solo LTR
+            if c.startswith("LTR") and x < .35 and f["inf"]: L = f["inf"]; s = s[:L]; full = .5   # solo LTR
             elif c.startswith("LINE"):
                 if x < .85: s = s[-max(80, int(len(s) * r.random() ** 2)):]; full = len(s) / len(f["seq"])
             elif x < .2 and len(s) > 400: k = r.randint(150, len(s)); b = r.randrange(len(s) - k + 1); s = s[b:b + k]; full = k / len(f["seq"])
@@ -212,6 +254,7 @@ def main():
                     ok = {"TA": ("TA",), "TWA": ("TTA", "TAA")}[pat]
                     while genome[q - tl:q] not in ok: q = q + 1 if q < G - 30 else r.randrange(20, G - 20)
                 pre = genome[q - tl:q]
+                if r.random() < .15: pre = ""          # duplication lost
             st = r.choice("+-"); body = s if st == "+" else rc(s)
             it.append((q, body + pre, dict(cls=c, fam=f["name"], off=0, len=len(body), strand=st, div=d, full=full)))
         splice(it)
