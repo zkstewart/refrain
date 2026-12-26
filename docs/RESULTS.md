@@ -1,75 +1,98 @@
 # Benchmark results
 
-Version 0.1.0, 25 December 2026. AMD Ryzen 7 7700X, 16 threads. Raw output per genome is in [results/](results/). Reproduce with `eval/bench.sh NAME OUTDIR`; scoring is `eval/evaluate.py` (bases) and `eval/library_eval.py` (families).
+26 December 2026. AMD Ryzen 7 7700X, 16 threads, on a machine shared with other work. Raw output per genome is in [results/](results/). Reproduce with `eval/bench.sh NAME OUTDIR`; scoring is `eval/evaluate.py` (bases), `eval/cds.py` (genes) and `eval/library_eval.py` (families).
 
-**How to read this.** Every run starts from the genome alone. The references are RepeatMasker runs with curated libraries (Arabidopsis: the TAIR10 annotation). They are not complete truth, so "precision" is a lower bound. Simple repeats and local tandem duplications are left out on both sides, because most references omit them.
+**How to read this.** Every run starts from the genome alone. The references are RepeatMasker runs with curated libraries (Arabidopsis: the TAIR10 annotation). They are not complete truth, so "precision" is a lower bound (measured below). Simple repeats and local tandem duplications are left out on both sides, because most references omit them. "Before" is the release of 25 December, scored against the same references.
 
 ## Whole genomes
 
-| Genome | Size (Mb) | Sensitivity | Precision | F1 | Order right | Superfamily right | Time | Memory |
+| Genome | Size (Mb) | Sensitivity | Precision | F1 (before) | Order right (before) | Superfamily right (before) | Time | Memory |
 |---|---|---|---|---|---|---|---|---|
-| Citrus 14Q044 hap1 | 308 | 94.0 % | 92.7 % | **0.934** | 91.8 % | 88.8 % | 13.7 min | 2.8 GB |
-| Rice (MSU7) | 374 | 91.9 % | 93.2 % | **0.925** | 94.3 % | 91.0 % | 18.3 min | 3.5 GB |
-| *D. melanogaster* (dm6) | 144 | 97.1 % | 87.4 % | **0.920** | 93.6 % | 93.2 % | 2.8 min | 1.4 GB |
-| Human chr21 + chr22 | 97 | 75.8 % | 96.8 % | **0.850** | 98.5 % | 99.2 % | 3.4 min | 1.0 GB |
-| *A. thaliana* (TAIR10) | 120 | 71.4 % | 78.2 % | **0.747** | 89.1 % | 90.2 % | 3.1 min | 1.4 GB |
-| *C. elegans* (ce11) | 100 | 88.1 % | 59.9 % | **0.713** | 87.9 % | 70.2 % | 2.3 min | 1.1 GB |
+| *D. melanogaster* (dm6) | 144 | 95.7 % | 95.2 % | **0.955** (0.956) | 98.5 % (93.8) | 98.4 % (93.0) | 4.8 min | 1.2 GB |
+| Citrus 14Q044 hap1 | 308 | 94.0 % | 92.9 % | **0.935** (0.934) | 93.0 % (91.8) | 91.1 % (88.8) | 16.5 min | 2.6 GB |
+| Rice (MSU7) | 374 | 92.0 % | 93.2 % | **0.926** (0.925) | 97.7 % (94.3) | 96.7 % (91.0) | 25.0 min | 3.3 GB |
+| Human chr21 + chr22 | 97 | 75.8 % | 95.7 % | **0.846** (0.850) | 98.1 % (98.5) | 98.8 % (99.2) | 5.5 min | 1.0 GB |
+| *A. thaliana* (TAIR10) | 120 | 69.4 % | 81.8 % | **0.751** (0.747) | 91.0 % (89.1) | 91.8 % (90.2) | 4.8 min | 1.2 GB |
+| *C. elegans* (ce11) | 100 | 82.9 % | 68.2 % | **0.749** (0.739) | 86.5 % (85.5) | 70.8 % (69.0) | 4.4 min | 1.0 GB |
 
-"Right" counts bases that both sides classify; for superfamilies, those where both name one.
+"Right" counts bases that both sides classify; for superfamilies, those where both name one. Sequence called `Unknown` fell from 15.0 to 5.1 Mb in rice and is 3.9 Mb in Citrus.
 
-**What was tuned on what.** Thresholds and the confidence model were developed on Citrus, rice and fly. *C. elegans* and *Arabidopsis* were never used for tuning. Human began as unseen, but its first run exposed three bugs (Alu elements labelled LTR), which were fixed using it. The confidence model separates real from false families in a genome left out of its fit with AUC 0.88 (Citrus), 0.92 (rice) and 0.85 (fly).
+**The goal of F1 0.95** is met in fly. It is not met in Citrus and rice against their references as they stand; see "Are the false positives false?" for how much of the gap is the references'.
 
-## Against other tools, on the same sequence
+**The fly and worm references are new.** The UCSC tracks used before date from old libraries; RepeatMasker was run again (`-s`) with the curated part of Dfam 4.0. That alone raised fly F1 from 0.920 to 0.956 for the same prediction. The old and the new prediction are compared on the new reference here.
 
-| | Sensitivity | Precision | F1 | Order right | Coding sequence masked beyond the reference |
+**What was tuned on what.** Thresholds and the confidence model were developed on Citrus, rice, fly and simulations. Worm and Arabidopsis were not used for fitting. Human chr21/22 showed bugs that were then fixed. The model separates real from false families in a genome left out of its fit with AUC 0.90 (Citrus), 0.90 (rice) and 0.88 (fly); weighted by bases 0.98, 0.96 and 0.98.
+
+## Masked genes
+
+Coding sequence of host genes that is masked as an interspersed repeat, and genes that lose half of their coding sequence:
+
+| Genome | Before | Now | Curated reference | Genes half masked, before | Now |
 |---|---|---|---|---|---|
-| **Rice Chr1** | | | | | |
-| refrain | 91.0 % | 92.3 % | **0.916** | 93.6 % | **1.3 %** |
-| RepeatModeler2 library + RepeatMasker | 92.9 % | 89.9 % | 0.914 | **95.2 %** | 7.8 % |
-| **Fly chr2L + chrX** | | | | | |
-| refrain | 96.5 % | 86.1 % | 0.910 | 90.3 % | **1.5 %** |
-| RepeatModeler2 library + RepeatMasker | 95.5 % | 87.2 % | **0.911** | **96.8 %** | 1.7 % |
+| Citrus | 0.86 % | **0.57 %** | 1.37 % | 155 | **106** of 20,550 |
+| Rice | 1.33 % | **0.81 %** | 0.98 % | 128 | **83** of 25,233 |
+| Fly | 0.83 % | **0.53 %** | 0.31 % | 53 | **49** of 13,942 |
+| Arabidopsis | 1.72 % | **0.67 %** | | 512 | **283** of 27,143 |
+| Worm | 0.87 % | **0.23 %** | 0.10 % | 151 | **59** of 19,990 |
+| Human chr21 + 22 | 1.06 % | **0.94 %** | 0.71 % | 2 | 7 of 758 |
 
-The RepeatModeler2 libraries are the published ones, not made here. Both tools saw the whole genome. Families recovered (perfect + good + present): rice 1,265 against 1,157 of 2,625; fly 244 against 199 of 374.
+*Host genes* are what counts here, not all gene models: gene predictions contain transposons, and in Citrus also hundreds of single-exon models on satellites. Models with transposon domains (REXdb) are left out, and in Citrus and rice also those without a homologue among the non-transposon proteins of Arabidopsis (`eval/gene_set.py`, `eval/conserved.py`). The human figure rests on 1.1 Mb of genes: two duplicated gene families make up half of it.
 
-| Whole genome, F1 | Citrus | Rice | Fly | Arabidopsis |
+## Against RepeatModeler2, on the same sequence
+
+| | Sensitivity | Precision | F1 | Order right | Superfamily right | Host coding sequence masked |
+|---|---|---|---|---|---|---|
+| **Rice Chr1** | | | | | | |
+| refrain | 91.4 % | 92.4 % | **0.919** | **97.3 %** | **96.1 %** | **0.68 %** |
+| RepeatModeler2 library + RepeatMasker | 92.9 % | 89.9 % | 0.914 | 95.2 % | 93.0 % | 8.97 % |
+| **Fly chr2L + chrX** | | | | | | |
+| refrain | 95.5 % | 91.7 % | **0.935** | **97.5 %** | **97.0 %** | **1.06 %** |
+| RepeatModeler2 library + RepeatMasker | 94.1 % | 91.0 % | 0.925 | 96.1 % | 96.2 % | 1.78 % |
+
+The RepeatModeler2 libraries are the published ones, not made here. Both tools saw the whole genome. EDTA, HiTE and Earl Grey were not run. Red, which only masks, had F1 0.80 (Citrus), 0.83 (rice) and 0.52 (Arabidopsis) in the earlier round.
+
+## Are the "false positives" false?
+
+A second, independent tool should call sequence a repeat more often where refrain is right (`eval/independent.py`):
+
+| Share called a repeat by RepeatModeler2 | Both | Reference only | refrain only | Neither |
 |---|---|---|---|---|
-| refrain | **0.934** | **0.925** | **0.920** | **0.747** |
-| Red (masks only, no classes) | 0.800 | 0.827 | 0.827 | 0.520 |
+| Rice Chr1 (published library) | 95.8 % | 61.7 % | **48.9 %** | 4.8 % |
+| Citrus chr4 (*partial* library) | 83.7 % | 21.0 % | **21.7 %** | 0.9 % |
 
-EDTA, HiTE and Earl Grey were not run. RepeatModeler2 is reported to take 11 to 26 hours on rice.
+So sequence that only refrain reports is confirmed 10 to 25 times as often as background, and in Citrus as often as sequence that only the reference reports. If the confirmed part counts as real, F1 is 0.938 on rice Chr1 (instead of 0.918) and 0.948 on Citrus chr4 (instead of 0.941). The Citrus library holds the 343 families of the first three rounds of RepeatModeler 2.0.9; the run was stopped after round three because the fourth alone was estimated at 12 hours. It is no measure of what RepeatModeler2 can do on Citrus.
+
+By family, the 11.4 Mb that the Citrus reference lacks are:
+
+| Share | Belongs to |
+|---|---|
+| 39 % | families the reference itself mostly knows (further copies) |
+| 21 % | families with 20 or more independent copies and sharp ends |
+| 26 % | families with transposon proteins, intact LTR structure, target site duplications, satellite arrays, a retroposon tail, or similarity to a classified family |
+| 15 % | families with weaker evidence only (1.7 Mb, 1 % of all predicted bases) |
 
 ## Known truth
 
-Simulated genomes of 9 to 13 Mb with planted families of every type, plus decoys: gene families, tandem genes and segmental duplications.
+Simulated genomes of 6 to 13 Mb with planted families of every type, plus decoys: gene families, tandem genes and segmental duplications.
 
 | Genome | Sensitivity | Precision | F1 | Decoy families accepted |
 |---|---|---|---|---|
 | No repeats at all (6 Mb) | | | | 0 families, 0 bp |
-| Synthetic families | 95.1 % | 99.8 % | 0.974 | 0 |
-| Fly-like, with real curated elements | 88.2 % | 98.4 % | 0.930 | 1 |
-| Rice-like, with real curated elements | 93.4 % | 99.5 % | 0.964 | 1 |
+| Synthetic families | 94.7 % | 99.8 % | 0.972 | 0 |
+| Fly-like, with real curated elements | 87.7 % | 99.9 % | 0.934 | 0 |
+| Rice-like, with real curated elements | 92.0 % | 99.8 % | 0.957 | 0 |
 
-## Are the "false positives" in Citrus false?
+What is missed there are families with few copies. `--min-confidence 0.7`, the default before, finds 1 to 3 % more in genomes this small, and accepts one false family of 242 bp in the genome without repeats.
 
-11.8 Mb are predicted where the reference has nothing.
+## A 3.1 Gb genome
 
-| Share | Belongs to |
-|---|---|
-| 40 % | families the reference itself mostly knows (further copies) |
-| 23 % | families with 20 or more independent copies and sharp ends |
-| 24 % | families with transposon proteins, intact LTR structure, target site duplications, satellite arrays, a retroposon tail, or similarity to a classified family |
-| 14 % | families with weaker evidence only (1.6 Mb, 1 % of all predicted bases) |
-
-An independent test looked for insertions present in haplotype 1 and cleanly absent in haplotype 2 (`eval/empty_sites.py`, on a slightly earlier build). It works: 3.8 % of copies in known families have such an empty site, against 0.03 % at control positions. But it does **not** confirm the unlisted families as recently active: 0.3 % against 0.1 %, and only 4 of 119 families show any. They are old, or some are not transposons. The evidence above supports them; this test does not.
+The complete human genome (T2T-CHM13, 3,117 Mb) is being run at the time of writing; no result yet. What the attempt has shown so far: coordinates above 2^31 crashed the program, matching tandem families would have taken more than ten hours (now 14 minutes), and too short a seed gave 158 million seeds, mostly chance. All three are fixed. Memory was 21 GB during discovery.
 
 ## Weak points
 
-- **Worm and Arabidopsis.** About 40 % of worm predictions are not in its reference, and I did not establish how many are real. In Arabidopsis most of the loss is old, fragmented Helitrons (41 % found).
-- **Class labels trail RepeatModeler2** at order level (rice 94 % against 95 %, fly 90 % against 97 %). The main cause is LTR elements known from a single intact copy with other elements inside.
-- **`Unknown` is common**: 9 Mb in Citrus and 18 Mb in rice. Most of it is real (78 % in the rice reference), but unnamed.
-- **Old copies.** Beyond 30 % divergence only about 70 % of bases are found even with a perfect library. Human sensitivity is limited by this and by using two chromosomes.
-- **Helitron2 / Helentron elements** (fly DINE-1) are found but not recognised as Helitrons.
-- **Large genomes are untested.** The largest run was 374 Mb. The limit is 4.29 Gb; memory for 3 Gb is estimated at 20 to 30 GB, not measured.
+- **Worm and Arabidopsis.** About a third of worm predictions are not in its reference, and I did not establish how many are real. In Arabidopsis most of the loss is old, fragmented Helitrons.
+- **Old copies** limit human sensitivity: beyond 30 % divergence only about 70 % of bases are found even with a perfect library.
+- **Where a consensus is missing a variant**, copies are found only in part. Most of what is missed in Citrus and rice lies next to a part that was found.
+- **Young families in tiny genomes** (few copies, no structure) cannot be told from duplications and are left out.
 - **Fragmented assemblies** lose some precision, because duplications spread over many contigs look independent.
 - Citrus labels need care: that reference has five SINE sequences while at least 12 families exist (see [research/nonltr.md](research/nonltr.md)), so correct SINE calls count as errors there.
