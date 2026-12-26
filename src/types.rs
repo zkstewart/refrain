@@ -65,7 +65,8 @@ impl Model {
         let moved = |x: u32| if x >= at.e { x - at.len() } else { x.min(at.s) };
         for p in &mut self.parts { (p.1, p.2) = (moved(p.1), moved(p.2)); }
         self.parts.retain(|p| p.2 > p.1);
-        self.domains.retain(|d| Iv::new(d.s, d.e).overlap(&at) == 0);
+        // most of a domain has to be left
+        self.domains.retain(|d| Iv::new(d.s, d.e).overlap(&at) * 2 < d.e - d.s);
         for d in &mut self.domains { (d.s, d.e) = (moved(d.s), moved(d.e)); }
         cut
     }
@@ -86,4 +87,22 @@ pub struct Annot {
     /// pieces of one insertion interrupted by a younger one share this id
     pub copy: u32,
     pub nest: u8,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn what_lies_behind_a_cut_moves_up() {
+        let dom = |s, e| Domain { name: "x".into(), class: "LTR/Gypsy".into(), role: "RT".into(), s, e, rev: false, bits: 90.0, evalue: 1e-20, cover: 1.0 };
+        let mut m = Model { id: "m".into(), class: "LTR/Gypsy".into(), cons: (0..100).map(|i| (i / 10 % 4) as u8).collect(), period: None, ev: Evidence::default(),
+            parts: vec![(Part::Ltr5, 0, 20), (Part::Internal, 20, 80), (Part::Ltr3, 80, 100)], domains: vec![dom(5, 32), dom(28, 44), dom(35, 60), dom(70, 90)] };
+        let whole = m.cons.clone();
+        assert_eq!(m.excise(Iv::new(30, 50)), whole[30..50]);
+        assert_eq!(m.cons, [&whole[..30], &whole[50..]].concat());
+        assert_eq!(m.parts, [(Part::Ltr5, 0, 20), (Part::Internal, 20, 60), (Part::Ltr3, 60, 80)]);
+        assert_eq!(m.domains.iter().map(|d| (d.s, d.e)).collect::<Vec<_>>(), [(5, 30), (50, 70)]);
+        m.excise(Iv::new(0, 25));
+        assert_eq!(m.parts, [(Part::Internal, 0, 35), (Part::Ltr3, 35, 55)]);
+    }
 }
