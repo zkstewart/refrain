@@ -4,8 +4,8 @@
 //!
 //! Host genes that descend from transposons, or share a fold with their enzymes, look the same. What
 //! sets them apart is that they live: their frame is intact, and their relatives are genes too. A model
-//! is therefore kept only if the judge of all families accepts it, if its copies are broken, or if it
-//! lies between the inverted repeats and target sites of a transposon.
+//! is therefore kept only if the judge of all families accepts it, if most of its copies are
+//! broken, or if it lies between the inverted repeats and target sites of a transposon.
 
 use crate::codon::Codons;
 use crate::family::*;
@@ -44,7 +44,8 @@ fn alive(k: u32, mean: f64) -> f64 {
     (1.0 - s).clamp(0.0, 1.0)
 }
 
-/// How sure it is that a family is dead: copies with half of all residues are at least as broken as that.
+/// How sure it is that a family is dead: copies with two thirds of all residues are at least as broken as
+/// that. A ruin does not speak for a gene next to it in the family.
 fn dead(copies: &[State], wear: f64) -> f64 {
     let mut p: Vec<(f64, u32)> = copies.iter().map(|&(k, n)| (alive(k, wear * n as f64), n)).collect();
     p.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -89,7 +90,7 @@ fn inverted(l: &[u8], at: &[Vec<u32>], r: &[u8], class: &str) -> i32 {
         // target sites can match by chance as if the repeat went on
         for (i, j) in (0..4).map(|k| (i + k, j + k)) {
             let (mut s, mut top) = (0, 0);
-            for (a, b) in l[i.min(l.len())..].iter().zip(&r[j.min(r.len())..]) { s += if a == b && *a < 4 { 1 } else { -2 }; top = top.max(s); if s < top - 6 { break; } }
+            for (a, b) in l[i..].iter().zip(&r[j..]) { s += if a == b && *a < 4 { 1 } else { -2 }; top = top.max(s); if s < top - 6 { break; } }
             for &t in sizes.iter().filter(|&&t| i >= t && j >= t) {
                 let (a, b) = (&l[i - t..i], revcomp(&r[j - t..j]));
                 let miss = a.iter().zip(&b).filter(|(x, y)| x != y || **x > 3).count();
@@ -269,7 +270,7 @@ mod tests {
         let wear = 1e-4;
         assert!(dead(&[(3, 200)], wear) > 0.99);
         assert!(dead(&[(3, 200), (0, 40)], wear) > 0.99);
-        assert_eq!(dead(&[(3, 200), (0, 190)], wear), 0.0);
+        assert_eq!(dead(&[(3, 200), (0, 105)], wear), 0.0);
         assert_eq!(dead(&[(0, 200)], wear), 0.0);
         assert_eq!(dead(&[], wear), 0.0);
         // one break in a long protein may be an error
