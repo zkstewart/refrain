@@ -3,7 +3,7 @@
 cds.py GENOME GENES.bed (from gene_set.py) PRED.gff3|.out|.bed [REFERENCE [CLASS_MAP]] [--families N]"""
 import argparse, collections, re, sys; sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from evaluate import *
-p = argparse.ArgumentParser(); p.add_argument("genome"); p.add_argument("genes"); p.add_argument("pred"); p.add_argument("ref", nargs="?"); p.add_argument("cmap", nargs="?"); p.add_argument("--families", type=int, default=0); p.add_argument("--seqs")
+p = argparse.ArgumentParser(); p.add_argument("genome"); p.add_argument("genes"); p.add_argument("pred"); p.add_argument("ref", nargs="?"); p.add_argument("cmap", nargs="?"); p.add_argument("--families", type=int, default=0); p.add_argument("--seqs"); p.add_argument("--watch", help="benchmark name in watch.tsv: report its genes that must stay visible")
 a = p.parse_args(); sz = read_fai(a.genome); S = GID["Simple"]
 if a.seqs: sz = {k: v for k, v in sz.items() if k in a.seqs.split(",")}
 P, _ = paint(a.pred, sz, {}); cm = {l.split("\t")[0]: l.rstrip("\n").split("\t")[1] for l in open(a.cmap)} if a.cmap else {}
@@ -23,6 +23,17 @@ def report(name, X, every=False):
         if k in N: n = N[k]; print(f"{name:<11}{k:<7}{n[0]:>6} genes {n[1]/1e6:6.2f} Mb: masked {100*n[2]/n[1]:6.3f}%; genes half masked {n[3]} ({100*n[3]/n[0]:.2f}%), a tenth masked {n[4]} ({100*n[4]/n[0]:.2f}%)")
 report("prediction", P); report("all masked", P, True)
 if R: report("reference", R); report("ref. all", R, True)
+def watch(name):
+    """Share of the genes of each kind that the masked genome hides; whatever set they were sorted into."""
+    W = [l.rstrip("\n").split("\t") for l in open(__file__.rsplit("/", 1)[0] + "/watch.tsv") if l[0] != "#"]
+    name = next((w[1][1:] for w in W if w[0] == name and w[1][0] == "="), name)
+    for _, k, x in (w for w in W if w[0] == name and w[1][0] != "="):
+        v = []
+        for g in ex:
+            if re.fullmatch(x, g): L = sum(e - b for _, b, e in ex[g]); v.append((sum(int((P[q][b:e] > 0).sum()) for q, b, e in ex[g]) / L, L, g))
+        v.sort(reverse=True)
+        if v: print(f"watch      {k:<22}{len(v):>4} genes: masked {100*sum(s*L for s, L, _ in v)/sum(L for _, L, _ in v):6.2f}%; half masked {sum(s >= .5 for s, _, _ in v)}: {' '.join(f'{g}={100*s:.0f}%' for s, _, g in v[:8] if s >= .5)}")
+if a.watch: watch(a.watch)
 if a.families:
     for g, v in ex.items():
         if kind[g] == "host":

@@ -18,5 +18,5 @@ mkdir -p "$OUT"
 /usr/bin/time -f "wall %E, cpu %U s, peak memory %M kB" "$BIN" -g "$G" -o "$OUT/$NAME" --force --no-masked "$@" > "$OUT/$NAME.log" 2>&1 || { tail -5 "$OUT/$NAME.log"; exit 1; }
 { tail -1 "$OUT/$NAME.log"
   python3 "$ROOT/eval/evaluate.py" --genome "$G" --truth $T --pred "$OUT/$NAME.gff3" --cds "$C" --json "$OUT/$NAME.json"
-  python3 "$ROOT/eval/cds.py" "$G" "${C%.host.bed}.bed" "$OUT/$NAME.gff3"
+  python3 "$ROOT/eval/cds.py" "$G" "${C%.host.bed}.bed" "$OUT/$NAME.gff3" --watch "${NAME/#hs1_*/hs1}"
   python3 "$ROOT/eval/library_eval.py" --curated "$L" --pred "$OUT/$NAME.library.fasta" --threads 6; } | tee "$OUT/$NAME.eval"

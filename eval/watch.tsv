@@ -1,0 +1,21 @@
+# Genes that must stay visible, by kind: benchmark, kind, names (regular expression)
+hs1	zinc fingers	(ZNF|ZFP|ZSCAN|ZKSCAN|ZBTB|PRDM)\d.*
+hs1	polyubiquitin	UBB|UBC
+hs1	tamed transposons	CENPB|PEG10|RTL\d\w*|LDOC1|TIGD\d|JRKL?|POGK|POGZ|ZBED\d|THAP9|HARBI1|PGBD\d|ZSWIM\d|EPM2AIP1|FAM200[AC]|NYNRIN|ARC|PNMA\w+
+hs1	enzymes and chromatin	TERT|PIF1|RNASEH1|APEX\d|CBX\d
+hs1	duplicated families	NBPF\d+\w*|ANKRD\d+\w*|TRIM\d+\w*|NPIP\w+|FAM90A\w+|NUTM2\w+|GOLGA\w+|USP17L\w+|PRAMEF\w+|MAGE\w+|OR\d+\w+
+hs1	repeated units	MUC\d+\w*|FLG\d?|HRNR|TCHH|LPA|COL\d+A\d+|SPRR\w+|KRTAP\S+
+hg38	=hs1
+dm6	polyubiquitin	Ubi-p\w+|CG11700
+dm6	repeated units	Muc\w+|resilin|lcs|dy|Sgs\d+|Pif2
+dm6	gene arrays	Ste.*|Ssl|Sdic\w+|sw|His\S+
+dm6	tamed transposons	Gagr|CG9839|CG13151|CG7492|CG4570|Arc[12]|cag|pre-mod.*
+dm6	enzymes and chromatin	Pif1|rnh1|Rrp1|Pc|Su\(var\)205|HP1\w|rhi
+ce11	polyubiquitin	ubq-\d
+ce11	repeated units	col-\d+|dpy-\d+|rol-\d+|msp-\d+
+ce11	enzymes and chromatin	trt-1|pif-1|rnh-1.*|exo-3|hpl-\d
+tair	polyubiquitin	AT4G05320|AT5G20620|AT5G03240|AT4G02890|AT4G05050|AT5G37640
+tair	gene arrays	AT5G36(3[1-9]|[45]\d|6[0-6])\d
+tair	tamed transposons	AT4G15090|AT3G22170|AT3G42170|AT3G63270
+tair	enzymes and chromatin	AT5G16850|AT5G17690
+rice	polyubiquitin	LOC_Os06g46770|LOC_Os02g06640|LOC_Os04g53620
