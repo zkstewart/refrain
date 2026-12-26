@@ -44,7 +44,7 @@ Get zebrafish, *Aedes aegypti*, Pacific oyster, *Puccinia*, *Chlamydomonas* and 
 
 ## 5. Small faults
 
-Consensus starts in `.out` count from 0, not 1; an unwritable output path is noticed only at the end of a run; `--min-confidence` does not reach rare elements; relatives' overlap is counted twice (library-2); a FASTA with old Mac line ends gives an empty result without an error; the stated minimum Rust version is too low.
+Consensus starts in `.out` count from 0, not 1; an unwritable output path is noticed only at the end of a run; relatives' overlap is counted twice (library-2); a FASTA with old Mac line ends gives an empty result without an error; the stated minimum Rust version is too low.
 
 ## Open
 

@@ -2,7 +2,7 @@
 //! Finds more loci than the run did, because the families given up on the way are not in its output.
 //! One line per model: whether it is kept, id, class, length, confidence, notes, places not yet explained.
 use rayon::prelude::*;
-use refrain::{align::*, codon::*, family::*, index::*, library, lowcopy, protein, satellites, seq::*, tandem, types::*};
+use refrain::{align::*, codon::*, family::*, index::*, library, lowcopy, ltr, protein, satellites, seq::*, tandem, types::*};
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -31,8 +31,9 @@ fn main() {
     for c in old { mask.set(c.iv); }
     let mut known = read("library");
     known.par_iter_mut().with_max_len(4).for_each(|m| m.domains = db.search(&m.cons, 1e-3, 1e6));
+    let pairs = ltr::find(&g, &f.sc, &tmask, &ltr::LtrOpts::default());
     let min = a.get(2).map_or(0.8, |x| x.parse().unwrap());
-    let (yes, no) = lowcopy::propose(&f, &db, &mask, &tmask, &known, Codons::train(&g, &mask).as_ref(), min);
+    let (yes, no) = lowcopy::propose(&f, &db, &mask, &tmask, &known, &pairs, Codons::train(&g, &mask).as_ref(), min);
     for (k, v) in [("kept", yes), ("left out", no)] { for m in v {
         let at: Vec<String> = library::find(&f, &m.cons, Some(&tmask)).0.iter().filter(|c| mask.frac(c.iv) < 0.5).map(|c| { let (s, p) = g.local(c.iv.s); format!("{}:{p}-{}", g.names[s], p + c.iv.len()) }).collect();
         println!("{k}\t{}\t{}\t{}\t{:.3}\t{}\t{}", m.id, m.class, m.cons.len(), m.ev.confidence, m.ev.notes.join("; "), at.join(","));

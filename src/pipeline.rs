@@ -349,7 +349,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
     let (mut models, mut out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
     log.say(format!("{} families kept, {} left out as uncertain or host genes", models.len(), out.len()));
-    let (rare, more) = lowcopy::propose(&f, &db, &mask, &tmask, &models, codons.as_ref(), cfg.min_confidence);
+    let (rare, more) = lowcopy::propose(&f, &db, &mask, &tmask, &models, &els, codons.as_ref(), cfg.min_confidence);
     log.say(format!("{} rare elements from their proteins, {} loci left out as possible host genes", rare.len(), more.len()));
     out.extend(more);
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
