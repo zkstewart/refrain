@@ -366,7 +366,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     models.extend(sats);
     let mut annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
     let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, codons.as_ref());
-    log.say(format!("{n} stretches of families are host genes, {bp} bp released; {} families consist of nothing else", gone.len()));
+    log.say(format!("{n} stretches of families are host genes or duplicated blocks, {bp} bp released; {} families consist of nothing else", gone.len()));
     out.extend(gone);
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
     if let Some(m) = &codons {
