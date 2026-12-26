@@ -368,11 +368,17 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         let mut i = 0;
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
     }
-    let n = sats.len();
-    let sats = satellites::without_proteins(g, codons.as_ref(), &mut tandems, sats);
-    log.say(format!("{} satellite families left out as repetitive proteins or arrays of genes", n - sats.len()));
-    models.extend(sats);
+    models.extend(sats.iter().map(|x| x.model.clone()));
     let mut annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
+    // while families were sought, all that recurs was hidden, gene families too. Now more genes can teach
+    let genes = {
+        let mut m = tmask.clone();
+        for iv in annots.iter().map(|a| a.iv).chain(loose.iter().chain(&low).map(|a| a.iv)) { m.set(iv); }
+        Codons::train(g, &m)
+    };
+    let keep = satellites::judge(g, genes.as_ref(), &mut tandems, &sats);
+    log.say(format!("{} satellite families are repetitive proteins or arrays of genes", keep.iter().filter(|k| !**k).count()));
+    satellites::remove(&mut models, &mut annots, &keep);
     frames::spare(g, &tandems, &models, &mut annots);
     if let Some(m) = &codons {
         let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);
@@ -381,7 +387,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{} annotated pieces", annots.len()));
     let n = name_composites(&mut models, &annots, gc);
     if n > 0 { log.say(format!("{n} composite families named after their prevailing part")); }
-    let (n, bp) = frames::mark(g, codons.as_ref(), &annots, &mut [&mut tandems, &mut simple, &mut low]);
+    let (n, bp) = frames::mark(g, genes.as_ref(), &annots, &mut [&mut tandems, &mut simple, &mut low]);
     log.say(format!("{n} arrays, simple repeats and low-complexity regions belong to host genes, {bp} bp"));
     // short arrays are reported where no dispersed element accounts for them
     let r = output::Results { g, models: &models, annots: &annots, arrays: &tandems, simple: &simple, low: &low };

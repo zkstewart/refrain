@@ -97,11 +97,11 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Kin> {
     out
 }
 
-/// Leave out families whose arrays read as protein, and mark those arrays. One decision for all arrays
-/// of a unit: single zinc finger genes can fail the test, and single arrays of a true satellite pass it.
-/// Where only open frames speak for a protein, and in one place, there is no family either, but each
-/// array is on its own.
-pub fn without_proteins(g: &Genome, m: Option<&Codons>, arrays: &mut [Array], sats: Vec<Kin>) -> Vec<Model> {
+/// Tell which families stand, and mark the arrays of those that read as protein. One decision for all
+/// arrays of a unit: single zinc finger genes can fail the test, and single arrays of a true satellite
+/// pass it. Where only open frames speak for a protein, and in one place, there is no family either, but
+/// each array is on its own.
+pub fn judge(g: &Genome, m: Option<&Codons>, arrays: &mut [Array], sats: &[Kin]) -> Vec<bool> {
     let margin = m.map_or(0.0, |m| frames::margin(m, sats.len()));
     // a transposon in tandem arrays encodes protein, too
     let gene: Vec<(bool, bool)> = sats.par_iter().map(|x| {
@@ -113,7 +113,17 @@ pub fn without_proteins(g: &Genome, m: Option<&Codons>, arrays: &mut [Array], sa
     let mut free = vec![true; arrays.len()];
     for (x, (gene, out)) in sats.iter().zip(&gene) { for &i in &x.arrays { arrays[i].coding = *gene; free[i] = *out; } }
     arrays.par_iter_mut().zip(free).filter(|x| x.1).for_each(|(a, _)| a.coding |= frames::alone(g, m, a));
-    sats.into_iter().zip(gene).filter_map(|(x, (_, out))| (!out).then_some(x.model)).collect()
+    gene.into_iter().map(|x| !x.1).collect()
+}
+
+/// Remove the last `keep.len()` models that are not to be kept, and what they annotate.
+pub fn remove(models: &mut Vec<Model>, annots: &mut Vec<Annot>, keep: &[bool]) {
+    let first = models.len() - keep.len();
+    let mut n = first as u32;
+    let to: Vec<Option<u32>> = keep.iter().map(|k| k.then(|| { n += 1; n - 1 })).collect();
+    annots.retain_mut(|a| (a.model as usize) < first || to[a.model as usize - first].map(|i| a.model = i).is_some());
+    let mut i = 0;
+    models.retain(|_| { i += 1; i <= first || keep[i - 1 - first] });
 }
 
 #[cfg(test)]
@@ -164,7 +174,13 @@ mod tests {
         // without a codon model open frames have to do
         for m in [Some(&m), None] {
             let mut a = a.clone();
-            assert_eq!(without_proteins(&g, m, &mut a, f.clone()).len(), 1);
+            let keep = judge(&g, m, &mut a, &f);
+            assert_eq!(keep, f.iter().map(|x| x.arrays.len() < 24).collect::<Vec<_>>());
+            let mut models: Vec<Model> = [&f[0], &f[0], &f[1]].map(|x| x.model.clone()).to_vec();
+            let annot = |model| Annot { iv: Iv::new(0, 1), rev: false, model, ms: 0, me: 1, score: 0, div: 0.0, copy: 0, nest: 0 };
+            let mut v = vec![annot(0), annot(1), annot(2), annot(1)];
+            remove(&mut models, &mut v, &keep);
+            assert_eq!((models.len(), v.iter().map(|x| x.model).collect::<Vec<_>>()), (2, if keep[0] { vec![0, 1, 1] } else { vec![0, 1] }));
             // every array of the finger is marked, the dead ones too, and none of the satellite
             let marked: Vec<usize> = a.iter().filter(|x| x.coding).map(|x| g.seq_of(x.iv.s)).collect();
             assert_eq!(marked, (0..36).filter(|i| i % 3 != 0).collect::<Vec<_>>());
@@ -185,12 +201,12 @@ mod tests {
         let (g, m) = taught(&mut r, [vec![parts.concat()], parts].concat());
         let near = Genome::from_seqs(&[(String::new(), g.slice(g.bounds(g.offs[0])).to_vec())]);
         let far = Genome::from_seqs(&(1..9).map(|i| (i.to_string(), g.slice(g.bounds(g.offs[i])).to_vec())).collect::<Vec<_>>());
-        for (g, kept) in [(far, 1), (near, 0)] {
+        for (g, kept) in [(far, true), (near, false)] {
             let mut a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
             assert!(a.iter().all(|a| tandem::coding(&g, a)));
             let f = families(&g, &a);
             assert_eq!((f.len(), f[0].closed), (1, false));
-            assert_eq!(without_proteins(&g, Some(&m), &mut a, f).len(), kept);
+            assert_eq!(judge(&g, Some(&m), &mut a, &f), [kept]);
             assert!(a.iter().all(|a| !a.coding));
         }
     }
