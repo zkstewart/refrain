@@ -2,128 +2,297 @@
 //! three, and masking them hides the gene. A reading frame that follows the codon use of this genome
 //! tells them apart: inside the array, or running through it from one side to the other.
 
+use crate::align::*;
 use crate::codon::*;
+use crate::family::with_buf;
 use crate::seq::*;
 use crate::tandem::{self, Array};
 use crate::types::*;
 use rayon::prelude::*;
+use std::collections::HashSet;
 
 /// Sequence read on either side of an array.
 const REACH: u32 = 600;
-/// Arrays closer than this can belong to one gene.
-const GENE: u32 = 100_000;
+/// Bases beside an array that show whether it lies within a transposon.
+const BESIDE: u32 = 100;
+/// Middle part of an array in which its copies are compared.
+const PART: u32 = 20_000;
+/// Chance (as -ln) at which a satellite may be taken for a protein: 1 in 500, which is the share of
+/// satellites that the annotation can afford to lose.
+pub const RARE: f32 = 6.2;
+/// The same for single arrays, 1 in 20: a few bases more or less that are not masked cost little.
+const ODD: f32 = 3.0;
+/// Stop codons that genes gain, as a share of what chance brings: some of their relatives are dead.
+const DEAD: f64 = 0.2;
 
-/// Bases among `n` in a row that say something new: one unit, and what changed from copy to copy.
-fn fresh(a: &Array, n: f32) -> f32 { let p = a.period as f32; if n <= p { n } else { p + (n - p) * (3.0 * (1.0 - a.ident)).min(1.0) } }
-
-/// Whether copies follow each other at a distance of whole codons. The length of the unit says so, but
-/// that of a long unit can be off by one.
-fn whole(g: &Genome, a: &Array) -> bool {
-    let (x, p) = (g.slice(a.iv), a.period as usize);
-    let same = |d: usize| x.iter().zip(&x[d.min(x.len())..]).filter(|(a, b)| a == b).count() as f64 / x.len().saturating_sub(d).max(1) as f64;
-    p % 3 == 0 || p >= 10 && same(if p % 3 == 1 { p - 1 } else { p + 1 }) > same(p)
+/// The reading of frames in one genome: its codon use, and how sequence that is not coding scores by it.
+pub struct Reader {
+    m: Codons,
+    sc: Scoring,
+    /// units, by the best stretch in them
+    units: Null,
+    /// frames that run through an array, by the length of one round
+    across: Null,
+    /// units, by whether a frame is open all through: length, -ln of the chance
+    open: Vec<(f32, f32)>,
 }
 
-/// Share of the score of `n` bases of one frame that counts. Without `whole` codons in the unit each copy
-/// is read in another frame, which no repetitive protein does, so that only one copy can be a gene.
-fn weight(a: &Array, whole: bool, n: f32) -> f32 { if n <= a.period as f32 { 1.0 } else if whole { fresh(a, n) / n } else { a.period as f32 / n } }
+/// Scores of sequence that is not coding: length, score that 5 % reach, mean excess of those.
+struct Null(Vec<(f32, f32, f32)>);
 
-/// Score units by which chance hits become e times rarer.
-fn slope(m: &Codons) -> f32 { ((m.sure - m.likely) / 5f32.ln()).max(0.5) }
+/// Place of `p` among sorted lengths, on a logarithmic scale: index of the next one, and share of it.
+fn place(v: impl Iterator<Item = f32>, p: usize) -> (usize, f32) {
+    let v: Vec<f32> = v.map(f32::ln).collect();
+    let i = v.partition_point(|&x| x < (p as f32).ln()).clamp(1, v.len() - 1);
+    (i, (((p as f32).ln() - v[i - 1]) / (v[i] - v[i - 1])).clamp(0.0, 1.0))
+}
 
-/// How far the best of `n` units may exceed what one array in a hundred reaches, so that one genome in
-/// ten holds a unit that does better by chance.
-pub fn margin(m: &Codons, n: usize) -> f32 { slope(m) * (n as f32 / 10.0).max(1.0).ln() }
+impl Null {
+    fn new(v: impl Iterator<Item = (usize, Vec<f32>)>) -> Null {
+        Null(v.map(|(p, mut v)| {
+            v.sort_unstable_by(|a, b| b.total_cmp(a));
+            let (top, q) = (&v[..v.len() / 20], v[v.len() / 20]);
+            (p as f32, q, (top.iter().map(|x| x - q).sum::<f32>() / top.len() as f32).max(0.1))
+        }).collect())
+    }
 
-/// Codon evidence of an array, less the score that one in a hundred of its size reaches by chance:
-/// that of its best stretch, and that of a frame which runs through it. The second counts what lies
-/// on both sides up to the next element (`other`), but not the score of further arrays (`tandem`).
-fn read(g: &Genome, m: &Codons, a: &Array, masks: Option<(&Mask, &Mask)>) -> f32 {
-    let b = g.bounds(a.iv.s);
-    let w = Iv::new(a.iv.s.saturating_sub(REACH).max(b.s), a.iv.e.saturating_add(REACH).min(b.e));
-    let mut x = g.slice(w).to_vec();
+    /// Chance (as -ln) that `p` bases which are not coding score this high.
+    fn chance(&self, p: usize, score: f32) -> f32 {
+        let (i, t) = place(self.0.iter().map(|x| x.0), p);
+        let (a, b) = (self.0[i - 1], self.0[i]);
+        let (q, excess) = (a.1 + t * (b.1 - a.1), a.2 + t * (b.2 - a.2));
+        (20f32.ln() + (score - q) / excess - (p as f32 / self.0[self.0.len() - 1].0).max(1.0).ln()).max(0.0)
+    }
+}
+
+/// Best stretch of at most one round of a unit. A pair of codons counts once in it, because units that
+/// are repeats themselves have only one chance, too.
+fn round(m: &Codons, unit: &[u8]) -> f32 {
+    let (p, far) = (unit.len(), unit.len() / 3);
+    let mut best = 0f32;
+    for u in [unit.to_vec(), revcomp(unit)] { for f in 0..3 {
+        let x: Vec<u8> = u.iter().cycle().skip(f).take(2 * p + 3 - f).copied().collect();
+        let v: Vec<(usize, f32)> = (3..x.len().saturating_sub(2)).step_by(3).map(|i| (pack(&x[i - 3..i + 3]), m.pair(&x[i - 3..i + 3]))).collect();
+        let mut last = vec![0; 4097];
+        // one more than where the pair was before
+        let before: Vec<usize> = v.iter().enumerate().map(|(i, c)| std::mem::replace(&mut last[c.0], i + 1)).collect();
+        for s in (0..v.len().min(far + 1)).filter(|&s| v[s].1 > 0.0) {
+            let mut run = 0f32;
+            for i in s..(s + far).min(v.len()) {
+                if before[i] <= s { run += v[i].1; }
+                if run <= 0.0 { break; }
+                best = best.max(run);
+            }
+        }
+    } }
+    best
+}
+
+/// Bases as a number; all codon pairs with ambiguous bases share one.
+fn pack(w: &[u8]) -> usize { if w.iter().any(|&b| b > 3) { 1 << (2 * w.len()) } else { w.iter().fold(0, |h, &b| h << 2 | b as usize) } }
+
+/// Of each base of an array the one a copy before, if they align.
+fn before(x: &[u8], period: usize, sc: &Scoring) -> Vec<Option<usize>> {
+    let mut o = vec![None; x.len()];
+    let same = |d: usize| x.iter().zip(&x[d..]).filter(|(a, b)| a == b).count() as f64 / (x.len() - d) as f64;
+    // the length of a long unit can be off by one
+    let d = [period, period - 1, period + 1].into_iter().take(if period < 10 { 1 } else { 3 }).fold((0.0, period), |b, d| { let s = same(d); if s > b.0 { (s, d) } else { b } }).1;
+    let (q, t) = (&x[..x.len() - d], &x[d..]);
+    let a = with_buf(|b| { b.drift = (d / 2).max(1); let a = align_at(q, t, q.len() / 2, q.len() / 2, sc, b, true); b.drift = usize::MAX / 4; a });
+    let (mut i, mut j) = (a.qs, a.ts);
+    for &(op, n) in &a.ops {
+        let n = n as usize;
+        if op == Op::M { for k in 0..n { o[d + j + k] = Some(i + k); } }
+        if op != Op::D { i += n; }
+        if op != Op::I { j += n; }
+    }
+    o
+}
+
+/// Base `k` of a codon packed into a number, and the codon on the other strand.
+fn at(c: usize, k: usize) -> usize { c >> (2 * k) & 3 }
+fn turn(c: usize) -> usize { 63 - (at(c, 0) << 4 | at(c, 1) << 2 | at(c, 2)) }
+fn halts(c: usize) -> bool { matches!(c, 48 | 50 | 56) }
+
+/// Codons that differ from the copy before in arrays of one unit: frame (0-2 on this strand, 3-5 on the
+/// other), codon before, codon now. Each array has its own. What was seen before in the same column of
+/// the unit, or in the same surroundings in another array, is an old change that was copied.
+struct Changes { v: Vec<Vec<(usize, usize, usize)>>, from: [f64; 4], to: [[f64; 4]; 4] }
+
+impl Changes {
+    fn new(g: &Genome, arrays: &[&Array], sc: &Scoring) -> Changes {
+        let mut o = Changes { v: vec![], from: [0.0; 4], to: [[0.0; 4]; 4] };
+        let mut known = HashSet::new();
+        for a in arrays {
+            let cut = a.iv.len().saturating_sub(PART);
+            let x = g.slice(Iv::new(a.iv.s + cut / 2, a.iv.e - (cut - cut / 2)));
+            let mut v = vec![];
+            if a.unit.len() >= 3 && x.len() >= 2 * a.unit.len() {
+                let old = before(x, a.unit.len(), sc);
+                let mut col: Vec<usize> = (0..x.len()).collect();
+                for i in 0..x.len() { if let Some(j) = old[i] { col[i] = col[j]; } }
+                let mut seen = HashSet::new();
+                for i in 6..x.len().saturating_sub(8) {
+                    let Some(j) = old[i] else { continue };
+                    if x[j] < 4 { o.from[x[j] as usize] += 1.0; }
+                    let (c, n, w) = (pack(&x[j..j + 3]), pack(&x[i..i + 3]), pack(&x[i - 6..i + 9]));
+                    if c == n || c > 63 || w >> 30 > 0 || (i - j) % 3 != 0 || (1..3).any(|k| old[i + k] != Some(j + k)) { continue; }
+                    if !seen.insert((col[i], n)) || !known.insert(w.min(pack(&revcomp(&x[i - 6..i + 9])))) { continue; }
+                    for k in 0..3 { if at(c, k) != at(n, k) { o.to[at(c, k)][at(n, k)] += 1.0; } }
+                    v.push((i % 3, c, n));
+                    v.push((3 + i % 3, turn(c), turn(n)));
+                }
+            }
+            o.v.push(v);
+        }
+        o
+    }
+
+    /// How often a codon that changes in as many bases as this one becomes a stop codon, given how often
+    /// each base turned into each other. By strand, codon before and codon now.
+    fn risks(&self) -> [Vec<f64>; 2] {
+        let mean = (self.to.iter().flatten().sum::<f64>() + 1.0) / (self.from.iter().sum::<f64>() + 1.0);
+        // five changes of the usual kind stand for each base where few were seen; transitions are twice as frequent
+        let rate = |a: usize, b: usize| (self.to[a][b] + if a.abs_diff(b) == 2 { 2.5 } else { 1.25 }) / (self.from[a] + 5.0 / mean);
+        let r: Vec<f64> = (0..16).map(|i| rate(i >> 2, i & 3)).collect();
+        [false, true].map(|rev| (0..4096).map(|i| {
+            let far = |x: usize| (0..3).filter(move |&k| at(i >> 6, k) != at(x, k));
+            let odds = |x: usize| far(x).map(|k| { let (a, b) = (at(i >> 6, k), at(x, k)); r[if rev { 15 - (a << 2 | b) } else { a << 2 | b }] }).product::<f64>();
+            let like = (0..64).filter(|&x| far(x).count() == far(i & 63).count());
+            let (all, bad) = like.fold((0.0, 0.0), |s, x| (s.0 + odds(x), s.1 + if halts(x) { odds(x) } else { 0.0 }));
+            (bad / all).min(0.9)
+        }).collect())
+    }
+
+    /// How much more likely the changes are in genes than by chance, as a logarithm. In genes, they make
+    /// few stop codons. Each array may keep any frame, or be dead.
+    fn kept(&self) -> f32 {
+        let r = self.risks();
+        self.v.iter().map(|v| {
+            let mut s = [0f64; 6];
+            for &(f, c, n) in v { let e = r[f / 3][c << 6 | n]; s[f] += if halts(n) { DEAD.ln() } else { ((1.0 - DEAD * e) / (1.0 - e)).ln() }; }
+            (0.5 + s.into_iter().fold(f64::MIN, f64::max).exp() / 12.0).ln()
+        }).sum::<f64>() as f32
+    }
+}
+
+/// Median of a property of arrays, by their bases.
+fn median(arrays: &[&Array], f: impl Fn(&Array) -> f32 + Sync) -> f32 {
+    let mut v: Vec<(f32, u64)> = arrays.par_iter().map(|a| (f(a), a.iv.len() as u64)).collect();
+    v.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+    let (all, mut n) = (v.iter().map(|x| x.1).sum::<u64>(), 0);
+    v.iter().find(|x| { n += x.1; 2 * n >= all }).map_or(0.0, |x| x.0)
+}
+
+/// Whether most of what the arrays of a unit cover has a long open frame.
+pub fn open(g: &Genome, arrays: &[&Array]) -> bool { median(arrays, |a| tandem::coding(g, a) as u8 as f32) > 0.0 }
+
+impl Reader {
+    /// Learn codon use from what `mask` leaves. `None` when there is too little to learn from.
+    pub fn new(g: &Genome, mask: &Mask) -> Option<Reader> {
+        let m = Codons::train(g, mask)?;
+        // the rhythm of an exon can reach beyond the part that scores; compact genomes have little else
+        let (side, w) = [REACH as usize, W, 0].into_iter().map(|side| (side, m.silent(g, mask, side))).find(|w| w.1.len() >= 1000)?;
+        // long units are made of windows that follow each other
+        let unit = |p: usize, i: usize| -> Vec<u8> { (i..i + p.div_ceil(W)).flat_map(|k| &w[k % w.len()][side..side + W]).take(p).copied().collect() };
+        let long = [12, 25, 50, 100, W, 2 * W, 4 * W, 8 * W];
+        let free = |x: Vec<u8>| [revcomp(&x), x].iter().any(|x| (0..3).any(|f| (0..x.len() / 3).all(|k| !stop(&[0, 1, 2].map(|j| x[(f + 3 * k + j) % x.len()])))));
+        Some(Reader {
+            units: Null::new(long.into_iter().map(|p| (p, (0..w.len()).into_par_iter().map(|i| round(&m, &unit(p, i))).collect()))),
+            across: Null::new(long.into_iter().filter(|&p| p <= W).map(|p| (p, w.par_iter().map(|x| through(&m, x.to_vec(), side, side + p, p, &[])).collect()))),
+            open: long.into_iter().map(|p| { let n = (0..w.len()).into_par_iter().filter(|&i| free(unit(p, i))).count(); (p as f32, -((n + 1) as f32 / (w.len() + 1) as f32).ln()) }).collect(),
+            sc: Scoring::new(0.18, g.gc()), m
+        })
+    }
+
+    /// How surely the unit of these arrays is coding by its codons (-ln of the chance). They count once,
+    /// because copies say nothing new about them.
+    fn codons(&self, g: &Genome, arrays: &[&Array]) -> f32 {
+        median(arrays, |a| { let u = if a.unit.is_empty() { g.slice(a.iv) } else { &a.unit }; self.units.chance(u.len(), round(&self.m, u)) })
+    }
+
+    /// How surely arrays of one unit are a repetitive protein or an array of genes (-ln of the chance).
+    /// Where most have long open frames, those count: that the unit has one, and that copies changed and kept it.
+    pub fn protein(&self, g: &Genome, arrays: &[&Array]) -> f32 {
+        let codons = self.codons(g, arrays);
+        if !open(g, arrays) { return codons; }
+        let unit = median(arrays, |a| { let (i, t) = place(self.open.iter().map(|x| x.0), a.unit.len()); self.open[i - 1].1 + t * (self.open[i].1 - self.open[i - 1].1) });
+        codons + (unit + Changes::new(g, arrays, &self.sc).kept()).max(0.0)
+    }
+
+    /// Whether an array belongs to a gene: a protein by itself, or part of an exon. Exons end where the
+    /// next element (`other`) begins; further arrays (`tandem`) may lie in them but do not count.
+    fn gene(&self, g: &Genome, a: &Array, other: &Mask, tandem: &Mask) -> bool {
+        if self.protein(g, &[a]) >= ODD { return true; }
+        let b = g.bounds(a.iv.s);
+        let w = Iv::new(a.iv.s.saturating_sub(REACH).max(b.s), a.iv.e.saturating_add(REACH).min(b.e));
+        let (s, e) = ((a.iv.s - w.s) as usize, (a.iv.e - w.s) as usize);
+        let mut x = g.slice(w).to_vec();
+        for (i, b) in x.iter_mut().enumerate() { if (i < s || i >= e) && other.get(w.s as usize + i) { *b = N; } }
+        let skip: Vec<bool> = (w.s..w.e).map(|i| tandem.get(i as usize)).collect();
+        self.across.chance(a.period as usize, through(&self.m, x, s, e, a.period as usize, &skip)) >= ODD
+    }
+}
+
+/// Score of the best frame that runs through an array (`s` to `e`): one round of it, and the best that
+/// follows on both sides, without what `skip` marks there.
+fn through(m: &Codons, mut x: Vec<u8>, mut s: usize, mut e: usize, period: usize, skip: &[bool]) -> f32 {
     let n = x.len();
-    let (mut s, mut e) = ((a.iv.s - w.s) as usize, (a.iv.e - w.s) as usize);
     let halt = |c: &[u8]| stop(c) || c.iter().any(|&b| b > 3);
-    let (mut best, whole) = (0f32, whole(g, a));
+    let mut best = 0f32;
     for rev in [false, true] {
         if rev { x = revcomp(&x); (s, e) = (n - e, n - s); }
         // score of the codon at `i`, given the one before it
         let codon = |i: usize| if i >= 3 { m.pair(&x[i - 3..i + 3]) } else { 0.0 };
-        let hidden = |k: &Mask, i: usize| { let at = |i: usize| w.s as usize + if rev { n - 1 - i } else { i }; k.get(at(i)) || k.get(at(i + 2)) };
+        let old = |i: usize| skip.get(if rev { n - 1 - i } else { i }) == Some(&true);
         for f in 0..3 {
             let first = s + (f + 3 - s % 3) % 3;
-            let (mut sum, mut run, mut from, mut open) = (0f32, 0f32, first, true);
-            let mut i = first;
-            while i + 3 <= e {
-                let v = codon(i);
-                sum += v;
-                run += v;
-                open &= !halt(&x[i..i + 3]);
-                i += 3;
-                if run <= 0.0 { run = 0.0; from = i; } else { best = best.max(run * weight(a, whole, (i - from) as f32)); }
-            }
-            let (Some((other, tandem)), true) = (masks, open && i > first) else { continue };
+            let end = first + e.saturating_sub(first) / 3 * 3;
+            if end == first || x[first..end].chunks(3).any(halt) { continue; }
+            let inside = (first..end).step_by(3).map(codon).sum::<f32>() * (period as f32 / (end - first) as f32).min(1.0);
             let side = |v: &mut dyn Iterator<Item = usize>| {
                 let (mut c, mut top) = (0f32, 0f32);
-                for j in v { if halt(&x[j..j + 3]) || hidden(other, j) { break; } if !hidden(tandem, j) { c += codon(j); top = top.max(c); } }
+                for j in v { if halt(&x[j..j + 3]) { break; } if !old(j) && !old(j + 2) { c += codon(j); top = top.max(c); } }
                 top
             };
-            let (l, r) = (side(&mut (f..first).step_by(3).rev()), side(&mut (i..n.saturating_sub(2)).step_by(3)));
-            best = best.max(l + sum * weight(a, whole, (i - first) as f32) + r);
+            best = best.max(side(&mut (f..first).step_by(3).rev()) + inside + side(&mut (end..n.saturating_sub(2)).step_by(3)));
         }
     }
-    // `sure` is what 1 % of windows of 200 bases reach
-    best - m.sure - slope(m) * (fresh(a, a.iv.len() as f32) / 200.0).max(1.0).ln()
+    best
 }
 
-/// Share of the bases of arrays that lie in those for which `f` holds.
-fn share(arrays: &[&Array], f: impl Fn(&Array) -> bool) -> f64 {
-    let sum = |v: &mut dyn Iterator<Item = &&Array>| v.map(|a| a.iv.len() as f64).sum::<f64>();
-    sum(&mut arrays.iter().filter(|a| f(a))) / sum(&mut arrays.iter()).max(1.0)
-}
-
-/// Whether the arrays of a unit are a repetitive protein or an array of genes: most of their bases lie
-/// in arrays whose codons say so by more than `margin`. Where most of them can belong to one gene, a long
-/// open frame that likely codons support is enough. Satellites with a frame that stays open by chance
-/// exist, but in many places.
-pub fn protein(g: &Genome, m: Option<&Codons>, arrays: &[&Array], margin: f32) -> bool {
-    let Some(m) = m else { return share(arrays, |a| tandem::coding(g, a)) >= 0.5 };
-    let codons = |a: &Array| read(g, m, a, None);
-    if share(arrays, |a| codons(a) >= margin) >= 0.5 { return true; }
-    let Some(top) = arrays.iter().max_by_key(|a| (a.iv.len(), a.iv.s)).map(|a| a.iv) else { return false };
-    share(arrays, |a| g.seq_of(a.iv.s) == g.seq_of(top.s) && a.iv.s.max(top.s).saturating_sub(a.iv.e.min(top.e)) < GENE) >= 0.5
-        && share(arrays, |a| tandem::coding(g, a) && codons(a) >= m.likely - m.sure) >= 0.5
-}
-
-/// Whether an array is a repetitive protein by itself: a long open frame, and the codons agree.
-pub fn alone(g: &Genome, m: Option<&Codons>, a: &Array) -> bool { tandem::coding(g, a) && m.is_none_or(|m| read(g, m, a, None) >= 0.0) }
+/// Whether an array is a repetitive protein by itself: a long open frame, for which codons and changes
+/// speak rather than against it.
+pub fn alone(g: &Genome, r: Option<&Reader>, a: &Array) -> bool { tandem::coding(g, a) && r.is_none_or(|r| r.codons(g, &[a]) + Changes::new(g, &[a], &r.sc).kept() > 0.0) }
 
 /// Drop annotated pieces that lie on arrays of repetitive proteins. The units also turn up at the ends of
 /// families that grew from the rest of such genes, and in satellites that resemble them. What the model
-/// encodes there tells a transposon with repeats in its own protein. `like` is what else resembled their
-/// units, where only families of unknown nature give way.
-pub fn spare(g: &Genome, arrays: &[Array], like: &Mask, models: &[Model], annots: &mut Vec<Annot>) {
+/// encodes there tells a transposon with repeats in its own protein.
+pub fn spare(g: &Genome, arrays: &[Array], models: &[Model], annots: &mut Vec<Annot>) {
     let mut genes = Mask::new(g.span());
     for a in arrays.iter().filter(|a| a.coding) { genes.set(a.iv); }
-    annots.retain(|a| {
-        let m = &models[a.model as usize];
-        genes.frac(a.iv) <= 0.5 && (m.class != "Unknown" || like.frac(a.iv) <= 0.5)
-            || m.domains.iter().any(|d| !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown") && d.bits >= 20.0 && d.s < a.me && a.ms < d.e)
-    });
+    annots.retain(|a| genes.frac(a.iv) <= 0.5 || models[a.model as usize].domains.iter().any(|d| !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown") && d.bits >= 20.0 && d.s < a.me && a.ms < d.e));
 }
 
 /// Mark what belongs to host genes among sequence that no family (`annots`) accounts for. Returns the
 /// number of arrays marked and their bases.
-pub fn mark(g: &Genome, m: Option<&Codons>, annots: &[Annot], sets: &mut [&mut Vec<Array>]) -> (usize, u64) {
+pub fn mark(g: &Genome, r: Option<&Reader>, annots: &[Annot], sets: &mut [&mut Vec<Array>]) -> (usize, u64) {
     let (mut other, mut tandem) = (Mask::new(g.span()), Mask::new(g.span()));
     for a in annots { other.set(a.iv); }
     for a in sets.iter().flat_map(|v| v.iter()) { tandem.set(a.iv); }
+    // what lies between two pieces of transposons is a part of them, whether it reads as protein or not
+    let within = |a: &Array| {
+        let b = g.bounds(a.iv.s);
+        let (mut s, mut e) = (a.iv.s, a.iv.e);
+        while s > b.s && tandem.get(s as usize - 1) { s -= 1; }
+        while e < b.e && tandem.get(e as usize) { e += 1; }
+        other.frac(Iv::new(s.saturating_sub(BESIDE).max(b.s), s)) > 0.5 && other.frac(Iv::new(e, e.saturating_add(BESIDE).min(b.e))) > 0.5
+    };
     sets.iter_mut().map(|v| v.par_iter_mut().map(|a| {
         // microsatellites that change length by other than whole codons do not last in exons, but they
         // often begin where an exon ends
-        if other.frac(a.iv) > 0.5 || a.period < 10 && a.period % 3 != 0 { return (0, 0); }
-        a.coding |= tandem::coding(g, a) || m.is_some_and(|m| read(g, m, a, Some((&other, &tandem))) >= 0.0);
+        if other.frac(a.iv) > 0.5 || a.period < 10 && a.period % 3 != 0 || !a.coding && within(a) { return (0, 0); }
+        a.coding |= tandem::coding(g, a) || r.is_some_and(|r| r.gene(g, a, &other, &tandem));
         if a.coding { (1, a.iv.len() as u64) } else { (0, 0) }
     }).reduce(|| (0, 0), |x, y| (x.0 + y.0, x.1 + y.1))).fold((0, 0), |x, y| (x.0 + y.0, x.1 + y.1))
 }
@@ -133,10 +302,10 @@ pub(crate) mod tests {
     use super::*;
     use crate::codon::tests::gene;
 
-    /// The given pieces, each as a sequence of its own, and codon use learned from other genes.
-    pub fn taught(r: &mut Rng, pieces: Vec<Vec<u8>>) -> (Genome, Codons) {
+    /// The given pieces, each as a sequence of its own, and what other genes teach.
+    pub fn taught(r: &mut Rng, pieces: Vec<Vec<u8>>) -> (Genome, Reader) {
         let g = Genome::from_seqs(&[("genes".into(), (0..100).flat_map(|_| [gene(r, 400), r.seq(5000)].concat()).collect())]);
-        let m = Codons::train(&g, &Mask::new(g.span())).unwrap();
+        let m = Reader::new(&g, &Mask::new(g.span())).unwrap();
         (Genome::from_seqs(&pieces.into_iter().enumerate().map(|(i, x)| (format!("c{i}"), x)).collect::<Vec<_>>()), m)
     }
     /// The array that fills sequence `i` from `s` on.
@@ -144,7 +313,13 @@ pub(crate) mod tests {
         let o = g.offs[i] + s;
         Array { iv: Iv::new(o, o + len), period: unit.len() as u32, unit: unit.to_vec(), copies: len as f32 / unit.len().max(1) as f32, ident, score: 0, coding: false }
     }
-    fn marked(g: &Genome, m: Option<&Codons>, a: Array) -> bool { let mut v = vec![a]; mark(g, m, &[], &mut [&mut v]); v[0].coding }
+    /// Copies of a unit in which one codon of six is another one from `new`.
+    fn vary(r: &mut Rng, u: &[u8], n: usize, new: impl Fn(&mut Rng) -> Vec<u8>) -> Vec<u8> {
+        (0..n).flat_map(|_| u.chunks(3).flat_map(|c| if r.below(6) == 0 { new(r) } else { c.to_vec() }).collect::<Vec<_>>()).collect()
+    }
+    /// Random sequence without stop codons in its first frame, also when repeated.
+    pub fn open_unit(r: &mut Rng, n: usize) -> Vec<u8> { loop { let u = r.seq(n); if !u.chunks(3).any(stop) { break u; } } }
+    fn annot(iv: Iv) -> Annot { Annot { iv, rev: false, model: 0, ms: 0, me: iv.len(), score: 0, div: 0.0, copy: 0, nest: 0 } }
 
     #[test]
     fn repeats_inside_exons_are_marked() {
@@ -157,36 +332,60 @@ pub(crate) mod tests {
         let alone = [&r.seq(180)[..], &cag, &r.seq(180)].concat();
         let t = [&left[..], &[3; 30], &right].concat();
         let (g, m) = taught(&mut r, vec![revcomp(&inside), inside, behind, alone, t]);
-        let at = |i, s, unit: &[u8]| marked(&g, Some(&m), array(&g, i, s, 30, &encode(unit), 1.0));
-        assert_eq!([at(0, 180, b"CAG"), at(1, 180, b"CAG"), at(2, 241, b"CAG"), at(3, 180, b"CAG"), at(4, 180, b"T")], [true, true, false, false, false]);
-        // a family of repeats that accounts for the array has the last word
-        let a = array(&g, 1, 180, 30, &encode(b"CAG"), 1.0);
-        let annot = Annot { iv: a.iv, rev: false, model: 0, ms: 0, me: 30, score: 0, div: 0.0, copy: 0, nest: 0 };
-        let mut v = vec![a];
-        assert_eq!(mark(&g, Some(&m), &[annot], &mut [&mut v]), (0, 0));
-        assert!(!v[0].coding);
+        let marked = |i, s, unit: &[u8], annots: &[Annot]| { let mut v = vec![array(&g, i, s, 30, &encode(unit), 1.0)]; mark(&g, Some(&m), annots, &mut [&mut v]); v[0].coding };
+        assert_eq!([marked(0, 180, b"CAG", &[]), marked(1, 180, b"CAG", &[]), marked(2, 241, b"CAG", &[]), marked(3, 180, b"CAG", &[]), marked(4, 180, b"T", &[])], [true, true, false, false, false]);
+        // a family of repeats that accounts for the array has the last word, and so have two pieces on
+        // both sides of it, but not a piece on one
+        let at = |s: u32, e: u32| annot(Iv::new(g.offs[1] + s, g.offs[1] + e));
+        assert_eq!([&[at(180, 210)][..], &[at(100, 180), at(210, 300)], &[at(300, 390)]].map(|v| marked(1, 180, b"CAG", v)), [false, false, true]);
     }
 
     #[test]
-    fn identical_units_count_once() {
+    fn copies_of_a_unit_count_once() {
         let mut r = Rng(22);
-        // ten equal rounds of a gene of 76 codons, of a short one, and of sequence that is no gene
+        // equal rounds of a gene of 76 codons, of a short one, and of a long unit that repeats the short one
         let (long, short) = (gene(&mut r, 76), gene(&mut r, 8));
-        let open = loop { let u = r.seq(90); if !u.repeat(2).chunks(3).any(stop) { break u; } };
-        let (g, m) = taught(&mut r, vec![long.repeat(10), short.repeat(40), open.repeat(20), [&long[..], &[1]].concat().repeat(10)]);
-        let see = |i: usize, u: &[u8]| marked(&g, Some(&m), array(&g, i, 0, g.lens[i], u, 1.0));
-        assert_eq!([see(0, &long), see(1, &short), see(2, &open)], [true, false, false]);
-        // copies that differ and still keep to the frame add to the evidence
-        let mut a = array(&g, 0, 0, g.lens[0], &long, 1.0);
-        let same = read(&g, &m, &a, None);
-        a.ident = 0.8;
-        assert!(read(&g, &m, &a, None) > same + 10.0);
-        // the length of the unit may be off by one
-        let whole = read(&g, &m, &a, None);
-        a.period += 1;
-        assert!((read(&g, &m, &a, None) - whole).abs() < 1.0);
-        // a unit without whole codons is read in another frame every time
-        assert!(read(&g, &m, &array(&g, 3, 0, g.lens[3], &[&long[..], &[1]].concat(), 0.8), None) < whole - 10.0);
+        let (g, m) = taught(&mut r, vec![long.repeat(10), long.repeat(40), short.repeat(90), short.repeat(40)]);
+        let see = |i: usize, u: &[u8]| m.protein(&g, &[&array(&g, i, 0, g.lens[i], u, 1.0)]);
+        assert!(see(0, &long) > RARE && see(0, &long) == see(1, &long));
+        assert!(see(2, &short) < RARE && see(3, &short.repeat(10)) < RARE);
+    }
+
+    #[test]
+    fn changes_tell_a_kept_frame_from_a_lucky_one() {
+        let mut r = Rng(24);
+        let u = open_unit(&mut r, 90);
+        // copies change, in one array never to a stop codon
+        let kept = vary(&mut r, &u, 60, |r| open_unit(r, 3));
+        let lucky = vary(&mut r, &u, 60, |r| r.seq(3));
+        // the last array holds no more changes than one copy of them, however often it is repeated
+        let copied = lucky[..180].repeat(30);
+        let (g, m) = taught(&mut r, vec![kept, lucky, copied]);
+        let changes = |i: usize| Changes::new(&g, &[&array(&g, i, 0, g.lens[i], &u, 0.9)], &m.sc);
+        let kept = |i: usize| changes(i).kept();
+        assert!(kept(0) > 5.0 && kept(1) < 2.0 && kept(2) < 0.0, "{} {} {}", kept(0), kept(1), kept(2));
+        let n = [0, 1, 2].map(|i| changes(i).v[0].len() / 2);
+        assert!(n[0] > 500 && n[1] > 500 && n[2] < 100, "{n:?}");
+        // the length of a long unit may be off by one
+        assert!(Changes::new(&g, &[&array(&g, 0, 0, g.lens[0], &[&u[..], &[1]].concat(), 0.9)], &m.sc).kept() > 5.0);
+        // dead relatives do not outweigh arrays that keep the frame
+        let all: Vec<Array> = (0..9).map(|i| array(&g, (i > 2) as usize, 1800 * (i % 3), 1800, &u, 0.9)).collect();
+        assert!(Changes::new(&g, &all.iter().collect::<Vec<_>>(), &m.sc).kept() > 0.0);
+    }
+
+    #[test]
+    fn satellites_are_seldom_taken_for_proteins() {
+        let mut r = Rng(25);
+        // 500 units of whole codons, each repeated with changes over 6 kb
+        let units: Vec<Vec<u8>> = (0..500).map(|i| { let n = [24, 60, 171, 300][i % 4]; r.seq(n) }).collect();
+        let pieces = units.iter().map(|u| (0..6000 / u.len()).flat_map(|_| r.mutate(u, 0.05, 0.0)).collect()).collect();
+        let (g, m) = taught(&mut r, pieces);
+        let n = units.par_iter().enumerate().filter(|(i, u)| m.protein(&g, &[&array(&g, *i, 0, g.lens[*i], u, 0.95)]) >= RARE).count();
+        assert!(n <= 4, "{n} of 500");
+        // and genes seldom for satellites
+        let genes: Vec<Vec<u8>> = (0..100).map(|_| gene(&mut r, 100)).collect();
+        let g = Genome::from_seqs(&genes.iter().map(|u| (String::new(), u.repeat(4))).collect::<Vec<_>>());
+        assert!(genes.iter().enumerate().filter(|(i, u)| m.protein(&g, &[&array(&g, *i, 0, g.lens[*i], u, 1.0)]) >= RARE).count() >= 95);
     }
 
     #[test]
@@ -198,13 +397,10 @@ pub(crate) mod tests {
         a.coding = true;
         let dom = |class: &str| vec![Domain { name: "x".into(), class: class.into(), role: "RT".into(), s: 0, e: 300, rev: false, bits: 80.0, evalue: 1e-20, cover: 1.0 }];
         let model = |domains| Model { id: "m".into(), class: "Unknown".into(), cons: r.clone().seq(900), parts: vec![], domains, ev: Evidence::default(), period: None };
-        let models = [model(vec![]), model(dom("host")), model(dom("LTR/Gypsy")), Model { class: "SINE/tRNA".into(), ..model(vec![]) }];
-        let annot = |model: u32, s: u32, ms: u32| Annot { iv: Iv::new(g.offs[0] + s, g.offs[0] + s + 400), rev: false, model, ms, me: ms + 400, score: 0, div: 0.1, copy: 0, nest: 0 };
-        let all = vec![annot(0, 100, 0), annot(0, 900, 0), annot(1, 100, 0), annot(2, 100, 0), annot(2, 100, 400), annot(3, 900, 0)];
-        let left = |like: &Mask| { let mut v = all.clone(); spare(&g, &[a.clone()], like, &models, &mut v); v.iter().map(|x| (x.model, x.iv.s - g.offs[0], x.ms)).collect::<Vec<_>>() };
-        let mut like = Mask::new(g.span());
-        assert_eq!(left(&like), [(0, 900, 0), (2, 100, 0), (3, 900, 0)]);
-        like.set(Iv::new(g.offs[0] + 900, g.offs[0] + 1300));
-        assert_eq!(left(&like), [(2, 100, 0), (3, 900, 0)]);
+        let models = [model(vec![]), model(dom("host")), model(dom("LTR/Gypsy"))];
+        let annot = |model: u32, s: u32, ms: u32| Annot { model, ms, me: ms + 400, ..annot(Iv::new(g.offs[0] + s, g.offs[0] + s + 400)) };
+        let mut v = vec![annot(0, 100, 0), annot(0, 900, 0), annot(1, 100, 0), annot(2, 100, 0), annot(2, 100, 400)];
+        spare(&g, &[a.clone()], &models, &mut v);
+        assert_eq!(v.iter().map(|x| (x.model, x.iv.s - g.offs[0], x.ms)).collect::<Vec<_>>(), [(0, 900, 0), (2, 100, 0)]);
     }
 }

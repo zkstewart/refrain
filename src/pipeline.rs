@@ -150,13 +150,13 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     }
     let db = db;
 
-    // some transposons lie in tandem arrays; what the unit encodes tells
+    // some transposons and genes lie in tandem arrays; what the unit encodes tells
     let mut tandems = [&arrays[..], &loose].concat();
     tandems.sort_by_key(|a| a.iv);
     let mut sats = satellites::families(g, &tandems);
     sats.par_iter_mut().map(|x| &mut x.model).filter(|m| m.cons.len() >= 500).for_each(|m| {
         let two = m.cons.repeat(2);
-        if let Some((c, p, _)) = protein::classify(&db.search(&two, 1e-6, 1e6), m.cons.len()) { if c != "host" && c != "Unknown" && p >= 0.5 { m.class = c; m.ev.notes.push("transposon in tandem arrays".into()); } }
+        if let Some((c, p, _)) = protein::classify(&db.search(&two, 1e-3, 1e6), m.cons.len()) { if c != "Unknown" && p >= 0.5 { m.ev.notes.push(format!("{} in tandem arrays", if c == "host" { "gene" } else { "transposon" })); m.class = c; } }
     });
     log.say(format!("{} satellite families", sats.len()));
 
@@ -373,23 +373,20 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let label = |models: &[Model]| annotate::annotate(g, models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
     let mut annots = label(&models);
     // while families were sought, all that recurs was hidden, gene families too. Now more genes can teach
-    let genes = {
+    let reader = {
         let mut m = tmask.clone();
         for iv in annots.iter().map(|a| a.iv).chain(loose.iter().chain(&low).map(|a| a.iv)) { m.set(iv); }
-        Codons::train(g, &m)
+        frames::Reader::new(g, &m)
     };
-    let keep = satellites::judge(g, genes.as_ref(), &mut tandems, &sats);
-    let mut like = Mask::new(g.span());
+    let keep = satellites::judge(g, reader.as_ref(), &mut tandems, &sats);
     if keep.contains(&false) {
         log.say(format!("{} satellite families are repetitive proteins or arrays of genes", keep.iter().filter(|k| !**k).count()));
-        for a in annots.iter().filter(|a| a.model as usize >= n && !keep[a.model as usize - n]) { like.set(a.iv); }
         models.truncate(n);
         models.extend(sats.into_iter().zip(&keep).filter(|x| *x.1).map(|x| x.0.model));
         // part of what they covered belongs to other families
         annots = label(&models);
     }
-    frames::spare(g, &tandems, &like, &models, &mut annots);
-    drop(like);
+    frames::spare(g, &tandems, &models, &mut annots);
     if let Some(m) = &codons {
         let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);
         log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));
@@ -397,7 +394,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{} annotated pieces", annots.len()));
     let n = name_composites(&mut models, &annots, gc);
     if n > 0 { log.say(format!("{n} composite families named after their prevailing part")); }
-    let (n, bp) = frames::mark(g, genes.as_ref(), &annots, &mut [&mut tandems, &mut simple, &mut low]);
+    let (n, bp) = frames::mark(g, reader.as_ref(), &annots, &mut [&mut tandems, &mut simple, &mut low]);
     log.say(format!("{n} arrays, simple repeats and low-complexity regions belong to host genes, {bp} bp"));
     // short arrays are reported where no dispersed element accounts for them
     let r = output::Results { g, models: &models, annots: &annots, arrays: &tandems, simple: &simple, low: &low };

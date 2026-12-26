@@ -140,7 +140,10 @@ fn repetitive_genes_are_not_masked() {
     let d = dir("genes");
     let (g, o) = (d.join("g.fa"), d.join("out"));
     std::fs::write(&g, format!(">a\n{}\n", decode(&s))).unwrap();
-    assert!(run(&["-g", g.to_str().unwrap(), "-o", o.to_str().unwrap()]).status.success());
+    // a family that grew from such genes does not hide them either
+    let l = d.join("known.fa");
+    std::fs::write(&l, format!(">known#Unknown\n{}\n", decode(&unit.concat().repeat(3)))).unwrap();
+    assert!(run(&["-g", g.to_str().unwrap(), "-o", o.to_str().unwrap(), "--library", l.to_str().unwrap()]).status.success());
     let m = text(d.join("out.masked.fasta")).lines().nth(1).unwrap().as_bytes().to_vec();
     let hidden = |v: &[std::ops::Range<usize>]| v.iter().flat_map(|x| &m[x.clone()]).filter(|c| c.is_ascii_lowercase()).count() as f64 / v.iter().map(|x| x.len()).sum::<usize>() as f64;
     assert!(hidden(&genes) < 0.02 && hidden(&repeats) > 0.98, "{} {}", hidden(&genes), hidden(&repeats));

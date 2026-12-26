@@ -2,9 +2,8 @@
 //! relatives and of modest size are local tandem duplications and keep no family.
 
 use crate::align::Scoring;
-use crate::codon::Codons;
 use crate::family::*;
-use crate::frames;
+use crate::frames::{self, Reader, RARE};
 use crate::index::KmerIndex;
 use crate::seq::*;
 use crate::tandem::{self, Array};
@@ -100,18 +99,16 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Kin> {
 /// Tell which families stand, and mark the arrays of those that read as protein. One decision for all
 /// arrays of a unit: single zinc finger genes can fail the test, and single arrays of a true satellite
 /// pass it. Where few arrays lack a long open frame, open frames decide.
-pub fn judge(g: &Genome, m: Option<&Codons>, arrays: &mut [Array], sats: &[Kin]) -> Vec<bool> {
-    let margin = m.map_or(0.0, |m| frames::margin(m, sats.len()));
-    // a transposon in tandem arrays encodes protein, too
-    let gene: Vec<(bool, bool)> = sats.par_iter().map(|x| {
+pub fn judge(g: &Genome, r: Option<&Reader>, arrays: &mut [Array], sats: &[Kin]) -> Vec<bool> {
+    let gene: Vec<bool> = sats.par_iter().with_max_len(1).map(|x| {
         let v: Vec<&Array> = x.arrays.iter().map(|&i| &arrays[i]).collect();
-        let gene = x.model.class == "Satellite" && (frames::protein(g, m, &v, margin) || !x.closed && frames::protein(g, None, &v, 0.0));
-        (gene, gene || !x.closed)
+        // a transposon in tandem arrays encodes protein, too
+        x.model.class == "host" || x.model.class == "Satellite" && (!x.closed && frames::open(g, &v) || r.is_some_and(|r| r.protein(g, &v) >= RARE))
     }).collect();
     let mut free = vec![true; arrays.len()];
-    for (x, (gene, out)) in sats.iter().zip(&gene) { for &i in &x.arrays { arrays[i].coding = *gene; free[i] = *out; } }
-    arrays.par_iter_mut().zip(free).filter(|x| x.1).for_each(|(a, _)| a.coding |= frames::alone(g, m, a));
-    gene.into_iter().map(|x| !x.1).collect()
+    for (x, &gene) in sats.iter().zip(&gene) { for &i in &x.arrays { arrays[i].coding = gene; free[i] = gene || !x.closed; } }
+    arrays.par_iter_mut().zip(free).filter(|x| x.1).for_each(|(a, _)| a.coding |= frames::alone(g, r, a));
+    sats.iter().zip(gene).map(|(x, gene)| x.closed && !gene).collect()
 }
 
 #[cfg(test)]
@@ -141,11 +138,10 @@ mod tests {
     #[test]
     fn families_of_proteins_are_left_out() {
         use crate::codon::tests::gene;
-        use crate::frames::tests::taught;
+        use crate::frames::tests::{open_unit, taught};
         let mut r = Rng(31);
         // a unit of 40 codons in genes, some of them dead, and a satellite of the same length with an open frame
-        let finger = gene(&mut r, 40);
-        let open = loop { let u = r.seq(120); if !u.repeat(2).chunks(3).any(crate::codon::stop) { break u; } };
+        let (finger, open) = (gene(&mut r, 40), open_unit(&mut r, 120));
         let mut parts = vec![];
         for i in 0..36 {
             let u = if i % 3 == 0 { &open } else { &finger };
@@ -155,42 +151,52 @@ mod tests {
             parts.push([r.seq(400), if i % 2 == 0 { x } else { revcomp(&x) }, r.seq(400)].concat());
         }
         let (g, m) = taught(&mut r, parts);
-        let a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
+        let mut a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
         let f = families(&g, &a);
         assert_eq!(f.iter().map(|x| x.arrays.len()).max(), Some(24));
         assert_eq!(f.len(), 2);
-        // without a codon model open frames have to do
-        for m in [Some(&m), None] {
-            let mut a = a.clone();
-            let keep = judge(&g, m, &mut a, &f);
-            assert_eq!(keep, f.iter().map(|x| x.arrays.len() < 24).collect::<Vec<_>>());
-            // every array of the finger is marked, the dead ones too, and none of the satellite
-            let marked: Vec<usize> = a.iter().filter(|x| x.coding).map(|x| g.seq_of(x.iv.s)).collect();
-            assert_eq!(marked, (0..36).filter(|i| i % 3 != 0).collect::<Vec<_>>());
-        }
+        let keep = judge(&g, Some(&m), &mut a, &f);
+        assert_eq!(keep, f.iter().map(|x| x.arrays.len() < 24).collect::<Vec<_>>());
+        // every array of the finger is marked, the dead ones too, and none of the satellite
+        let marked: Vec<usize> = a.iter().filter(|x| x.coding).map(|x| g.seq_of(x.iv.s)).collect();
+        assert_eq!(marked, (0..36).filter(|i| i % 3 != 0).collect::<Vec<_>>());
     }
 
     #[test]
     fn open_frames_decide_where_few_arrays_lack_them() {
-        use crate::frames::tests::taught;
+        use crate::frames::tests::{open_unit, taught};
         let mut r = Rng(41);
-        // copies change, but never to a stop codon
-        let codon = |r: &mut Rng| loop { let c = r.seq(3); if !crate::codon::stop(&c) { break c; } };
-        let u: Vec<Vec<u8>> = (0..37).map(|_| codon(&mut r)).collect();
-        let array = |r: &mut Rng, stops: bool| {
-            let x: Vec<u8> = (0..20 * 37).flat_map(|k| if r.below(6) > 0 { u[k % 37].clone() } else if stops { r.seq(3) } else { codon(r) }).collect();
+        // copies change, but in some arrays never to a stop codon
+        let u: Vec<Vec<u8>> = (0..37).map(|_| open_unit(&mut r, 3)).collect();
+        let array = |r: &mut Rng, n: usize, stops: bool| {
+            let x: Vec<u8> = (0..n * 37).flat_map(|k| if r.below(6) > 0 { u[k % 37].clone() } else if stops { r.seq(3) } else { open_unit(r, 3) }).collect();
             [r.seq(400), x, r.seq(400)].concat()
         };
-        let open: Vec<Vec<u8>> = (0..8).map(|_| array(&mut r, false)).collect();
-        let closed: Vec<Vec<u8>> = (0..8).map(|_| array(&mut r, true)).collect();
-        for (parts, kept) in [(open.clone(), false), ([open, closed].concat(), true)] {
+        let open: Vec<Vec<u8>> = (0..8).map(|_| array(&mut r, 16, false)).collect();
+        let closed: Vec<Vec<u8>> = (0..14).map(|_| array(&mut r, 16, true)).collect();
+        let longest = array(&mut r, 24, false);
+        for (parts, kept) in [([&open[..], &[longest.clone()]].concat(), false), ([open, vec![longest], closed].concat(), true)] {
             let (g, m) = taught(&mut r, parts);
-            let mut a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
-            assert!(a.iter().filter(|a| tandem::coding(&g, a)).count() >= 8);
+            let a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
+            assert!(a.iter().filter(|a| tandem::coding(&g, a)).count() >= 9);
             let f = families(&g, &a);
             assert_eq!((f.len(), f[0].closed), (1, kept));
+            // an array that cannot be a protein lends its unit, although it is not the longest
+            assert_eq!(tandem::coding(&g, &a[f[0].arrays[0]]), !kept);
+            // so it is without a codon model, too
+            for m in [Some(&m), None] {
+                let mut a = a.clone();
+                assert_eq!(judge(&g, m, &mut a, &f), [kept]);
+                assert!(a.iter().all(|a| a.coding != kept));
+            }
+        }
+        // what the unit encodes settles it
+        let (g, m) = taught(&mut r, vec![array(&mut Rng(42), 90, true)]);
+        let mut a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
+        let mut f = families(&g, &a);
+        for (class, kept) in [("Satellite", true), ("host", false), ("DNA/hAT", true)] {
+            f[0].model.class = class.into();
             assert_eq!(judge(&g, Some(&m), &mut a, &f), [kept]);
-            assert!(a.iter().all(|a| a.coding != kept));
         }
     }
 }

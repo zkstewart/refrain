@@ -13,6 +13,8 @@ const STOP: f32 = -7.0;
 const PAIRS: usize = 4096;
 /// Classes of local GC content in which the rest of the genome is counted.
 const GCS: usize = 20;
+/// Window in which sequence that is not coding is scored.
+pub const W: usize = 200;
 
 pub struct Codons {
     s: Vec<f32>,
@@ -128,19 +130,21 @@ impl Codons {
         Some(Codons { s, seen, likely: LIKELY, sure: SURE })
     }
 
+    /// Windows of the genome read backwards, which keeps their composition but not their codons, with `side`
+    /// bases more on both sides, where `N` stands for repeats. Exons keep their rhythm in reverse and are
+    /// left out.
+    pub fn silent(&self, g: &Genome, mask: &Mask, side: usize) -> Vec<Vec<u8>> {
+        let step = (g.span() / 100_000).max(W);
+        (0..g.span().saturating_sub(W + 2 * side) / step).into_par_iter().filter_map(|i| {
+            let p = side + i * step;
+            if (p..p + W).any(|q| mask.get(q) || g.codes[q] > 3) || self.best(&g.codes[p - side..p + W + side]).score >= self.likely { return None; }
+            Some((p - side..p + W + side).rev().map(|q| if mask.get(q) { N } else { g.codes[q] }).collect())
+        }).collect()
+    }
+
     /// Measure how high sequence scores that is not coding.
     fn calibrate(&mut self, g: &Genome, mask: &Mask) {
-        const W: u32 = 200;
-        let step = (g.span() / 100_000).max(W as usize);
-        let mut v: Vec<f32> = (0..g.span().saturating_sub(W as usize) / step).into_par_iter().filter_map(|i| {
-            let p = i * step;
-            if (p..p + W as usize).any(|q| mask.get(q) || g.codes[q] > 3) { return None; }
-            let mut x = g.codes[p..p + W as usize].to_vec();
-            // exons keep the rhythm of their codons in reverse and are left out
-            if self.best(&x).score >= LIKELY { return None; }
-            x.reverse();
-            Some(self.best(&x).score)
-        }).collect();
+        let mut v: Vec<f32> = self.silent(g, mask, 0).par_iter().map(|x| self.best(x).score).collect();
         if v.len() < 1000 { return; }
         v.sort_unstable_by(f32::total_cmp);
         let top = |share: usize| v[v.len() - 1 - v.len() / share];
