@@ -71,7 +71,9 @@ fn seeds(f: &Finder, k: usize, min: u32, mask: &Mask) -> Vec<Seed> {
     v
 }
 
-pub fn seed_length(genome: usize) -> usize { (((genome as f64).ln() / 4f64.ln()).ceil() as usize + 1).clamp(12, 18) }
+/// Shortest seed with at least seven times as many different words as the genome has bases. With fewer,
+/// most seeds seen three times are chance: their number grows with the square of that ratio.
+pub fn seed_length(genome: usize) -> usize { ((7.0 * genome as f64).ln() / 4f64.ln()).ceil().clamp(12.0, 18.0) as usize }
 
 /// Discover families in the unmasked genome. Copies of accepted families are added to `mask`.
 pub fn discover(f: &Finder, mask: &mut Mask, o: &DenovoOpts, so: &SearchOpts, go: &GrowOpts, log: &dyn Fn(String)) -> Vec<Family> {

@@ -45,4 +45,4 @@ cargo test --release
 ```
 
 ## Credits
-The built-in protein profiles come from Pfam and Dfam (CC0) and from the Citrus repeat library of Giraud et al. 2025 (doi:10.57745/ZVYEBU, Etalab 2.0). See [assets/PROFILES.md](assets/PROFILES.md).
+The built-in protein profiles come from Pfam, Dfam, RepeatPeps and the Repbase archive (CC0) and from the Citrus repeat library of Giraud et al. 2025 (doi:10.57745/ZVYEBU, Etalab 2.0). See [assets/PROFILES.md](assets/PROFILES.md).
