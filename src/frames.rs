@@ -83,20 +83,17 @@ fn share(arrays: &[&Array], f: impl Fn(&Array) -> bool) -> f64 {
     sum(&mut arrays.iter().filter(|a| f(a))) / sum(&mut arrays.iter()).max(1.0)
 }
 
-/// Whether most of the arrays of a unit can belong to one gene, or to neighbours.
-pub fn together(g: &Genome, arrays: &[&Array]) -> bool {
-    let Some(top) = arrays.iter().max_by_key(|a| (a.iv.len(), a.iv.s)).map(|a| a.iv) else { return false };
-    share(arrays, |a| g.seq_of(a.iv.s) == g.seq_of(top.s) && a.iv.s.max(top.s).saturating_sub(a.iv.e.min(top.e)) < GENE) >= 0.5
-}
-
 /// Whether the arrays of a unit are a repetitive protein or an array of genes: most of their bases lie
-/// in arrays whose codons say so by more than `margin`. In arrays that lie `together` a long open frame
-/// that likely codons support is enough. Satellites with a frame that stays open by chance exist, but in
-/// many places.
-pub fn protein(g: &Genome, m: Option<&Codons>, arrays: &[&Array], margin: f32, together: bool) -> bool {
+/// in arrays whose codons say so by more than `margin`. Where most of them can belong to one gene, a long
+/// open frame that likely codons support is enough. Satellites with a frame that stays open by chance
+/// exist, but in many places.
+pub fn protein(g: &Genome, m: Option<&Codons>, arrays: &[&Array], margin: f32) -> bool {
     let Some(m) = m else { return share(arrays, |a| tandem::coding(g, a)) >= 0.5 };
     let codons = |a: &Array| read(g, m, a, None);
-    share(arrays, |a| codons(a) >= margin) >= 0.5 || together && share(arrays, |a| tandem::coding(g, a) && codons(a) >= m.likely - m.sure) >= 0.5
+    if share(arrays, |a| codons(a) >= margin) >= 0.5 { return true; }
+    let Some(top) = arrays.iter().max_by_key(|a| (a.iv.len(), a.iv.s)).map(|a| a.iv) else { return false };
+    share(arrays, |a| g.seq_of(a.iv.s) == g.seq_of(top.s) && a.iv.s.max(top.s).saturating_sub(a.iv.e.min(top.e)) < GENE) >= 0.5
+        && share(arrays, |a| tandem::coding(g, a) && codons(a) >= m.likely - m.sure) >= 0.5
 }
 
 /// Whether an array is a repetitive protein by itself: a long open frame, and the codons agree.
