@@ -2,7 +2,7 @@
 //! soft-masked genome.
 
 use crate::seq::*;
-use crate::tandem::{self, Array};
+use crate::tandem::Array;
 use crate::types::*;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufWriter, Write};
@@ -14,7 +14,7 @@ pub struct Results<'a> {
     pub annots: &'a [Annot],
     pub arrays: &'a [Array],
     pub simple: &'a [Array],
-    pub low: &'a [Iv],
+    pub low: &'a [Array],
 }
 
 /// A file that only takes its final name once complete, so an interrupted run never leaves
@@ -60,7 +60,7 @@ fn so_term(c: &str) -> &'static str {
 }
 
 /// Class label of a tandem array that no library model describes.
-pub fn array_class(a: &Array) -> &'static str { if a.period < 10 { "Simple_repeat" } else { "Tandem_repeat" } }
+pub fn array_class(a: &Array) -> &'static str { if a.unit.is_empty() { "Low_complexity" } else if a.period < 10 { "Simple_repeat" } else { "Tandem_repeat" } }
 
 struct Row { iv: Iv, rev: bool, name: String, class: String, score: i32, div: f32, ms: u32, me: u32, mlen: u32, copy: u32, attrs: String }
 
@@ -82,12 +82,12 @@ fn rows(r: &Results) -> Vec<Row> {
         let u = decode(&a.unit);
         let name = if a.unit.len() <= 12 { format!("({u})n") } else { format!("tandem_{}bp", a.period) };
         v.push(Row { iv: a.iv, rev: false, name, class: array_class(a).into(), score: a.score, div: 1.0 - a.ident, ms: 1, me: a.iv.len(), mlen: a.iv.len(), copy: base + n,
-            attrs: format!("Period={};Copies={:.1}{}{}", a.period, a.copies, if tandem::coding(r.g, a) { ";Coding=yes" } else { "" }, if a.unit.len() > 12 && a.unit.len() <= 400 { format!(";Unit={u}") } else { String::new() }) });
+            attrs: format!("Period={};Copies={:.1}{}{}", a.period, a.copies, if a.coding { ";Coding=yes" } else { "" }, if a.unit.len() > 12 && a.unit.len() <= 400 { format!(";Unit={u}") } else { String::new() }) });
         n += 1;
     }
-    for &iv in r.low {
-        if covered.frac(iv) > 0.5 { continue; }
-        v.push(Row { iv, rev: false, name: "low_complexity".into(), class: "Low_complexity".into(), score: iv.len() as i32, div: 0.0, ms: 1, me: iv.len(), mlen: iv.len(), copy: base + n, attrs: String::new() });
+    for a in r.low {
+        if covered.frac(a.iv) > 0.5 { continue; }
+        v.push(Row { iv: a.iv, rev: false, name: "low_complexity".into(), class: array_class(a).into(), score: a.score, div: 0.0, ms: 1, me: a.iv.len(), mlen: a.iv.len(), copy: base + n, attrs: if a.coding { "Coding=yes".into() } else { String::new() } });
         n += 1;
     }
     v.sort_by(|a, b| (a.iv, &a.name).cmp(&(b.iv, &b.name)));
@@ -146,7 +146,7 @@ pub fn write_all(r: &Results, prefix: &str, mask: Option<&str>) -> std::io::Resu
 
     if let Some(genome) = mask {
         let mut m = Mask::new(g.span());
-        // masking repetitive proteins would only hide genes from gene prediction
+        // masking what belongs to host genes would only hide them from gene prediction
         for x in rows.iter().filter(|x| !x.attrs.contains("Coding=yes")) { m.set(x.iv); }
         let mut o = Out::new(format!("{prefix}.masked.fasta"))?;
         // stream the original so that headers, line lengths and ambiguity codes survive
@@ -186,4 +186,27 @@ fn summary(r: &Results, rows: &[Row]) -> String {
     }
     let _ = writeln!(s, "\ninterspersed repeats: {} bp ({:.2} %)\nall repeats: {} bp ({:.2} %)", inter.count(), inter.count() as f64 / n * 100.0, m.count(), m.count() as f64 / n * 100.0);
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_belongs_to_genes_is_listed_and_stays_visible() {
+        let g = Genome::from_seqs(&[("a".into(), Rng(4).seq(300))]);
+        let array = |s: u32, e: u32, unit: &[u8], coding: bool| Array { iv: Iv::new(g.offs[0] + s, g.offs[0] + e), period: 15, unit: unit.to_vec(), copies: 3.0, ident: 1.0, score: 100, coding };
+        let (arrays, low) = ([array(20, 65, &[0; 15], true), array(80, 125, &[1; 15], false)], [array(150, 190, &[], true), array(210, 250, &[], false)]);
+        let d = std::env::temp_dir().join(format!("refrain_output_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (fa, out) = (d.join("g.fa"), d.join("o"));
+        std::fs::write(&fa, format!(">a\n{}\n", decode(g.slice(g.bounds(g.offs[0]))))).unwrap();
+        write_all(&Results { g: &g, models: &[], annots: &[], arrays: &arrays, simple: &[], low: &low }, out.to_str().unwrap(), fa.to_str()).unwrap();
+        let read = |x: &str| std::fs::read_to_string(d.join(x)).unwrap();
+        let gff = read("o.gff3");
+        assert_eq!(gff.lines().filter(|l| !l.starts_with('#')).map(|l| l.contains("Coding=yes")).collect::<Vec<_>>(), [true, false, true, false], "{gff}");
+        let low: Vec<usize> = read("o.masked.fasta").lines().nth(1).unwrap().bytes().enumerate().filter(|x| x.1.is_ascii_lowercase()).map(|x| x.0).collect();
+        assert_eq!(low, (80..125).chain(210..250).collect::<Vec<_>>());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }

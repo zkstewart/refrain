@@ -29,7 +29,7 @@ pub struct Codons {
 pub struct Stretch { pub score: f32, pub s: u32, pub e: u32, pub rev: bool }
 impl Stretch { pub fn len(&self) -> u32 { self.e - self.s } pub fn is_empty(&self) -> bool { self.e <= self.s } }
 
-fn stop(c: &[u8]) -> bool { matches!(c, [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) }
+pub fn stop(c: &[u8]) -> bool { matches!(c, [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) }
 
 impl Codons {
     /// Learn from open frames of the unmasked genome. `None` when there is too little to learn from.
@@ -42,12 +42,15 @@ impl Codons {
         Some(m)
     }
 
+    /// Score of a codon in sight of the one before it: `w` holds both.
+    pub fn pair(&self, w: &[u8]) -> f32 { if w.iter().any(|&b| b > 3) { STOP } else { self.s[w.iter().fold(0, |h, &b| h << 2 | b as usize)] } }
+
     /// Mean score per codon pair of a frame, without looking for its best part.
     fn mean(&self, x: &[u8], rev: bool) -> f32 {
         let y = if rev { revcomp(x) } else { x.to_vec() };
         let n = y.len() / 3;
         if n < 2 { return 0.0; }
-        (0..n - 1).map(|i| { let w = &y[3 * i..3 * i + 6]; if w.iter().any(|&b| b > 3) { STOP } else { self.s[w.iter().fold(0, |h, &b| h << 2 | b as usize)] } }).sum::<f32>() / (n - 1) as f32
+        (0..n - 1).map(|i| self.pair(&y[3 * i..3 * i + 6])).sum::<f32>() / (n - 1) as f32
     }
 
     fn learn(g: &Genome, mask: &Mask, guide: Option<&Codons>) -> Option<Codons> {
@@ -154,8 +157,7 @@ impl Codons {
                 let (mut c, mut from) = (0f32, f);
                 let mut i = f;
                 while i + 6 <= n {
-                    let w = &x[i..i + 6];
-                    c += if w.iter().any(|&b| b > 3) { STOP } else { self.s[w.iter().fold(0, |h, &b| h << 2 | b as usize)] };
+                    c += self.pair(&x[i..i + 6]);
                     if c <= 0.0 { c = 0.0; from = i + 3; }
                     else if c > o.score { (o.score, o.s, o.e) = if o.rev { (c, (n - i - 6) as u32, (n - from) as u32) } else { (c, from as u32, i as u32 + 6) }; }
                     i += 3;

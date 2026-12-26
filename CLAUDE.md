@@ -7,7 +7,7 @@ De novo repeat annotator in Rust. `README.md` is for users, `docs/DESIGN.md` exp
 - `src/family.rs`: the shared engine (recruit copies, extend them together, place boundaries, call a consensus). `src/align.rs`, `src/band.rs`: scoring and alignment. `src/index.rs`: k-mer index.
 - Proposers: `tandem.rs`, `satellites.rs`, `ltr.rs`, `denovo.rs` (repeated k-mers, then a sensitive sweep of what is left), `lowcopy.rs` (proteins).
 - Judges: `termini.rs` (ends, target site duplications, class), `protein.rs` (profile HMMs), `coding.rs` (selection), `codon.rs` (codon use learned from the genome), `confidence.rs` (is it a repeat at all), `relate.rs` (class from relatives), `ltrclass.rs` (composites taken apart, LTR elements without proteins), `library.rs` and `hotspots.rs` (redundancy, joining, chimeras, hidden insertions).
-- `src/annotate.rs`: final search and labelling. `src/exons.rs`: gives exons of host genes back. `src/output.rs`: files.
+- `src/annotate.rs`: final search and labelling. `src/exons.rs` and `src/frames.rs`: give exons of host genes back, the second those under tandem, simple and low-complexity rows. `src/output.rs`: files.
 - `eval/`: benchmarks. `data/`, `scratch/`, `tools/` and `incoming/` are local and not in git.
 
 ## Rules

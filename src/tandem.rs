@@ -3,6 +3,7 @@
 //! with itself shifted by one period, which gives array limits and a proper score in one step.
 
 use crate::align::*;
+use crate::codon::stop;
 use crate::family::with_buf;
 use crate::seq::*;
 use rayon::prelude::*;
@@ -16,6 +17,8 @@ pub struct Array {
     /// mean identity of the array to its unit consensus
     pub ident: f32,
     pub score: i32,
+    /// part of a host gene, not a repeat to mask
+    pub coding: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -36,19 +39,18 @@ fn tiles(g: &Genome, size: u32, lap: u32) -> Vec<(u32, u32, u32, u32)> {
 /// over much of it although its copies differ.
 pub fn coding(g: &Genome, a: &Array) -> bool {
     let len = a.iv.len();
-    if !(300..=200_000).contains(&len) { return false; }
+    if a.unit.is_empty() || !(300..=200_000).contains(&len) { return false; }
     let s = g.slice(a.iv);
     let r = revcomp(s);
-    let (mut best, mut stop) = (0, 0.0);
+    let (mut best, mut rate) = (0, 0.0);
     for s in [s, &r[..]] { for f in 0..3 {
         // chance of a stop codon given the bases of this strand
         let p = |b: u8| s.iter().filter(|&&c| c == b).count() as f64 / len as f64;
         let chance = p(3) * p(0) * (p(0) + 2.0 * p(2));
         let mut run = 0;
         for c in s[f..].chunks_exact(3) {
-            let halt = c[0] == 3 && ((c[1] == 0 && (c[2] == 0 || c[2] == 2)) || (c[1] == 2 && c[2] == 0));
-            run = if halt { 0 } else { run + 3 };
-            if run > best { best = run; stop = chance; }
+            run = if stop(c) { 0 } else { run + 3 };
+            if run > best { best = run; rate = chance; }
         }
     } }
     if best * 5 < len as usize * 2 { return false; }
@@ -60,8 +62,8 @@ pub fn coding(g: &Genome, a: &Array) -> bool {
     let n = codons.min(unit + (codons - unit).max(0.0) * (3.0 * (1.0 - a.ident as f64)).min(1.0));
     // chance that no stop interrupts the frame. Units of proteins are whole codons long; those of
     // minisatellites are so only by chance, and have to be more than poor in stops
-    let open = |stop: f64| 6.0 * (len as f64 / best as f64) * (1.0 - stop).powf(n) < 0.02;
-    open(3.0 / 64.0) && (a.period % 3 == 0 && a.period >= 10 || open(stop))
+    let open = |rate: f64| 6.0 * (len as f64 / best as f64) * (1.0 - rate).powf(n) < 0.02;
+    open(3.0 / 64.0) && (a.period % 3 == 0 && a.period >= 10 || open(rate))
 }
 
 /// Microsatellites: at each lag, runs scored +1 per self-match and -4 per mismatch.
@@ -100,7 +102,7 @@ pub fn simple(g: &Genome, o: &TandemOpts) -> Vec<Array> {
             let iv = Iv::new(s + h.1, s + h.2);
             let unit = canonical(&unit_vote(g.slice(iv), h.3 as usize));
             let l = iv.len() as f32;
-            Array { iv, period: unit.len() as u32, copies: l / unit.len() as f32, unit, ident: 1.0 - ((l - h.3 as f32 - h.0 as f32) / 5.0) / l, score: h.0 * 10 }
+            Array { iv, period: unit.len() as u32, copies: l / unit.len() as f32, unit, ident: 1.0 - ((l - h.3 as f32 - h.0 as f32) / 5.0) / l, score: h.0 * 10, coding: false }
         }).collect::<Vec<_>>()
     }).collect();
     v.sort_by_key(|a| a.iv);
@@ -130,8 +132,8 @@ pub fn canonical(u: &[u8]) -> Vec<u8> {
 }
 
 /// Low-complexity sequence that is not periodic enough to be a tandem repeat: windows whose base and
-/// dinucleotide composition is far from the genome's own.
-pub fn low_complexity(g: &Genome, sc: &Scoring, known: &Mask) -> Vec<Iv> {
+/// dinucleotide composition is far from the genome's own. They are arrays of one copy, without a unit.
+pub fn low_complexity(g: &Genome, sc: &Scoring, known: &Mask) -> Vec<Array> {
     const W: usize = 40;
     const NEED: i32 = 230; // score units (23 nats)
     let v: Vec<Iv> = tiles(g, 1 << 20, 0).into_par_iter().flat_map_iter(|(s, e, _, _)| {
@@ -141,7 +143,7 @@ pub fn low_complexity(g: &Genome, sc: &Scoring, known: &Mask) -> Vec<Iv> {
             (known.count_in(iv) == 0 && composition_bonus(&c[i..i + W], &sc.bg, sc.unit) >= NEED).then_some(iv)
         }).collect::<Vec<_>>()
     }).collect();
-    merge(v, 0)
+    merge(v, 0).into_iter().map(|iv| Array { iv, period: iv.len(), unit: vec![], copies: 1.0, ident: 1.0, score: iv.len() as i32, coding: false }).collect()
 }
 
 const K: usize = 8;
@@ -267,7 +269,7 @@ fn confirm(g: &Genome, sc: &Scoring, o: &TandemOpts, b: Iv, at: u32, d: u32) -> 
     if copies < min || score < need || score - composition_bonus(&g.slice(iv)[..(len as usize).min(3000)], &sc.bg, sc.unit) < need { return None; }
     let (unit, ident) = unit_consensus(g, sc, iv, d)?;
     if ident < 0.6 { return None; }
-    Some(Array { iv, period: unit.len() as u32, copies: len as f32 / unit.len() as f32, unit, ident, score })
+    Some(Array { iv, period: unit.len() as u32, copies: len as f32 / unit.len() as f32, unit, ident, score, coding: false })
 }
 
 /// Align the array with a perfect repetition of a unit, vote per unit position, and repeat; then
@@ -365,7 +367,7 @@ mod tests {
         let mut r = Rng(12);
         let mut u = vec![];
         while u.len() < 420 { let c = r.seq(3); if !matches!(c[..], [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) { u.extend(c); } }
-        let arr = |u: &[u8]| Array { iv: Iv::new(0, 0), period: u.len() as u32, unit: u.to_vec(), copies: 20.0, ident: 1.0, score: 0 };
+        let arr = |u: &[u8]| Array { iv: Iv::new(0, 0), period: u.len() as u32, unit: u.to_vec(), copies: 20.0, ident: 1.0, score: 0, coding: false };
         for (unit, want) in [(u.clone(), true), (revcomp(&u), true), (r.seq(420), false), (u[..60].to_vec(), false)] {
             let g = genome(vec![unit.repeat(20)]);
             let mut a = arr(&unit);
