@@ -94,15 +94,12 @@ fn pack(w: &[u8]) -> usize { if w.iter().any(|&b| b > 3) { 1 << (2 * w.len()) } 
 /// Of each base of an array the one a copy before, if they align.
 fn before(x: &[u8], period: usize, sc: &Scoring) -> Vec<Option<usize>> {
     let mut o = vec![None; x.len()];
-    let same = |d: usize| x.iter().zip(&x[d..]).filter(|(a, b)| a == b).count() as f64 / (x.len() - d) as f64;
-    // the length of a long unit can be off by one
-    let d = [period, period - 1, period + 1].into_iter().take(if period < 10 { 1 } else { 3 }).fold((0.0, period), |b, d| { let s = same(d); if s > b.0 { (s, d) } else { b } }).1;
-    let (q, t) = (&x[..x.len() - d], &x[d..]);
-    let a = with_buf(|b| { b.drift = (d / 2).max(1); let a = align_at(q, t, q.len() / 2, q.len() / 2, sc, b, true); b.drift = usize::MAX / 4; a });
+    let (q, t) = (&x[..x.len() - period], &x[period..]);
+    let a = with_buf(|b| { b.drift = (period / 2).max(1); let a = align_at(q, t, q.len() / 2, q.len() / 2, sc, b, true); b.drift = usize::MAX / 4; a });
     let (mut i, mut j) = (a.qs, a.ts);
     for &(op, n) in &a.ops {
         let n = n as usize;
-        if op == Op::M { for k in 0..n { o[d + j + k] = Some(i + k); } }
+        if op == Op::M { for k in 0..n { o[period + j + k] = Some(i + k); } }
         if op != Op::D { i += n; }
         if op != Op::I { j += n; }
     }
@@ -358,19 +355,26 @@ pub(crate) mod tests {
         // copies change, in one array never to a stop codon
         let kept = vary(&mut r, &u, 60, |r| open_unit(r, 3));
         let lucky = vary(&mut r, &u, 60, |r| r.seq(3));
-        // the last array holds no more changes than one copy of them, however often it is repeated
+        // the third array holds no more changes than two copies of them, however often they are repeated
         let copied = lucky[..180].repeat(30);
-        let (g, m) = taught(&mut r, vec![kept, lucky, copied]);
-        let changes = |i: usize| Changes::new(&g, &[&array(&g, i, 0, g.lens[i], &u, 0.9)], &m.sc);
+        // of the rest, half keep the frame and half lost it
+        let mut all = vec![kept, lucky, copied];
+        for i in 0..8 { all.push(if i % 2 == 0 { vary(&mut r, &u, 40, |r| open_unit(r, 3)) } else { r.mutate(&u.repeat(40), 0.15, 0.0) }); }
+        let (g, m) = taught(&mut r, all);
+        let array = |i: usize| array(&g, i, 0, g.lens[i], &u, 0.85);
+        let changes = |i: usize| Changes::new(&g, &[&array(i)], &m.sc);
         let kept = |i: usize| changes(i).kept();
         assert!(kept(0) > 5.0 && kept(1) < 2.0 && kept(2) < 0.0, "{} {} {}", kept(0), kept(1), kept(2));
         let n = [0, 1, 2].map(|i| changes(i).v[0].len() / 2);
         assert!(n[0] > 500 && n[1] > 500 && n[2] < 100, "{n:?}");
+        // the whole evidence follows them
+        let all = |i: usize| m.protein(&g, &[&array(i)]);
+        assert!(all(0) > RARE && all(1) < ODD && all(2) < ODD, "{} {} {}", all(0), all(1), all(2));
         // the length of a long unit may be off by one
-        assert!(Changes::new(&g, &[&array(&g, 0, 0, g.lens[0], &[&u[..], &[1]].concat(), 0.9)], &m.sc).kept() > 5.0);
+        assert!(Changes::new(&g, &[&super::tests::array(&g, 0, 0, g.lens[0], &[&u[..], &[1]].concat(), 0.9)], &m.sc).kept() > 5.0);
         // dead relatives do not outweigh arrays that keep the frame
-        let all: Vec<Array> = (0..9).map(|i| array(&g, (i > 2) as usize, 1800 * (i % 3), 1800, &u, 0.9)).collect();
-        assert!(Changes::new(&g, &all.iter().collect::<Vec<_>>(), &m.sc).kept() > 0.0);
+        let v: Vec<Array> = (3..11).map(array).collect();
+        assert!(Changes::new(&g, &v.iter().collect::<Vec<_>>(), &m.sc).kept() > 3.0);
     }
 
     #[test]
