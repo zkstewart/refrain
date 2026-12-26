@@ -1,0 +1,52 @@
+# Plan
+
+Revised 26 December 2026, after the complete human genome and a review of all code and of the former plan by Fable 5.2, each finding checked by a second reviewer. Nothing below is implemented yet. Codes such as (core-1) refer to the review's findings.
+
+**What changed.** The former plan went straight to naming. The human run shows that refrain hides whole host genes, the worst error for gene prediction, so that comes first. Two naming steps are dropped because they failed when tried on refrain's own families.
+
+## 1. Host genes
+
+Target: no more coding sequence masked than the curated reference masks, counting everything in lower case, and few genes hidden by half. Today that is 595 genes against 47 in human and 116 against 9 in fly.
+
+| Step | Fault | Measured |
+|---|---|---|
+| 1a | A satellite family masks arrays already recognised as protein (core-1, proposers-1, judge-annotate-1) | Human: 0.40 Mb of coding sequence, 260 genes at least half masked. Fly: Muc14A, 40 kb |
+| 1b | Tandem arrays inside genes are masked without a codon check (judge-annotate-2, proposers-3) | Half-masked genes with these and other simple rows counted: fly 49 to 116, worm 59 to 126, Arabidopsis 283 to 421 |
+| 1c | Low-complexity sequence is measured against the genome's mean, so GC-rich exons count (proposers-4) | Rice 175 kb, human 161 kb of coding sequence |
+| 1d | A single gene that descends from a transposon becomes a "rare element" (proposers-2, protein-eval-1) | Human: about 24 genes, among them CENPB, PEG10, THAP9. These models add only 0.31 Mb |
+| 1e | Parts cut from an LTR element inherit its confidence (judge-annotate-4, library-1) | Citrus: 22 % of the coding sequence masked by families |
+| 1f | A consensus that joins a transposon and a host gene is accepted whole (judge-annotate-3) | Human NBPF 48 kb, fly Sdic 13 kb |
+
+- 1a is decided per repeat unit, not by letting the reading-frame test overrule every satellite: some true human satellites have open frames too.
+- In 1b an open frame alone is good evidence in fly and Arabidopsis (about 77 % coding) and poor evidence in human (3 %), so the genome's own codon use has to decide. The release rule that exists for families frees only 8 to 19 %, so it is not enough.
+- After that, look again at how the confidence model weighs many places against gene-like sequence (judge-annotate-6).
+- **Checks:** both figures of `eval/cds.py`; human chr1 and chr19 as standing benchmarks; a list of genes that must stay visible (polyubiquitin, zinc fingers, CENPB, telomerase, HP1); simulated zinc finger clusters, gene arrays and a tamed transposase. The present simulations contain none of these.
+
+## 2. Sensitivity
+
+- **Search budget** (core-3): chance matches use it up beyond about 1 kb of consensus in human and 3.5 kb in rice. With 6 copies of 3 kb at human density, 7 of 20 simulated families were found whole, and 20 of 20 with a budget that allows for chance. The loss on real genomes is unknown; measure it on rice and human.
+- **Families that share a core** (library-3): the smaller one is dropped with all it has of its own; on rice Chr1 that is about 0.3 points of sensitivity.
+
+## 3. Naming
+
+1. **Record the source of every name and every end**, and compute the published name in a last pass that cannot change what is masked. Today the class name also steers confidence and three other stages.
+2. **Own ends**, the largest error in human (37 % of bases wrong): recognise a consensus that joins two elements; do not read a fixed duplication length out of a variable one; name a DNA transposon superfamily only with an inverted repeat or a clear motif. When unsure say `Unknown`, not the order, because most wrong names are wrong in the order.
+3. **Who may testify:** proteins and complete LTR elements, never an inherited name (46 % of names passed on by an inherited name are wrong in human, under 1 % from a direct witness). Decide per end, not per family. State how many names this costs.
+4. **LINE/I** (protein-eval-6): its profiles also count for I-Jockey, so 98 % of fly LINE/I ends as `LINE/Unknown`. Small fix.
+5. **Judge names** on human and rice, the best references; settle disputed families elsewhere one by one against Repbase.
+6. **Tc4** (duplication of three bases, now called PIF-Harbinger): add that length with 2.
+
+Dropped: a model of ends learned from other species, and learning ends and duplication lengths from the genome's own elements. The second has too little to learn from: 14 usable families in six genomes.
+
+## 4. Unseen organisms
+
+Get zebrafish, *Aedes aegypti*, Pacific oyster, *Puccinia*, *Chlamydomonas* and *C. briggsae*, each with a gene set, and protein profiles rebuilt without the group in question. Use half of them during development, starting after step 1, and keep the other half sealed for one final test. Targets for that test: wrong order at most 2 % and wrong superfamily at most 5 % of named bases, and the target of step 1.
+
+## 5. Small faults
+
+Consensus starts in `.out` count from 0, not 1; an unwritable output path is noticed only at the end of a run; `--min-confidence` does not reach rare elements; relatives' overlap is counted twice (library-2); a FASTA with old Mac line ends gives an empty result without an error; the stated minimum Rust version is too low.
+
+## Open
+
+- Worm: 2.8 Mb in 222 families that the reference lacks; how many are real is unknown.
+- Time and memory at 3 Gb: 6 h 35 min and 22 GB. Most of the sweep's work is chance matches, so step 2 may help.

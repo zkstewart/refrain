@@ -13,15 +13,16 @@ for l in open(a.genes):
     q, b, e, g, k, _ = l.rstrip("\n").split("\t")
     if q in sz: ex[g].append((q, int(b), int(e))); kind[g] = k
 H = {k: np.zeros(v, bool) for k, v in sz.items()}
-def report(name, X):
+def report(name, X, every=False):
+    """every: all rows that the masked genome shows in lower case, tandem, simple and low-complexity ones included"""
     N = collections.defaultdict(lambda: [0, 0, 0, 0, 0])
     for g, v in ex.items():
-        L = sum(e - b for _, b, e in v); m = sum(int(((X[q][b:e] > 0) & (X[q][b:e] != S)).sum()) for q, b, e in v)
+        L = sum(e - b for _, b, e in v); m = sum(int(((X[q][b:e] > 0) & (every | (X[q][b:e] != S))).sum()) for q, b, e in v)
         n = N[kind[g]]; n[0] += 1; n[1] += L; n[2] += m; n[3] += m >= .5 * L; n[4] += m >= .1 * L
     for k in ("host", "orphan", "te", "repeat"):
         if k in N: n = N[k]; print(f"{name:<11}{k:<7}{n[0]:>6} genes {n[1]/1e6:6.2f} Mb: masked {100*n[2]/n[1]:6.3f}%; genes half masked {n[3]} ({100*n[3]/n[0]:.2f}%), a tenth masked {n[4]} ({100*n[4]/n[0]:.2f}%)")
-report("prediction", P)
-if R: report("reference", R)
+report("prediction", P); report("all masked", P, True)
+if R: report("reference", R); report("ref. all", R, True)
 if a.families:
     for g, v in ex.items():
         if kind[g] == "host":

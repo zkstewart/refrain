@@ -11,6 +11,7 @@
 | *D. melanogaster* (dm6) | 144 | 95.7 % | 95.2 % | **0.955** (0.956) | 98.5 % (93.8) | 98.4 % (93.0) | 4.8 min | 1.2 GB |
 | Citrus 14Q044 hap1 | 308 | 94.0 % | 92.9 % | **0.935** (0.934) | 93.0 % (91.8) | 91.1 % (88.8) | 16.5 min | 2.6 GB |
 | Rice (MSU7) | 374 | 92.0 % | 93.2 % | **0.926** (0.925) | 97.7 % (94.3) | 96.7 % (91.0) | 25.0 min | 3.3 GB |
+| Human, complete (T2T-CHM13) | 3,117 | 82.6 % | 95.3 % | **0.885** | 91.0 % | 91.0 % | 6 h 35 min | 22.3 GB |
 | Human chr21 + chr22 | 97 | 75.8 % | 95.7 % | **0.846** (0.850) | 98.1 % (98.5) | 98.8 % (99.2) | 5.5 min | 1.0 GB |
 | *A. thaliana* (TAIR10) | 120 | 69.4 % | 81.8 % | **0.751** (0.747) | 91.0 % (89.1) | 91.8 % (90.2) | 4.8 min | 1.2 GB |
 | *C. elegans* (ce11) | 100 | 82.9 % | 68.2 % | **0.749** (0.739) | 86.5 % (85.5) | 70.8 % (69.0) | 4.4 min | 1.0 GB |
@@ -35,8 +36,23 @@ Coding sequence of host genes that is masked as an interspersed repeat, and gene
 | Arabidopsis | 1.72 % | **0.67 %** | | 512 | **283** of 27,143 |
 | Worm | 0.87 % | **0.23 %** | 0.10 % | 151 | **59** of 19,990 |
 | Human chr21 + 22 | 1.06 % | **0.94 %** | 0.71 % | 2 | 7 of 758 |
+| Human, complete | | **2.94 %** | 0.70 % | | **522** of 19,314 (reference: 35) |
 
-*Host genes* are what counts here, not all gene models: gene predictions contain transposons, and in Citrus also hundreds of single-exon models on satellites. Models with transposon domains (REXdb) are left out, and in Citrus and rice also those without a homologue among the non-transposon proteins of Arabidopsis (`eval/gene_set.py`, `eval/conserved.py`). The human figure rests on 1.1 Mb of genes: two duplicated gene families make up half of it.
+**The masked genome hides more than this table shows.** It also puts local tandem arrays, simple repeats and low-complexity sequence in lower case. Counting every masked base, on both sides:
+
+| Genome | refrain | Curated reference | Genes half masked | Reference |
+|---|---|---|---|---|
+| Citrus | 1.02 % | (lists no simple repeats) | **119** | |
+| Rice | 1.99 % | 4.40 % | **107** | 50 |
+| Fly | 1.43 % | 1.93 % | **116** | 9 |
+| Arabidopsis | 1.48 % | (lists no simple repeats) | **421** | |
+| Worm | 0.74 % | 0.74 % | **126** | 6 |
+| Human chr21 + 22 | 2.18 % | 2.16 % | **16** | 10 |
+| Human, complete | **3.95 %** | 1.77 % | **595** | 47 |
+
+Outside the complete human genome the total is no higher than the reference's, but it is concentrated: refrain hides whole genes made of repeated units, such as polyubiquitin in fly (`Ubi-p63E`, `Ubi-p5E`), where RepeatMasker hides short stretches of many genes. This is the most serious known fault; [PLAN.md](PLAN.md) puts it first.
+
+*Host genes* are what counts here, not all gene models: gene predictions contain transposons, and in Citrus also hundreds of single-exon models on satellites. Models with transposon domains (REXdb) are left out, and in Citrus and rice also those without a homologue among the non-transposon proteins of Arabidopsis (`eval/gene_set.py`, `eval/conserved.py`). Also left out are genes that the reference covers by half or more, so except for the complete human genome the reference can have almost no half-masked gene as an interspersed repeat. The transposon-domain rule removes some real host genes as well (telomerase, HP1, *PEG10*-like genes), and refrain masks part of them; the complete human set has neither filter. The chr21 + 22 figure rests on 1.1 Mb of genes: two duplicated gene families make up half of it.
 
 ## Against RepeatModeler2, on the same sequence
 
@@ -86,10 +102,15 @@ What is missed there are families with few copies. `--min-confidence 0.7`, the d
 
 ## A 3.1 Gb genome
 
-The complete human genome (T2T-CHM13, 3,117 Mb) is being run at the time of writing; no result yet. What the attempt has shown so far: coordinates above 2^31 crashed the program, matching tandem families would have taken more than ten hours (now 14 minutes), and too short a seed gave 158 million seeds, mostly chance. All three are fixed. Memory was 21 GB during discovery.
+The complete human genome (T2T-CHM13, 3,117 Mb) against its RepeatMasker annotation: F1 0.885, sensitivity 82.6 %, precision 95.3 %, per chromosome F1 0.873 to 0.915. 6 h 35 min, 22.3 GB. It was scored chromosome by chromosome with the functions of `eval/evaluate.py`. Two faults showed that the smaller genomes had hidden:
+
+- **Host genes.** 2.94 % of coding sequence is masked as an interspersed or satellite repeat. One family causes 39 % of that: the 84-base unit of C2H2 zinc fingers, taken for a satellite, which hides at least half of 260 genes. Arrays that read as protein are kept from founding a satellite family, but a family founded on other arrays of the same unit still masks them. Most of the rest are gene families with many copies (NBPF, ANKRD, FAM90A and others).
+- **Names.** The order is right for 91.0 % of bases, against 98.1 % on chr21 + 22. Names from proteins are wrong for 0.7 % of bases, names from a family's own ends for 37 %: about a dozen Alu variants are called LINE or DNA transposon.
 
 ## Weak points
 
+- **Host genes made of repeated units** and duplicated gene families are masked; see "Masked genes".
+- **Long families with few copies in large genomes** can be missed: chance matches use up the search budget. Shown on simulated genomes; the loss on real ones is not measured.
 - **Worm and Arabidopsis.** About a third of worm predictions are not in its reference, and I did not establish how many are real. In Arabidopsis most of the loss is old, fragmented Helitrons.
 - **Old copies** limit human sensitivity: beyond 30 % divergence only about 70 % of bases are found even with a perfect library.
 - **Where a consensus is missing a variant**, copies are found only in part. Most of what is missed in Citrus and rice lies next to a part that was found.

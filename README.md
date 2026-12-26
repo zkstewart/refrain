@@ -34,7 +34,7 @@ refrain -g genome.fasta -o results/genome
 | `.summary.txt` | totals per class |
 | `.masked.fasta` | the genome with repeats in lower case |
 
-Classes follow RepeatMasker (`LTR/Gypsy`, `DNA/hAT`, `RC/Helitron`, ...). `Unknown` means a real repeat family whose class the evidence does not settle. `Satellite` is for families of tandem arrays; `Tandem_repeat` is a local array without relatives. Arrays that read as protein are marked `Coding=yes` and are not masked.
+Classes follow RepeatMasker (`LTR/Gypsy`, `DNA/hAT`, `RC/Helitron`, ...). `Unknown` means a real repeat family whose class the evidence does not settle. `Satellite` is for families of tandem arrays; `Tandem_repeat` is a local array without relatives. Arrays that read as protein are marked `Coding=yes` and are not masked, unless a satellite family also covers them (a known fault: zinc finger genes in mammals; see [docs/PLAN.md](docs/PLAN.md)).
 
 ## How it works
 Copies of a repeat agree inside the element and stop agreeing at its ends. One engine recruits copies, extends them together and finds those ends for every type of repeat. Structure (terminal repeats, target site duplications, hairpins, tails, encoded proteins) then decides what an element is. Copy number alone is never taken as proof, which keeps gene families out. See [docs/DESIGN.md](docs/DESIGN.md) for the method, [docs/RESULTS.md](docs/RESULTS.md) for benchmarks and limits, and [docs/research](docs/research/SYNTHESIS.md) for the background.
