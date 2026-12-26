@@ -379,14 +379,17 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         Codons::train(g, &m)
     };
     let keep = satellites::judge(g, genes.as_ref(), &mut tandems, &sats);
+    let mut like = Mask::new(g.span());
     if keep.contains(&false) {
         log.say(format!("{} satellite families are repetitive proteins or arrays of genes", keep.iter().filter(|k| !**k).count()));
+        for a in annots.iter().filter(|a| a.model as usize >= n && !keep[a.model as usize - n]) { like.set(a.iv); }
         models.truncate(n);
         models.extend(sats.into_iter().zip(&keep).filter(|x| *x.1).map(|x| x.0.model));
         // part of what they covered belongs to other families
         annots = label(&models);
     }
-    frames::spare(g, &tandems, &models, &mut annots);
+    frames::spare(g, &tandems, &like, &models, &mut annots);
+    drop(like);
     if let Some(m) = &codons {
         let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);
         log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));

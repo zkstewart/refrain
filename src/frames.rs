@@ -101,11 +101,16 @@ pub fn alone(g: &Genome, m: Option<&Codons>, a: &Array) -> bool { tandem::coding
 
 /// Drop annotated pieces that lie on arrays of repetitive proteins. The units also turn up at the ends of
 /// families that grew from the rest of such genes, and in satellites that resemble them. What the model
-/// encodes there tells a transposon with repeats in its own protein.
-pub fn spare(g: &Genome, arrays: &[Array], models: &[Model], annots: &mut Vec<Annot>) {
+/// encodes there tells a transposon with repeats in its own protein. `like` is what else resembled their
+/// units, where only families of unknown nature give way.
+pub fn spare(g: &Genome, arrays: &[Array], like: &Mask, models: &[Model], annots: &mut Vec<Annot>) {
     let mut genes = Mask::new(g.span());
     for a in arrays.iter().filter(|a| a.coding) { genes.set(a.iv); }
-    annots.retain(|a| genes.frac(a.iv) <= 0.5 || models[a.model as usize].domains.iter().any(|d| !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown") && d.bits >= 20.0 && d.s < a.me && a.ms < d.e));
+    annots.retain(|a| {
+        let m = &models[a.model as usize];
+        genes.frac(a.iv) <= 0.5 && (m.class != "Unknown" || like.frac(a.iv) <= 0.5)
+            || m.domains.iter().any(|d| !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown") && d.bits >= 20.0 && d.s < a.me && a.ms < d.e)
+    });
 }
 
 /// Mark what belongs to host genes among sequence that no family (`annots`) accounts for. Returns the
@@ -193,10 +198,13 @@ pub(crate) mod tests {
         a.coding = true;
         let dom = |class: &str| vec![Domain { name: "x".into(), class: class.into(), role: "RT".into(), s: 0, e: 300, rev: false, bits: 80.0, evalue: 1e-20, cover: 1.0 }];
         let model = |domains| Model { id: "m".into(), class: "Unknown".into(), cons: r.clone().seq(900), parts: vec![], domains, ev: Evidence::default(), period: None };
-        let models = [model(vec![]), model(dom("host")), model(dom("LTR/Gypsy"))];
+        let models = [model(vec![]), model(dom("host")), model(dom("LTR/Gypsy")), Model { class: "SINE/tRNA".into(), ..model(vec![]) }];
         let annot = |model: u32, s: u32, ms: u32| Annot { iv: Iv::new(g.offs[0] + s, g.offs[0] + s + 400), rev: false, model, ms, me: ms + 400, score: 0, div: 0.1, copy: 0, nest: 0 };
-        let mut v = vec![annot(0, 100, 0), annot(0, 900, 0), annot(1, 100, 0), annot(2, 100, 0), annot(2, 100, 400)];
-        spare(&g, &[a], &models, &mut v);
-        assert_eq!(v.iter().map(|x| (x.model, x.iv.s - g.offs[0], x.ms)).collect::<Vec<_>>(), [(0, 900, 0), (2, 100, 0)]);
+        let all = vec![annot(0, 100, 0), annot(0, 900, 0), annot(1, 100, 0), annot(2, 100, 0), annot(2, 100, 400), annot(3, 900, 0)];
+        let left = |like: &Mask| { let mut v = all.clone(); spare(&g, &[a.clone()], like, &models, &mut v); v.iter().map(|x| (x.model, x.iv.s - g.offs[0], x.ms)).collect::<Vec<_>>() };
+        let mut like = Mask::new(g.span());
+        assert_eq!(left(&like), [(0, 900, 0), (2, 100, 0), (3, 900, 0)]);
+        like.set(Iv::new(g.offs[0] + 900, g.offs[0] + 1300));
+        assert_eq!(left(&like), [(2, 100, 0), (3, 900, 0)]);
     }
 }
