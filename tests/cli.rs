@@ -1,5 +1,5 @@
 //! End-to-end tests of the command-line program on small genomes with planted repeats.
-use refrain::seq::*;
+use refrain::{codon::stop, seq::*};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -114,4 +114,44 @@ fn odd_input() {
         if ok { assert_eq!(text(d.join(format!("{n}.masked.fasta"))).to_ascii_uppercase(), s.to_ascii_uppercase(), "{n}"); }
     }
     assert!(!run(&["-g", d.join("missing.fa").to_str().unwrap(), "-o", d.join("x").to_str().unwrap()]).status.success());
+}
+
+/// Genes of 400 codons to learn codon use from, and a transposon that took a gene along: 15 copies
+/// hold both, 45 the transposon alone. The gene is free of stops, as selection leaves it. Returns the
+/// places of the genes and of the transposons.
+fn captured_gene() -> (String, [Vec<(usize, usize)>; 2]) {
+    let mut r = Rng(77);
+    let coding = |r: &mut Rng, n: usize| -> Vec<u8> {
+        (0..n).flat_map(|_| loop { let c = [[0u8, 2, 2, 2, 1, 3][r.below(6)], [0, 1, 3, 3, 0, 2][r.below(6)], [2, 2, 2, 1, 0, 3][r.below(6)]]; if !stop(&c) { break c; } }).collect()
+    };
+    let (te, gene) = (r.seq(500), coding(&mut r, 400));
+    let mut s = r.seq(5000);
+    let mut at = [vec![], vec![]];
+    for i in 0..120 {
+        s.extend(coding(&mut r, 400)); let n = 2000 + r.below(2000); s.extend(r.seq(n));
+        if i % 2 == 1 { continue; }
+        let (x, site) = (r.mutate(&te, 0.08, 0.0), s[s.len() - 9..].to_vec());
+        let y: Vec<u8> = if i % 8 > 0 { vec![] } else { gene.chunks(3).flat_map(|c| { let x = r.mutate(c, 0.1, 0.0); if stop(&x) { c.to_vec() } else { x } }).collect() };
+        let (p, n) = (s.len(), y.len());
+        if r.below(2) == 0 { s.extend([x, y].concat()); at[0].push((p + 500, p + 500 + n)); at[1].push((p, p + 500)); }
+        else { s.extend(revcomp(&[x, y].concat())); at[0].push((p, p + n)); at[1].push((p + n, p + n + 500)); }
+        s.extend(site); let n = 2000 + r.below(2000); s.extend(r.seq(n));
+    }
+    (format!(">one\n{}\n", decode(&s)), at)
+}
+
+#[test]
+fn genes_that_transposons_carry_stay_visible() {
+    let d = dir("captured");
+    let (fa, at) = captured_gene();
+    let g = d.join("g.fa"); std::fs::write(&g, &fa).unwrap();
+    let r = run(&["-g", g.to_str().unwrap(), "-o", d.join("out").to_str().unwrap(), "-t", "4"]);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let m = text(d.join("out.masked.fasta")).lines().skip(1).collect::<String>();
+    let [genes, tes] = at.map(|v| v.iter().map(|x| m[x.0..x.1].bytes().filter(u8::is_ascii_lowercase).count()).sum::<usize>() as f64 / v.iter().map(|x| x.1 - x.0).sum::<usize>() as f64);
+    assert!(genes < 0.02 && tes > 0.97, "masked: {genes} of the genes, {tes} of the transposons");
+    // the family stays, without the gene
+    let v = text(d.join("out.families.tsv"));
+    let f: Vec<Vec<&str>> = v.lines().skip(1).map(|l| l.split('\t').collect()).collect();
+    assert!(f.len() == 1 && f[0][2].parse::<u32>().unwrap().abs_diff(500) < 20 && f[0].last().unwrap().contains("host gene at"), "{v}");
 }
