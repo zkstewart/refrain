@@ -58,6 +58,19 @@ pub struct Model {
     pub period: Option<u32>,
 }
 
+impl Model {
+    /// Cut a stretch out of the consensus and return it; what lies behind it moves up.
+    pub fn excise(&mut self, at: Iv) -> Vec<u8> {
+        let cut = self.cons.drain(at.s as usize..at.e as usize).collect();
+        let moved = |x: u32| if x >= at.e { x - at.len() } else { x.min(at.s) };
+        for p in &mut self.parts { (p.1, p.2) = (moved(p.1), moved(p.2)); }
+        self.parts.retain(|p| p.2 > p.1);
+        self.domains.retain(|d| Iv::new(d.s, d.e).overlap(&at) == 0);
+        for d in &mut self.domains { (d.s, d.e) = (moved(d.s), moved(d.e)); }
+        cut
+    }
+}
+
 /// One annotated piece of the genome (global coordinates).
 #[derive(Clone, Debug)]
 pub struct Annot {

@@ -29,7 +29,7 @@ pub struct Codons {
 pub struct Stretch { pub score: f32, pub s: u32, pub e: u32, pub rev: bool }
 impl Stretch { pub fn len(&self) -> u32 { self.e - self.s } pub fn is_empty(&self) -> bool { self.e <= self.s } }
 
-fn stop(c: &[u8]) -> bool { matches!(c, [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) }
+pub fn stop(c: &[u8]) -> bool { matches!(c, [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) }
 
 impl Codons {
     /// Learn from open frames of the unmasked genome. `None` when there is too little to learn from.
