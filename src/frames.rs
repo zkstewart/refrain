@@ -20,8 +20,8 @@ const PART: u32 = 20_000;
 /// Chance (as -ln) at which a satellite may be taken for a protein: 1 in 500, which is the share of
 /// satellites that the annotation can afford to lose.
 pub const RARE: f32 = 6.2;
-/// The same for single arrays, 1 in 20: a few bases more or less that are not masked cost little.
-const ODD: f32 = 3.0;
+/// The same for single arrays, 1 in 10: to hide a gene is worse than to show a few bases of a satellite.
+const ODD: f32 = 2.3;
 /// Stop codons that genes gain, as a share of what chance brings: some of their relatives are dead.
 const DEAD: f64 = 0.2;
 
@@ -31,7 +31,7 @@ pub struct Reader {
     sc: Scoring,
     /// units, by the best stretch in them
     units: Null,
-    /// frames that run through an array, by the length of one round
+    /// frames that run through an array, by the bases of it that count
     across: Null,
     /// units, by whether a frame is open all through: length, -ln of the chance
     open: Vec<(f32, f32)>,
@@ -196,7 +196,7 @@ impl Reader {
         let free = |x: Vec<u8>| [revcomp(&x), x].iter().any(|x| (0..3).any(|f| (0..x.len() / 3).all(|k| !stop(&[0, 1, 2].map(|j| x[(f + 3 * k + j) % x.len()])))));
         Some(Reader {
             units: Null::new(long.into_iter().map(|p| (p, (0..w.len()).into_par_iter().map(|i| round(&m, &unit(p, i))).collect()))),
-            across: Null::new(long.into_iter().filter(|&p| p <= W).map(|p| (p, w.par_iter().map(|x| through(&m, x.to_vec(), side, side + p, p, &[])).collect()))),
+            across: Null::new(long.into_iter().filter(|&p| p <= W).map(|p| (p, w.par_iter().map(|x| through(&m, x.to_vec(), side, side + p, p as f32, &[])).collect()))),
             open: long.into_iter().map(|p| { let n = (0..w.len()).into_par_iter().filter(|&i| free(unit(p, i))).count(); (p as f32, -((n + 1) as f32 / (w.len() + 1) as f32).ln()) }).collect(),
             sc: Scoring::new(0.18, g.gc()), m
         })
@@ -218,7 +218,9 @@ impl Reader {
     }
 
     /// Whether an array belongs to a gene: a protein by itself, or part of an exon. Exons end where the
-    /// next element (`other`) begins; further arrays (`tandem`) may lie in them but do not count.
+    /// next element (`other`) begins; further arrays (`tandem`) may lie in them but do not count. Of the
+    /// array, one round counts, and of the other copies what changed in them: small genes consist of little
+    /// else, and here more is lost by hiding one than by showing a satellite.
     fn gene(&self, g: &Genome, a: &Array, other: &Mask, tandem: &Mask) -> bool {
         if self.protein(g, &[a]) >= ODD { return true; }
         let b = g.bounds(a.iv.s);
@@ -227,13 +229,15 @@ impl Reader {
         let mut x = g.slice(w).to_vec();
         for (i, b) in x.iter_mut().enumerate() { if (i < s || i >= e) && other.get(w.s as usize + i) { *b = N; } }
         let skip: Vec<bool> = (w.s..w.e).map(|i| tandem.get(i as usize)).collect();
-        self.across.chance(a.period as usize, through(&self.m, x, s, e, a.period as usize, &skip)) >= ODD
+        let p = a.period as f32;
+        let new = p + (a.iv.len() as f32 - p).max(0.0) * (3.0 * (1.0 - a.ident)).min(1.0);
+        self.across.chance(new as usize, through(&self.m, x, s, e, new, &skip)) >= ODD
     }
 }
 
-/// Score of the best frame that runs through an array (`s` to `e`): one round of it, and the best that
-/// follows on both sides, without what `skip` marks there.
-fn through(m: &Codons, mut x: Vec<u8>, mut s: usize, mut e: usize, period: usize, skip: &[bool]) -> f32 {
+/// Score of the best frame that runs through an array (`s` to `e`), of which `new` bases count, and the
+/// best that follows on both sides, without what `skip` marks there.
+fn through(m: &Codons, mut x: Vec<u8>, mut s: usize, mut e: usize, new: f32, skip: &[bool]) -> f32 {
     let n = x.len();
     let halt = |c: &[u8]| stop(c) || c.iter().any(|&b| b > 3);
     let mut best = 0f32;
@@ -246,7 +250,7 @@ fn through(m: &Codons, mut x: Vec<u8>, mut s: usize, mut e: usize, period: usize
             let first = s + (f + 3 - s % 3) % 3;
             let end = first + e.saturating_sub(first) / 3 * 3;
             if end == first || x[first..end].chunks(3).any(halt) { continue; }
-            let inside = (first..end).step_by(3).map(codon).sum::<f32>() * (period as f32 / (end - first) as f32).min(1.0);
+            let inside = (first..end).step_by(3).map(codon).sum::<f32>() * (new / (end - first) as f32).min(1.0);
             let side = |v: &mut dyn Iterator<Item = usize>| {
                 let (mut c, mut top) = (0f32, 0f32);
                 for j in v { if halt(&x[j..j + 3]) { break; } if !old(j) && !old(j + 2) { c += codon(j); top = top.max(c); } }
@@ -331,10 +335,14 @@ pub(crate) mod tests {
         // units of a gene that need no neighbours
         let long = gene(&mut r, 76);
         let array_of = [r.seq(200), long.repeat(4), r.seq(200)].concat();
-        let (g, m) = taught(&mut r, vec![revcomp(&inside), inside, behind, alone, t, array_of]);
+        // a small gene that is little but repeats which vary
+        let small = { let u = gene(&mut r, 4); let x = vary(&mut r, &u, 20, |r| gene(r, 1)); [r.seq(197), encode(b"TAA"), x, encode(b"TAA"), r.seq(200)].concat() };
+        let (g, m) = taught(&mut r, vec![revcomp(&inside), inside, behind, alone, t, array_of, small]);
         let see = |a: Array, annots: &[Annot]| { let mut v = vec![a]; mark(&g, Some(&m), annots, &mut [&mut v]); v[0].coding };
         let marked = |i, s, unit: &[u8], annots: &[Annot]| see(array(&g, i, s, 30, &encode(unit), 1.0), annots);
         assert_eq!([marked(0, 180, b"CAG", &[]), marked(1, 180, b"CAG", &[]), marked(2, 241, b"CAG", &[]), marked(3, 180, b"CAG", &[]), marked(4, 180, b"T", &[])], [true, true, false, false, false]);
+        // copies count as far as they changed
+        assert_eq!([0.8, 1.0].map(|ident| see(array(&g, 6, 200, 240, &long[..12], ident), &[])), [true, false]);
         // a family of repeats that accounts for the array has the last word
         let at = |i: usize, s: u32, e: u32| annot(Iv::new(g.offs[i] + s, g.offs[i] + e));
         assert!(!marked(1, 180, b"CAG", &[at(1, 180, 210)]));
