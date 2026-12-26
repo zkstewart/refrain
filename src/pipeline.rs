@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, hotspots, index::*, library, lowcopy, ltr, ltrclass, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, genes, hotspots, index::*, library, lowcopy, ltr, ltrclass, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -347,9 +347,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let n = relate::transfer(&mut models, &doubt, gc, 3);
     let e = ltrclass::classify(&mut models);
     log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
-    let (models, out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
+    let (models, mut out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
     log.say(format!("{} families kept, {} left out as uncertain or host genes", models.len(), out.len()));
-    output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
 
     let mut models = models;
     let rare = lowcopy::propose(&f, &db, &mask);
@@ -368,6 +367,10 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     }
     models.extend(sats);
     let mut annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
+    let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, codons.as_ref());
+    log.say(format!("{n} stretches of families are host genes, {bp} bp released; {} families consist of nothing else", gone.len()));
+    out.extend(gone);
+    output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
     if let Some(m) = &codons {
         let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);
         log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));
