@@ -37,9 +37,10 @@ pub struct Kin {
 /// Group arrays by unit, and keep the groups that are large enough for a family.
 pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Kin> {
     let mut ord: Vec<usize> = (0..arrays.len()).filter(|&i| arrays[i].unit.len() >= 10).collect();
-    ord.sort_by_key(|&i| (std::cmp::Reverse(arrays[i].iv.len()), arrays[i].iv.s));
     if ord.is_empty() { return vec![]; }
-    let open: Vec<bool> = ord.par_iter().map(|&i| tandem::coding(g, &arrays[i])).collect();
+    // what can be a protein does not lead arrays that cannot
+    let open: Vec<bool> = arrays.par_iter().map(|a| tandem::coding(g, a)).collect();
+    ord.sort_by_key(|&i| (open[i], std::cmp::Reverse(arrays[i].iv.len()), arrays[i].iv.s));
     // units are circular: two rounds of each, at least 80 bp, contain every rotation
     let turns = |u: &[u8]| -> Vec<u8> { let n = (2 * u.len()).max(80); u.iter().cycle().take(n).copied().collect() };
     let lib = Genome::from_seqs(&ord.iter().map(|&i| (String::new(), turns(&arrays[i].unit))).collect::<Vec<_>>());
@@ -84,7 +85,7 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Kin> {
             let x = &arrays[ord[j]];
             let l = x.iv.len();
             all.push(ord[j]);
-            for k in 0..2 - open[j] as usize { size[k] += l as u64; top[k] = top[k].max(l); if x.copies >= LONG { long[k] += l as u64; } }
+            for k in 0..2 - open[ord[j]] as usize { size[k] += l as u64; top[k] = top[k].max(l); if x.copies >= LONG { long[k] += l as u64; } }
         }
         let enough = |k: usize| (size[k] >= TOTAL || top[k] >= SINGLE) && long[k] * 2 >= size[k];
         if !enough(0) { continue; }
@@ -98,12 +99,21 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Kin> {
 
 /// Leave out families whose arrays read as protein, and mark those arrays. One decision for all arrays
 /// of a unit: single zinc finger genes can fail the test, and single arrays of a true satellite pass it.
-/// Where only open frames speak for a protein there is no family either, but each array is on its own.
+/// Where only open frames speak for a protein, and in one place, there is no family either, but each
+/// array is on its own.
 pub fn without_proteins(g: &Genome, m: Option<&Codons>, arrays: &mut [Array], sats: Vec<Kin>) -> Vec<Model> {
     let margin = m.map_or(0.0, |m| frames::margin(m, sats.len()));
     // a transposon in tandem arrays encodes protein, too
-    let gene: Vec<bool> = sats.par_iter().map(|x| x.model.class == "Satellite" && frames::protein(g, m, &x.arrays.iter().map(|&i| &arrays[i]).collect::<Vec<_>>(), margin)).collect();
-    sats.into_iter().zip(gene).filter_map(|(x, gene)| { if gene { for &i in &x.arrays { arrays[i].coding = true; } } (!gene && x.closed).then_some(x.model) }).collect()
+    let gene: Vec<(bool, bool)> = sats.par_iter().map(|x| {
+        let v: Vec<&Array> = x.arrays.iter().map(|&i| &arrays[i]).collect();
+        let together = frames::together(g, &v);
+        let gene = x.model.class == "Satellite" && frames::protein(g, m, &v, margin, together);
+        (gene, gene || together && !x.closed)
+    }).collect();
+    let mut free = vec![true; arrays.len()];
+    for (x, (gene, out)) in sats.iter().zip(&gene) { for &i in &x.arrays { arrays[i].coding = *gene; free[i] = *out; } }
+    arrays.par_iter_mut().zip(free).filter(|x| x.1).for_each(|(a, _)| a.coding |= frames::alone(g, m, a));
+    sats.into_iter().zip(gene).filter_map(|(x, (_, out))| (!out).then_some(x.model)).collect()
 }
 
 #[cfg(test)]
@@ -158,6 +168,30 @@ mod tests {
             // every array of the finger is marked, the dead ones too, and none of the satellite
             let marked: Vec<usize> = a.iter().filter(|x| x.coding).map(|x| g.seq_of(x.iv.s)).collect();
             assert_eq!(marked, (0..36).filter(|i| i % 3 != 0).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn open_frames_alone_are_no_proteins_in_many_places() {
+        use crate::frames::tests::taught;
+        let mut r = Rng(41);
+        // copies change, but never to a stop codon
+        let codon = |r: &mut Rng| loop { let c = r.seq(3); if !crate::codon::stop(&c) { break c; } };
+        let u: Vec<Vec<u8>> = (0..37).map(|_| codon(&mut r)).collect();
+        let parts: Vec<Vec<u8>> = (0..8).map(|_| {
+            let x: Vec<u8> = (0..20 * 37).flat_map(|k| if r.below(6) == 0 { codon(&mut r) } else { u[k % 37].clone() }).collect();
+            [r.seq(400), x, r.seq(400)].concat()
+        }).collect();
+        let (g, m) = taught(&mut r, [vec![parts.concat()], parts].concat());
+        let near = Genome::from_seqs(&[(String::new(), g.slice(g.bounds(g.offs[0])).to_vec())]);
+        let far = Genome::from_seqs(&(1..9).map(|i| (i.to_string(), g.slice(g.bounds(g.offs[i])).to_vec())).collect::<Vec<_>>());
+        for (g, kept) in [(far, 1), (near, 0)] {
+            let mut a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
+            assert!(a.iter().all(|a| tandem::coding(&g, a)));
+            let f = families(&g, &a);
+            assert_eq!((f.len(), f[0].closed), (1, false));
+            assert_eq!(without_proteins(&g, Some(&m), &mut a, f).len(), kept);
+            assert!(a.iter().all(|a| !a.coding));
         }
     }
 }

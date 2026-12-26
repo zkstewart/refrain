@@ -77,18 +77,30 @@ fn read(g: &Genome, m: &Codons, a: &Array, masks: Option<(&Mask, &Mask)>) -> f32
     best - m.sure - slope(m) * (fresh(a, a.iv.len() as f32) / 200.0).max(1.0).ln()
 }
 
-/// Whether the arrays of a unit are a repetitive protein or an array of genes: most of their bases lie
-/// in arrays whose codons say so by more than `margin`. A long open frame that merely likely codons
-/// support is enough where most of the arrays can be one gene. Satellites with a frame that stays open
-/// by chance exist, but in many places.
-pub fn protein(g: &Genome, m: Option<&Codons>, arrays: &[&Array], margin: f32) -> bool {
-    let share = |f: &dyn Fn(&Array) -> bool| arrays.iter().filter(|a| f(a)).map(|a| a.iv.len() as f64).sum::<f64>() / arrays.iter().map(|a| a.iv.len() as f64).sum::<f64>();
-    let Some(m) = m else { return share(&|a| tandem::coding(g, a)) >= 0.5 };
-    let codons = |a: &Array| read(g, m, a, None);
-    let Some(top) = arrays.iter().max_by_key(|a| (a.iv.len(), a.iv.s)).map(|a| a.iv) else { return false };
-    let near = |a: &Array| g.seq_of(a.iv.s) == g.seq_of(top.s) && a.iv.s.max(top.s).saturating_sub(a.iv.e.min(top.e)) < GENE;
-    share(&|a| codons(a) >= margin) >= 0.5 || share(&near) >= 0.5 && share(&|a| tandem::coding(g, a) && codons(a) >= m.likely - m.sure) >= 0.5
+/// Share of the bases of arrays that lie in those for which `f` holds.
+fn share(arrays: &[&Array], f: impl Fn(&Array) -> bool) -> f64 {
+    let sum = |v: &mut dyn Iterator<Item = &&Array>| v.map(|a| a.iv.len() as f64).sum::<f64>();
+    sum(&mut arrays.iter().filter(|a| f(a))) / sum(&mut arrays.iter()).max(1.0)
 }
+
+/// Whether most of the arrays of a unit can belong to one gene, or to neighbours.
+pub fn together(g: &Genome, arrays: &[&Array]) -> bool {
+    let Some(top) = arrays.iter().max_by_key(|a| (a.iv.len(), a.iv.s)).map(|a| a.iv) else { return false };
+    share(arrays, |a| g.seq_of(a.iv.s) == g.seq_of(top.s) && a.iv.s.max(top.s).saturating_sub(a.iv.e.min(top.e)) < GENE) >= 0.5
+}
+
+/// Whether the arrays of a unit are a repetitive protein or an array of genes: most of their bases lie
+/// in arrays whose codons say so by more than `margin`. In arrays that lie `together` a long open frame
+/// that likely codons support is enough. Satellites with a frame that stays open by chance exist, but in
+/// many places.
+pub fn protein(g: &Genome, m: Option<&Codons>, arrays: &[&Array], margin: f32, together: bool) -> bool {
+    let Some(m) = m else { return share(arrays, |a| tandem::coding(g, a)) >= 0.5 };
+    let codons = |a: &Array| read(g, m, a, None);
+    share(arrays, |a| codons(a) >= margin) >= 0.5 || together && share(arrays, |a| tandem::coding(g, a) && codons(a) >= m.likely - m.sure) >= 0.5
+}
+
+/// Whether an array is a repetitive protein by itself: a long open frame, and the codons agree.
+pub fn alone(g: &Genome, m: Option<&Codons>, a: &Array) -> bool { tandem::coding(g, a) && m.is_none_or(|m| read(g, m, a, None) >= 0.0) }
 
 /// Drop annotated pieces that lie on arrays of repetitive proteins. The units also turn up at the ends of
 /// families that grew from the rest of such genes, and in satellites that resemble them. What the model
