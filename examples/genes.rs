@@ -1,5 +1,7 @@
 //! What the pieces on every stretch of a library show, to fit the weights in `genes.rs` (`eval/fit_genes.py`):
-//! genes GENOME RUN.gff3 LIBRARY.fasta PIECES.bed > stretches.tsv, with the pieces from the annotate example
+//! genes GENOME RUN.gff3 LIBRARY.fasta PIECES.bed [PROFILES] > stretches.tsv, with the pieces from the annotate
+//! example. Profiles built without the organism at hand (`assets/PROFILES.md`) tell how the rules fare in one
+//! whose transposons are known less well: they also protect these from being taken for genes.
 use rayon::prelude::*;
 use refrain::{codon::*, genes, protein, seq::*, types::*};
 use std::collections::HashMap;
@@ -7,7 +9,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let g = Genome::read(&a[0]).unwrap();
     let id: HashMap<&str, usize> = g.names.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
-    let db = protein::Db::bundled();
+    let db = match a.get(4) { Some(p) => protein::Db::load(p).unwrap(), None => protein::Db::bundled() };
     let models: Vec<Model> = read_fasta(&a[2]).unwrap().into_par_iter().with_max_len(1).map(|(h, cons)| {
         let (i, c) = h.split_whitespace().next().unwrap().split_once('#').unwrap();
         Model { id: i.into(), class: c.into(), parts: vec![], domains: db.search(&cons, 1e-3, 1e6), ev: Evidence::default(), period: c.starts_with("Satellite").then_some(cons.len() as u32), cons }

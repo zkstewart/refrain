@@ -5,7 +5,8 @@ fit_genes.py NAME=stretches.tsv:pieces.bed ...   (from the examples genes and an
 
 A stretch is a gene when more than a tenth of its bases are host coding sequence, and a repeat when it is
 not and the reference covers more than half; the rest is left out. Both kinds weigh the same in every
-genome. Genomes are left out one at a time; what is reported there uses the rules of `judge`.
+genome. What is reported uses the rules of `judge`, with the weights in genes.rs and with weights fitted
+without the genome at hand.
 """
 import sys; sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from evaluate import *
@@ -15,7 +16,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 SETS["hs1_19"] = (R + "work/hs1_19.fa", R + "work/hs1_19.truth.out", None, R + "genes/hs1.host.bed"); SETS["hg38"] = (R + "work/hg38_2122.fa", R + "benchmarks/hg38/hg38.chr21_22.fa.out.gz", None, R + "genes/hg38.host.bed")
 SETS["hs1_1"] = (R + "work/hs1_1.fa", R + "work/hs1_1.truth.out", None, R + "genes/hs1.host.bed")
-USED, ERROR, LEAST, ENOUGH = 5, .02, -.85, 5
+USED, ERROR, ENOUGH = 5, .01, 5
 
 
 def read(name, arg):
@@ -51,9 +52,19 @@ def fit(names):
     return r.intercept_[0] - (r.coef_[0] * s.mean_ / s.scale_).sum(), r.coef_[0] / s.scale_
 
 
-for n, (X, te, Y, tot, head) in D.items():
-    if len(D) < 2: break
-    b, w = fit([k for k in D if k != n]); z = b + X[:, :USED] @ w; p = te >= 20; o = np.argsort(-z[p]); c = np.cumsum(Y[p, 0][o]) > ERROR * Y[p, 0].sum()
-    cut = max(z[p][o][c.argmax()], LEAST) if p.sum() >= 30 else np.inf; s = (te < 20) & ((z > cut) | (X[:, 5] + X[:, 6].clip(0) >= ENOUGH)); d = Y[s].sum(0)
-    print(f"without {n}: cut-off {cut:.2f}, {s.sum()} of {len(s)} stretches: {100*d[1]/tot[1]:.0f}% of the masked coding sequence, {100*d[2]/tot[2]:.2f}% of the reference bases, {(d[0]-d[1]-d[2])/1e3:.0f} kb of neither")
-b, w = fit(D); print("const BIAS: f32 = %.3f;\nconst W: [f32; %d] = [%s]; // %s" % (b, USED, ", ".join("%.3f" % x for x in w), ", ".join(head[:USED])))
+def bar(v, bases):
+    """What at most the share ERROR of the proven transposons exceeds."""
+    o = np.argsort(-v); c = np.cumsum(bases[o]) > ERROR * bases.sum(); return v[o][c.argmax()]
+
+
+def report(n, b, w, title):
+    X, te, Y, tot, _ = D[n]; z = b + X[:, :USED] @ w + X[:, 5].clip(0); own = X[:, 5] + X[:, 6].clip(0); p = te >= 20
+    cut, least = (max(bar(z[p], Y[p, 0]), 0), bar(own[p], Y[p, 0])) if p.sum() >= 30 else (np.inf, 2 * ENOUGH - 1e-6); s = ~p & ((z > cut) | (own >= ENOUGH) & (own > least)); d = Y[s].sum(0)
+    print(f"{n}, {title}: cut-off {cut:.2f}, {s.sum()} of {len(s)} stretches: {d[1]/1e3:.1f} kb of coding sequence ({100*d[1]/tot[1]:.0f}% of what is masked), {d[2]/1e3:.0f} kb of the reference ({100*d[2]/tot[2]:.2f}%), {(d[0]-d[1]-d[2])/1e3:.0f} kb of neither")
+
+
+now = [np.array(eval(re.search(rf"const {k}: [^=]*= (.*);", open(__file__.rsplit("/", 2)[0] + "/src/genes.rs").read())[1])) for k in ("BIAS", "W")]
+for n in D:
+    report(n, *now, "present weights")
+    if len(D) > 1: report(n, *fit([k for k in D if k != n]), "left out")
+b, w = fit(D); print("const BIAS: f32 = %.3f;\nconst W: [f32; %d] = [%s]; // %s" % (b, USED, ", ".join("%.3f" % x for x in w), ", ".join(next(iter(D.values()))[4][:USED])))
