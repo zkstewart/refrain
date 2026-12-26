@@ -316,9 +316,9 @@ fn viterbi16(p: &Profile, x: &[u8], w: &mut Work) -> i16 {
 }
 
 /// One alignment: nucleotide range within the window, node range, the (node, residue) pairs matched, how
-/// many of them precede each stop codon and frame shift and where that is, and the stretches of bases
-/// between matched ones.
-struct Ali { s: usize, e: usize, hs: usize, he: usize, path: Vec<(usize, u8)>, odd: Vec<(usize, usize)>, extra: Vec<(usize, usize)> }
+/// many of them precede each stop codon and frame shift and where that is, the stretches of bases between
+/// matched ones, and how many codons were read in each frame.
+struct Ali { s: usize, e: usize, hs: usize, he: usize, path: Vec<(usize, u8)>, odd: Vec<(usize, usize)>, extra: Vec<(usize, usize)>, frame: [u32; 3] }
 
 /// Codon starting at nucleotide `i` of `cod`, or an unusable one beyond the end.
 #[inline(always)]
@@ -406,14 +406,14 @@ fn shift_viterbi(p: &Profile, cod: &[u8], w: &mut Work) -> Option<(f32, Ali)> {
     let (score, mut r, mut k) = best;
     if k == 0 { return None; }
     let (e, he) = (r, k);
-    let (mut path, mut odd, mut extra) = (vec![], vec![], Vec::<(usize, usize)>::new());
+    let (mut path, mut odd, mut extra, mut frame) = (vec![], vec![], Vec::<(usize, usize)>::new(), [0; 3]);
     let bits = |r: usize, k: usize| w.back[r * n + k - 1];
     let mut state = 0;
     loop {
         match state {
             0 => {
                 let from = bits(r, k) & 3;
-                if from < 2 { path.push((k, codon(cod, r - 3))); }
+                if from < 2 { path.push((k, codon(cod, r - 3))); frame[r % 3] += 1; }
                 if from >= 2 || codon(cod, r - 3) == STOP { odd.push((path.len(), r - 3)); }
                 r -= [3, 3, 2, 4][from as usize];
                 if from == 0 { break; }
@@ -423,6 +423,7 @@ fn shift_viterbi(p: &Profile, cod: &[u8], w: &mut Work) -> Option<(f32, Ali)> {
             1 => {
                 state = bits(r, k) >> 4 & 1;
                 r -= 3;
+                if codon(cod, r) == STOP { odd.push((path.len(), r)); }
                 match extra.last_mut() { Some(x) if x.0 == r => x.0 = r - 3, _ => extra.push((r - 3, r)) }
             }
             _ => { state = if bits(r, k) & 32 != 0 { 2 } else { 0 }; k -= 1; }
@@ -430,7 +431,7 @@ fn shift_viterbi(p: &Profile, cod: &[u8], w: &mut Work) -> Option<(f32, Ali)> {
     }
     path.reverse();
     for x in &mut odd { x.0 = path.len() - x.0; }
-    Some((score as f32 / VIT_SCALE, Ali { s: r, e, hs: k, he, path, odd, extra }))
+    Some((score as f32 / VIT_SCALE, Ali { s: r, e, hs: k, he, path, odd, extra, frame }))
 }
 
 /// Forward score (nats) of the same model over a window.
@@ -618,23 +619,58 @@ impl Db {
         }
     }
 
+    /// Alignments of a domain found in `dna`, more than one where a long intron divides it. Positions count
+    /// from the start of the domain on its strand.
+    fn aligned(&self, dna: &[u8], d: &Domain) -> Option<(&Profile, Vec<u8>, Vec<Ali>)> {
+        let p = self.prof.iter().find(|p| p.name == d.name)?;
+        let x = &dna[d.s as usize..d.e as usize];
+        let cod = if d.rev { translate(x.iter().rev().map(|&c| comp(c))) } else { translate(x.iter().copied()) }.cod;
+        let (mut v, mut todo): (Vec<Ali>, _) = (vec![], vec![(0, cod.len())]);
+        while let Some((s, e)) = todo.pop() {
+            if e < s + 30 { continue; }
+            let Some((score, mut a)) = shift_viterbi(p, &cod[s..e], &mut Work::default()) else { continue };
+            if !v.is_empty() && self.tail(p, score as f64, a.e - a.s, 0.0).1 > 1e-3f64.ln() { continue; }
+            a.s += s;
+            a.e += s;
+            for x in &mut a.odd { x.1 += s; }
+            for x in &mut a.extra { *x = (x.0 + s, x.1 + s); }
+            a.frame.rotate_right(s % 3);
+            todo.extend([(s, a.s.saturating_sub(2)), (a.e, e)]);
+            v.push(a);
+        }
+        v.sort_by_key(|a| a.s);
+        Some((p, cod, v))
+    }
+
+    /// The parts of a domain found in `dna` that encode it, without introns.
+    pub fn coding(&self, dna: &[u8], d: &Domain) -> Vec<Iv> {
+        let mut v = vec![];
+        for a in self.aligned(dna, d).map_or(vec![], |x| x.2) {
+            let mut s = a.s;
+            for &(b, e) in a.extra.iter().rev().filter(|e| e.1 - e.0 >= INTRON / 3) { v.push((s, b)); s = e; }
+            v.push((s, a.e));
+        }
+        v.into_iter().map(|(s, e)| if d.rev { Iv::new(d.e - e as u32, d.e - s as u32) } else { Iv::new(d.s + s as u32, d.s + e as u32) }).collect()
+    }
+
     /// Where the reading frames of domains found in `dna` are broken by stop codons or shifts, and how many
     /// residues they have. An intron without a counterpart in a profile makes breaks as well, so only those
     /// count that lie between well matched residues, not beside unmatched bases, and further apart than a
-    /// short intron is long; and none where one frame is open throughout.
+    /// short intron is long; and none where the frame with most of the residues is open throughout.
     pub fn breaks(&self, dna: &[u8], domains: &[Domain]) -> (Vec<u32>, u32) {
         let (mut v, mut n) = (vec![], 0);
         for d in domains {
-            let Some(p) = self.prof.iter().find(|p| p.name == d.name) else { continue };
-            let x = &dna[d.s as usize..d.e as usize];
-            let st = if d.rev { translate(x.iter().rev().map(|&c| comp(c))) } else { translate(x.iter().copied()) };
-            let Some((_, a)) = shift_viterbi(p, &st.cod, &mut Work::default()) else { continue };
-            n += a.path.len() as u32;
-            let open = st.frames.iter().flat_map(|f| f.split(|&c| c == STOP).map(|r| r.len())).max().unwrap_or(0);
-            if open * 30 >= x.len() * 9 { continue; }
-            let good = |v: &[(usize, u8)]| v.len() == BESIDE && v.iter().filter(|x| x.1 != STOP).map(|&(k, c)| p.mat[c as usize * (p.m + 1) + k]).sum::<f32>() > GOOD;
-            v.extend(a.odd.iter().filter(|(i, at)| !a.extra.iter().any(|e| e.1 - e.0 >= INTRON / 3 && at + INTRON / 2 >= e.0 && *at <= e.1 + INTRON / 2)
-                && good(&a.path[i.saturating_sub(BESIDE)..*i]) && good(&a.path[*i..(i + BESIDE).min(a.path.len())])).map(|x| if d.rev { d.e - x.1 as u32 } else { d.s + x.1 as u32 }));
+            let Some((p, cod, alis)) = self.aligned(dna, d) else { continue };
+            for a in alis {
+                n += a.path.len() as u32;
+                let main = (0..3).max_by_key(|&f| a.frame[f]).unwrap();
+                let read: Vec<u8> = (a.s..a.e - 2).filter(|i| i % 3 == main).map(|i| cod[i]).collect();
+                let open = read.split(|&c| c == STOP).map(|r| r.len()).max().unwrap_or(0);
+                if open * 30 >= (a.e - a.s) * 9 { continue; }
+                let good = |v: &[(usize, u8)]| v.len() == BESIDE && v.iter().filter(|x| x.1 != STOP).map(|&(k, c)| p.mat[c as usize * (p.m + 1) + k]).sum::<f32>() > GOOD;
+                v.extend(a.odd.iter().filter(|(i, at)| !a.extra.iter().any(|e| e.1 - e.0 >= INTRON / 3 && at + INTRON / 2 >= e.0 && *at <= e.1 + INTRON / 2)
+                    && good(&a.path[i.saturating_sub(BESIDE)..*i]) && good(&a.path[*i..(i + BESIDE).min(a.path.len())])).map(|x| if d.rev { d.e - x.1 as u32 } else { d.s + x.1 as u32 }));
+            }
         }
         v.sort_unstable();
         v.dedup_by(|b, a| *b - *a <= INTRON as u32);
@@ -1115,13 +1151,17 @@ pub(crate) mod tests {
         let mut db = Db::bundled();
         assert!(db.len() > 500 && db.prof.iter().all(|p| p.class != "Unknown" && !p.role.is_empty()));
         let mut i = 0;
-        db.prof.retain(|p| { i += 1; i % 8 == 0 || p.role == "RT" || p.role == "INT" || p.class == "DNA/hAT" });
+        db.prof.retain(|p| { i += 1; i % 8 == 0 || p.role == "RT" || p.role == "INT" || ["DNA/hAT", "DNA/TcMar", "RC/Helitron"].contains(&p.class.as_str()) });
         db
     });
 
     /// DNA encoding the most likely protein of the best profile for a class and role.
     pub fn gene(class: &str, role: &str, r: &mut Rng) -> Vec<u8> {
-        let p = DB.prof.iter().filter(|p| p.class == class && p.role == role).max_by_key(|p| p.m).unwrap();
+        let p = DB.prof.iter().filter(|p| p.class == class && p.role == role && !SHARED.contains(&p.name.as_str())).max_by_key(|p| p.m).unwrap();
+        encoding(&p.name, r)
+    }
+    pub fn encoding(name: &str, r: &mut Rng) -> Vec<u8> {
+        let p = DB.prof.iter().find(|p| p.name == name).unwrap();
         (1..=p.m).flat_map(|k| {
             let a = (0..20).max_by(|&a, &b| p.mat[a * (p.m + 1) + k].total_cmp(&p.mat[b * (p.m + 1) + k])).unwrap();
             let c: Vec<usize> = (0..64).filter(|&c| CODON[c] == a as u8).collect();
@@ -1180,8 +1220,19 @@ pub(crate) mod tests {
         // so close to the end an alignment may run on by chance
         for at in [n, g.len() - 30] { edge.splice(at..at + 3, [3, 0, 0]); }
         let intron = |n: usize, r: &mut Rng| [vec![2, 3, 0, 0, 2, 3], r.seq(n - 9), vec![1, 0, 2]].concat();
+        // a stop codon too many, two that may be one short intron, and a stretch in another frame without any
+        let (mut more, mut close, mut slip) = (g.clone(), g.clone(), vec![]);
+        more.splice(n..n, [3, 0, 0]);
+        for at in [n, n + 60] { close.splice(at..at + 3, [3, 0, 0]); }
+        let mut at = None;
+        while at.is_none() {
+            slip = gene("LTR/Copia", "RT", &mut r);
+            at = (90..slip.len() - 200).step_by(3).find(|&at| translate(slip[at + 1..at + 100].iter().copied()).frames[0].iter().all(|&c| c != STOP));
+        }
+        slip.remove(at.unwrap());
+        slip.insert(at.unwrap() + 98, 1);
         let split = [&g[..n], &intron(62, &mut r), &g[n..2 * n + 1], &intron(160, &mut r), &g[2 * n + 1..]].concat();
-        for (s, breaks) in [(&g, 0), (&stops, 2), (&shift, 1), (&edge, 1), (&split, 0)] {
+        for (s, breaks) in [(&g, 0), (&stops, 2), (&shift, 1), (&edge, 1), (&more, 1), (&close, 1), (&slip, 0), (&split, 0)] {
             for rev in [false, true] {
                 let q = element(&[s], &mut r);
                 let q = if rev { revcomp(&q) } else { q };
@@ -1190,6 +1241,40 @@ pub(crate) mod tests {
                 assert!(v.len() == breaks && aa as usize * 6 > g.len(), "{v:?} of {breaks}, {aa} residues of {}", g.len() / 3);
             }
         }
+    }
+    #[test]
+    fn introns_hide_no_part_of_a_domain_and_are_none() {
+        let mut r = Rng(10);
+        let whole = encoding("RT.LTR_Copia.1", &mut r);
+        // an alignment may cross the shorter one
+        for (len, rev, shift) in [(200, false, true), (200, true, false), (500, false, false), (500, true, true)] {
+            let (mut g, mut n) = (whole.clone(), whole.len() / 5 * 3 / 3 * 3);
+            if shift { g.remove(n / 2); n -= 1; } else { g[n / 6 * 3..n / 6 * 3 + 3].copy_from_slice(&[3, 0, 0]); }
+            let q = element(&[&[&g[..n], &[2, 3, 0, 0, 2, 3], &r.seq(len), &[1, 0, 2], &g[n..]].concat()], &mut r);
+            let q = if rev { revcomp(&q) } else { q };
+            let at = |p: usize| if rev { (q.len() - p) as u32 } else { p as u32 };
+            let (a, b) = (at(400), at(409 + g.len() + len));
+            let d = Domain { name: "RT.LTR_Copia.1".into(), class: "LTR/Copia".into(), role: "RT".into(), s: a.min(b), e: a.max(b), rev, bits: 0.0, evalue: 0.0, cover: 1.0 };
+            let (v, aa) = DB.breaks(&q, std::slice::from_ref(&d));
+            assert!(v.len() == 1 && aa as usize * 3 + 60 > g.len(), "{v:?} {aa}");
+            let part = |s: usize, e: usize| { let (a, b) = (at(400 + s), at(400 + e)); DB.coding(&q, &d).iter().map(|x| x.overlap(&Iv::new(a.min(b), a.max(b)))).sum::<u32>() };
+            assert!(part(0, n) as usize > n - 60 && part(n + 60, n + len - 40) == 0 && part(n + len + 9, g.len() + len + 9) as usize > g.len() - n - 60);
+            // the part after the intron is read in the frame it has within the domain
+            let a = DB.aligned(&q, &d).unwrap().2.pop().unwrap();
+            assert!(a.frame[a.e % 3] * 3 > (g.len() - n) as u32 / 2, "{:?}", a.frame);
+        }
+    }
+    #[test]
+    fn an_open_frame_that_encodes_nothing_hides_no_stops() {
+        let mut r = Rng(9);
+        let g = loop {
+            let mut g = encoding("HEL.RC_Helitron.1", &mut r);
+            let n = g.len() / 5 / 3 * 3;
+            for k in [1, 2, 4] { g[k * n..k * n + 3].copy_from_slice(&[3, 0, 0]); }
+            if (1..3).any(|f| translate(g[f..].iter().copied()).frames[0].iter().all(|&c| c != STOP)) { break g; }
+        };
+        let d = Domain { name: "HEL.RC_Helitron.1".into(), class: "RC/Helitron".into(), role: "HEL".into(), s: 0, e: g.len() as u32, rev: false, bits: 0.0, evalue: 0.0, cover: 1.0 };
+        assert_eq!(DB.breaks(&g, &[d]).0.len(), 3);
     }
     #[test]
     fn shared_folds_tell_nothing() {
