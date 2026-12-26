@@ -368,8 +368,10 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         let mut i = 0;
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
     }
+    let n = models.len();
     models.extend(sats.iter().map(|x| x.model.clone()));
-    let mut annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
+    let label = |models: &[Model]| annotate::annotate(g, models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
+    let mut annots = label(&models);
     // while families were sought, all that recurs was hidden, gene families too. Now more genes can teach
     let genes = {
         let mut m = tmask.clone();
@@ -377,8 +379,13 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         Codons::train(g, &m)
     };
     let keep = satellites::judge(g, genes.as_ref(), &mut tandems, &sats);
-    log.say(format!("{} satellite families are repetitive proteins or arrays of genes", keep.iter().filter(|k| !**k).count()));
-    satellites::remove(&mut models, &mut annots, &keep);
+    if keep.contains(&false) {
+        log.say(format!("{} satellite families are repetitive proteins or arrays of genes", keep.iter().filter(|k| !**k).count()));
+        models.truncate(n);
+        models.extend(sats.into_iter().zip(&keep).filter(|x| *x.1).map(|x| x.0.model));
+        // part of what they covered belongs to other families
+        annots = label(&models);
+    }
     frames::spare(g, &tandems, &models, &mut annots);
     if let Some(m) = &codons {
         let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);

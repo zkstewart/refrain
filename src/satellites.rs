@@ -116,16 +116,6 @@ pub fn judge(g: &Genome, m: Option<&Codons>, arrays: &mut [Array], sats: &[Kin])
     gene.into_iter().map(|x| !x.1).collect()
 }
 
-/// Remove the last `keep.len()` models that are not to be kept, and what they annotate.
-pub fn remove(models: &mut Vec<Model>, annots: &mut Vec<Annot>, keep: &[bool]) {
-    let first = models.len() - keep.len();
-    let mut n = first as u32;
-    let to: Vec<Option<u32>> = keep.iter().map(|k| k.then(|| { n += 1; n - 1 })).collect();
-    annots.retain_mut(|a| (a.model as usize) < first || to[a.model as usize - first].map(|i| a.model = i).is_some());
-    let mut i = 0;
-    models.retain(|_| { i += 1; i <= first || keep[i - 1 - first] });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,11 +166,6 @@ mod tests {
             let mut a = a.clone();
             let keep = judge(&g, m, &mut a, &f);
             assert_eq!(keep, f.iter().map(|x| x.arrays.len() < 24).collect::<Vec<_>>());
-            let mut models: Vec<Model> = [&f[0], &f[0], &f[1]].map(|x| x.model.clone()).to_vec();
-            let annot = |model| Annot { iv: Iv::new(0, 1), rev: false, model, ms: 0, me: 1, score: 0, div: 0.0, copy: 0, nest: 0 };
-            let mut v = vec![annot(0), annot(1), annot(2), annot(1)];
-            remove(&mut models, &mut v, &keep);
-            assert_eq!((models.len(), v.iter().map(|x| x.model).collect::<Vec<_>>()), (2, if keep[0] { vec![0, 1, 1] } else { vec![0, 1] }));
             // every array of the finger is marked, the dead ones too, and none of the satellite
             let marked: Vec<usize> = a.iter().filter(|x| x.coding).map(|x| g.seq_of(x.iv.s)).collect();
             assert_eq!(marked, (0..36).filter(|i| i % 3 != 0).collect::<Vec<_>>());

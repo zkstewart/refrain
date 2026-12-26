@@ -115,3 +115,34 @@ fn odd_input() {
     }
     assert!(!run(&["-g", d.join("missing.fa").to_str().unwrap(), "-o", d.join("x").to_str().unwrap()]).status.success());
 }
+
+/// Genes of repeated units stay visible, although some of their relatives are dead, and satellites do not.
+#[test]
+fn repetitive_genes_are_not_masked() {
+    let mut r = Rng(77);
+    // codons with a bias at every position
+    let codon = |r: &mut Rng| loop { let c = [[0u8, 2, 2, 2, 1, 3][r.below(6)], [0, 1, 3, 3, 0, 2][r.below(6)], [1, 1, 1, 3, 2, 0][r.below(6)]]; if !matches!(c, [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) { break c; } };
+    let unit: Vec<[u8; 3]> = (0..200).map(|_| codon(&mut r)).collect();
+    let sat = r.seq(120);
+    let (mut s, mut genes, mut repeats) = (r.seq(5000), vec![], vec![]);
+    for i in 0..300 {
+        let x: Vec<u8> = match i % 15 {
+            0 if i % 4 == 1 => { let u = unit.concat(); (0..6).flat_map(|_| r.mutate(&u, 0.1, 0.01)).collect() }
+            0 => (0..6 * 200).flat_map(|k| if r.below(6) == 0 { codon(&mut r) } else { unit[k % 200] }).collect(),
+            1 => (0..30).flat_map(|_| r.mutate(&sat, 0.08, 0.005)).collect(),
+            _ => (0..400).flat_map(|_| codon(&mut r)).collect(),
+        };
+        let v = match i % 15 { 0 if i % 4 != 1 => Some(&mut genes), 1 => Some(&mut repeats), _ => None };
+        if let Some(v) = v { v.push(s.len()..s.len() + x.len()); }
+        s.extend(if r.below(2) == 0 { x } else { revcomp(&x) });
+        s.extend(r.seq(5000));
+    }
+    let d = dir("genes");
+    let (g, o) = (d.join("g.fa"), d.join("out"));
+    std::fs::write(&g, format!(">a\n{}\n", decode(&s))).unwrap();
+    assert!(run(&["-g", g.to_str().unwrap(), "-o", o.to_str().unwrap()]).status.success());
+    let m = text(d.join("out.masked.fasta")).lines().nth(1).unwrap().as_bytes().to_vec();
+    let hidden = |v: &[std::ops::Range<usize>]| v.iter().flat_map(|x| &m[x.clone()]).filter(|c| c.is_ascii_lowercase()).count() as f64 / v.iter().map(|x| x.len()).sum::<usize>() as f64;
+    assert!(hidden(&genes) < 0.02 && hidden(&repeats) > 0.98, "{} {}", hidden(&genes), hidden(&repeats));
+    assert!(text(d.join("out.gff3")).contains("Coding=yes"));
+}
