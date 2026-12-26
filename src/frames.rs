@@ -262,13 +262,13 @@ fn through(m: &Codons, mut x: Vec<u8>, mut s: usize, mut e: usize, period: usize
 /// speak rather than against it.
 pub fn alone(g: &Genome, r: Option<&Reader>, a: &Array) -> bool { tandem::coding(g, a) && r.is_none_or(|r| r.codons(g, &[a]) + Changes::new(g, &[a], &r.sc).kept() > 0.0) }
 
-/// Drop annotated pieces that lie on arrays of repetitive proteins. The units also turn up at the ends of
-/// families that grew from the rest of such genes, and in satellites that resemble them. What the model
-/// encodes there tells a transposon with repeats in its own protein.
+/// Drop pieces of families of unknown nature that lie on arrays of repetitive proteins. Such families
+/// grew from genes of that kind with few units, or from what lies beside the arrays. A family whose class
+/// is known may have repeats in its own protein.
 pub fn spare(g: &Genome, arrays: &[Array], models: &[Model], annots: &mut Vec<Annot>) {
     let mut genes = Mask::new(g.span());
     for a in arrays.iter().filter(|a| a.coding) { genes.set(a.iv); }
-    annots.retain(|a| genes.frac(a.iv) <= 0.5 || models[a.model as usize].domains.iter().any(|d| !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown") && d.bits >= 20.0 && d.s < a.me && a.ms < d.e));
+    annots.retain(|a| models[a.model as usize].class != "Unknown" || genes.frac(a.iv) <= 0.5);
 }
 
 /// Mark what belongs to host genes among sequence that no family (`annots`) accounts for. Returns the
@@ -328,13 +328,19 @@ pub(crate) mod tests {
         let behind = [&left[..], &encode(b"TAA"), &r.seq(58), &cag, &r.seq(180)].concat();
         let alone = [&r.seq(180)[..], &cag, &r.seq(180)].concat();
         let t = [&left[..], &[3; 30], &right].concat();
-        let (g, m) = taught(&mut r, vec![revcomp(&inside), inside, behind, alone, t]);
-        let marked = |i, s, unit: &[u8], annots: &[Annot]| { let mut v = vec![array(&g, i, s, 30, &encode(unit), 1.0)]; mark(&g, Some(&m), annots, &mut [&mut v]); v[0].coding };
+        // units of a gene that need no neighbours
+        let long = gene(&mut r, 76);
+        let array_of = [r.seq(200), long.repeat(4), r.seq(200)].concat();
+        let (g, m) = taught(&mut r, vec![revcomp(&inside), inside, behind, alone, t, array_of]);
+        let see = |a: Array, annots: &[Annot]| { let mut v = vec![a]; mark(&g, Some(&m), annots, &mut [&mut v]); v[0].coding };
+        let marked = |i, s, unit: &[u8], annots: &[Annot]| see(array(&g, i, s, 30, &encode(unit), 1.0), annots);
         assert_eq!([marked(0, 180, b"CAG", &[]), marked(1, 180, b"CAG", &[]), marked(2, 241, b"CAG", &[]), marked(3, 180, b"CAG", &[]), marked(4, 180, b"T", &[])], [true, true, false, false, false]);
-        // a family of repeats that accounts for the array has the last word, and so have two pieces on
-        // both sides of it, but not a piece on one
-        let at = |s: u32, e: u32| annot(Iv::new(g.offs[1] + s, g.offs[1] + e));
-        assert_eq!([&[at(180, 210)][..], &[at(100, 180), at(210, 300)], &[at(300, 390)]].map(|v| marked(1, 180, b"CAG", v)), [false, false, true]);
+        // a family of repeats that accounts for the array has the last word
+        let at = |i: usize, s: u32, e: u32| annot(Iv::new(g.offs[i] + s, g.offs[i] + e));
+        assert!(!marked(1, 180, b"CAG", &[at(1, 180, 210)]));
+        // what lies between two pieces of repeats is part of them, but not what lies beside one
+        let whole = |annots: &[Annot]| see(array(&g, 5, 200, 912, &long, 1.0), annots);
+        assert_eq!([whole(&[]), whole(&[at(5, 0, 200)]), whole(&[at(5, 0, 200), at(5, 1112, 1312)])], [true, true, false]);
     }
 
     #[test]
@@ -370,6 +376,8 @@ pub(crate) mod tests {
         // the whole evidence follows them
         let all = |i: usize| m.protein(&g, &[&array(i)]);
         assert!(all(0) > RARE && all(1) < ODD && all(2) < ODD, "{} {} {}", all(0), all(1), all(2));
+        let one = |i: usize| (tandem::coding(&g, &array(i)), alone(&g, Some(&m), &array(i)));
+        assert_eq!([one(0), one(2)], [(true, true), (true, false)]);
         // the length of a long unit may be off by one
         assert!(Changes::new(&g, &[&super::tests::array(&g, 0, 0, g.lens[0], &[&u[..], &[1]].concat(), 0.9)], &m.sc).kept() > 5.0);
         // dead relatives do not outweigh arrays that keep the frame
@@ -397,14 +405,11 @@ pub(crate) mod tests {
         let mut r = Rng(23);
         let u = gene(&mut r, 28);
         let g = Genome::from_seqs(&[("a".into(), [u.repeat(10), r.seq(1000)].concat())]);
-        let mut a = array(&g, 0, 0, 840, &u, 0.9);
-        a.coding = true;
-        let dom = |class: &str| vec![Domain { name: "x".into(), class: class.into(), role: "RT".into(), s: 0, e: 300, rev: false, bits: 80.0, evalue: 1e-20, cover: 1.0 }];
-        let model = |domains| Model { id: "m".into(), class: "Unknown".into(), cons: r.clone().seq(900), parts: vec![], domains, ev: Evidence::default(), period: None };
-        let models = [model(vec![]), model(dom("host")), model(dom("LTR/Gypsy"))];
-        let annot = |model: u32, s: u32, ms: u32| Annot { model, ms, me: ms + 400, ..annot(Iv::new(g.offs[0] + s, g.offs[0] + s + 400)) };
-        let mut v = vec![annot(0, 100, 0), annot(0, 900, 0), annot(1, 100, 0), annot(2, 100, 0), annot(2, 100, 400)];
-        spare(&g, &[a.clone()], &models, &mut v);
-        assert_eq!(v.iter().map(|x| (x.model, x.iv.s - g.offs[0], x.ms)).collect::<Vec<_>>(), [(0, 900, 0), (2, 100, 0)]);
+        let a = Array { coding: true, ..array(&g, 0, 0, 840, &u, 0.9) };
+        let models = ["Unknown", "LTR/Gypsy"].map(|c| Model { id: c.into(), class: c.into(), cons: r.seq(900), parts: vec![], domains: vec![], ev: Evidence::default(), period: None });
+        let annot = |model: u32, s: u32| Annot { model, ..annot(Iv::new(g.offs[0] + s, g.offs[0] + s + 400)) };
+        let mut v = vec![annot(0, 100), annot(0, 900), annot(1, 100)];
+        spare(&g, &[a], &models, &mut v);
+        assert_eq!(v.iter().map(|x| (x.model, x.iv.s - g.offs[0])).collect::<Vec<_>>(), [(0, 900), (1, 100)]);
     }
 }

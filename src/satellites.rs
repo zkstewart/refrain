@@ -175,14 +175,15 @@ mod tests {
         let open: Vec<Vec<u8>> = (0..8).map(|_| array(&mut r, 16, false)).collect();
         let closed: Vec<Vec<u8>> = (0..14).map(|_| array(&mut r, 16, true)).collect();
         let longest = array(&mut r, 24, false);
-        for (parts, kept) in [([&open[..], &[longest.clone()]].concat(), false), ([open, vec![longest], closed].concat(), true)] {
+        // one that lost the frame goes with the others
+        for (parts, kept) in [([&open[..], &[longest.clone()], &closed[..1]].concat(), false), ([open, vec![longest], closed].concat(), true)] {
             let (g, m) = taught(&mut r, parts);
             let a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
             assert!(a.iter().filter(|a| tandem::coding(&g, a)).count() >= 9);
             let f = families(&g, &a);
             assert_eq!((f.len(), f[0].closed), (1, kept));
             // an array that cannot be a protein lends its unit, although it is not the longest
-            assert_eq!(tandem::coding(&g, &a[f[0].arrays[0]]), !kept);
+            assert!(!tandem::coding(&g, &a[f[0].arrays[0]]));
             // so it is without a codon model, too
             for m in [Some(&m), None] {
                 let mut a = a.clone();
