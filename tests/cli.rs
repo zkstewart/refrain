@@ -154,4 +154,6 @@ fn genes_that_transposons_carry_stay_visible() {
     let v = text(d.join("out.families.tsv"));
     let f: Vec<Vec<&str>> = v.lines().skip(1).map(|l| l.split('\t').collect()).collect();
     assert!(f.len() == 1 && f[0][2].parse::<u32>().unwrap().abs_diff(500) < 20 && f[0].last().unwrap().contains("host gene at"), "{v}");
+    assert!(run(&["-g", g.to_str().unwrap(), "-o", d.join("single").to_str().unwrap(), "-t", "1", "--no-masked"]).status.success());
+    for s in ["gff3", "library.fasta", "rejected.fasta", "families.tsv"] { assert_eq!(text(d.join(format!("single.{s}"))), text(d.join(format!("out.{s}"))), "{s} depends on threads"); }
 }
