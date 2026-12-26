@@ -10,6 +10,7 @@ case $NAME in
   ce11)    G=$D/work/ce11.fa; T=$D/benchmarks/ce11/ce11.dfam4.out.gz; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/ce11/dfam4.0_curated.cele_lineage.fa;;
   hg38)    G=$D/work/hg38_2122.fa; T=$D/benchmarks/hg38/hg38.chr21_22.fa.out.gz; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/hg38/dfam4.0_curated.human_lineage.fa;;
   hs1)     G=$D/work/hs1.fa; T=$D/benchmarks/hs1full/hs1.repeatMasker.out.gz; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/hg38/dfam4.0_curated.human_lineage.fa;;
+  hs1_1|hs1_19) G=$D/work/$NAME.fa; T=$D/work/$NAME.truth.out; C=$D/genes/hs1.host.bed; L=$D/benchmarks/hg38/dfam4.0_curated.human_lineage.fa;;   # chromosomes rich in genes of repeated units
   tair)    G=$D/work/tair.fa; T=$D/work/tair_te.bed; C=$D/genes/$NAME.host.bed; L=$D/benchmarks/arabidopsis/athrep.updated.nonredun.fasta;;
   *) echo "unknown benchmark $NAME" >&2; exit 1;;
 esac
