@@ -12,6 +12,10 @@ scout of the same role has a match) and source. All sources may be redistributed
 | `RepeatPeps.lib`, as distributed in Dfam 4.0 (md5 9d055c4370ac3a40dfecc2759e2d78d4; identical to the file in RepeatMasker) | CC0 1.0, by the notice that covers the whole Dfam release (the file itself has no header, so this is an inference) | proteins, for the second set |
 | Repbase 31.11 from the archive at dfam.org | CC0 1.0 since 25 June 2026 (doi:10.1186/s13100-026-00409-9) | consensus sequences, translated, for the second set |
 
+Eight of the Pfam families are built on host proteins (PIF1, Pif1_2B_dom, LAP2alpha, ZSWIM1-3_RNaseH-like,
+THAP9_C, DUF3504, GCR1_C, NDC10_II; `SHARED` in `src/protein.rs`). They help to name an element, but do not
+prove that something is one.
+
 The `source` column of `profiles.tsv` states, per own profile, how many consensi it was built from and
 whether they came from Dfam, Citrus or both. Nothing derived from REXdb or GyDB is
 included; those can be loaded at run time with `Db::load`.

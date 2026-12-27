@@ -101,6 +101,32 @@ fn whole_run() {
     assert!(lib2.contains(">mine#DNA/hAT-Ac") && lib2.matches("#DNA/hAT").count() == 1, "{lib2}");
 }
 
+/// Typical reverse transcriptase and integrase of Copia elements.
+const RT: &[u8] = b"MQEEMQALQKNQTWELVKLPKNKKVVGCKWVFKIKYNEDGSIERYKARLVAKGFHQKEGIDYQETFSPVVKMTTIRVILSLAVMNDWHIHQMDVKNAFLHGELEEEVYMEQPEGFEDKQKENHVCKLKKSLYGLKQAPRCWYKKFKQFMKQWGFKQSKSDHCLYFKHQKNKMIYVLVYVDDMIITCNNKQEIQQLKQQLQKEFEMKDLGQMKYFLGIEVQRKKKGIFLSQKKYIKDILKKFNMQNCKPVKTPMEQ";
+const INT: &[u8] = b"KNKQQIMLWHQRLGHPSFKYLKKLFPNLFKNWNQSNFQCEVCQLAKHHRQSFQVSNNKSSKPFQLIHCDVWGPSKVKSIQNFRWFVTFIDDHTRMCWVYLMKHKSDVFQCFQNFHNMVENQFQTKIKIFQSDNGKEYMNNEFQQYFQQKGIIHQTSCTYTPQQNGVAERKHRHILEVARAMMFQMNMPKYYWGEAVLTACYLINRMPSKVLNMQTPYQMLF";
+
+#[test]
+fn single_loci_are_kept_when_dead_and_sure_enough() {
+    let code = b"KNKNTTTTRSRSIIMIQHQHPPPPRRRRLLLLEDEDAAAAGGGGVVVV*Y*YSSSS*CWCLFLF";
+    let mut r = Rng(77);
+    let mut dna = |p: &[u8]| -> Vec<u8> { p.iter().flat_map(|a| { let c: Vec<usize> = (0..64).filter(|&c| code[c] == *a).collect(); let c = c[r.below(c.len())]; [(c >> 4) as u8, (c >> 2 & 3) as u8, (c & 3) as u8] }).collect() };
+    let (mut dead, live) = (dna(RT), dna(INT));
+    dead.splice(390..393, [3, 0, 0]);
+    let s = [r.seq(40_000), dead, r.seq(40_000), live, r.seq(40_000)].concat();
+    let d = dir("rare");
+    let g = d.join("g.fa"); std::fs::write(&g, format!(">one\n{}\n", decode(&s))).unwrap();
+    let go = |min: &str| {
+        assert!(run(&["-g", g.to_str().unwrap(), "-o", d.join(min).to_str().unwrap(), "-t", "4", "--min-confidence", min]).status.success());
+        let count = |f: &str, seq: std::ops::Range<usize>| { let t: String = text(d.join(format!("{min}.{f}"))).lines().filter(|l| !l.starts_with('>')).collect(); t.contains(&decode(&s[seq])) };
+        let hidden = text(d.join(format!("{min}.masked.fasta"))).bytes().filter(u8::is_ascii_lowercase).count();
+        (count("library.fasta", 40_300..40_350), count("rejected.fasta", 40_300..40_350), count("library.fasta", 81_100..81_150), count("rejected.fasta", 81_100..81_150), hidden / 100)
+    };
+    // the dead one is masked, unless more certainty is asked for than one stop codon gives
+    let (kept, none) = (go("0.8"), go("0.97"));
+    assert!(kept.0 && !kept.1 && !kept.2 && kept.3 && (6..9).contains(&kept.4), "{kept:?}");
+    assert_eq!(none, (false, true, false, true, 0));
+}
+
 #[test]
 fn odd_input() {
     let d = dir("odd");

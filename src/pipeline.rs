@@ -111,7 +111,7 @@ fn dump(stage: &str, v: &[Model]) {
 }
 
 /// Examine a family's ends and coding content and describe it as a library model.
-fn describe(f: &Finder, db: &protein::Db, id: String, x: &Family, tmask: &Mask) -> Model {
+pub(crate) fn describe(f: &Finder, db: &protein::Db, id: String, x: &Family, tmask: &Mask) -> Model {
     let t = termini::examine(f, x, tmask);
     let sel = coding::selection(f.g, &x.cons, &x.copies);
     let dom = db.search(&t.cons, 1e-3, 1e6);
@@ -347,13 +347,12 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let n = relate::transfer(&mut models, &doubt, gc, 3);
     let e = ltrclass::classify(&mut models);
     log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
-    let (models, out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
+    let (mut models, mut out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
     log.say(format!("{} families kept, {} left out as uncertain or host genes", models.len(), out.len()));
+    let (rare, more) = lowcopy::propose(&f, &db, &mask, &tmask, &models, &els, codons.as_ref(), cfg.min_confidence);
+    log.say(format!("{} rare elements from their proteins, {} loci left out as possible host genes", rare.len(), more.len()));
+    out.extend(more);
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
-
-    let mut models = models;
-    let rare = lowcopy::propose(&f, &db, &mask);
-    log.say(format!("{} rare elements from their proteins", rare.len()));
     drop((ix, fams, mask)); // four bytes per base and more, which the annotation can use
     models.extend(rare);
     if !user.is_empty() {
