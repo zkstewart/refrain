@@ -34,7 +34,7 @@ pub struct Stretch {
 }
 
 /// Bits that prove a transposon protein.
-const PROTEIN: f32 = 20.0;
+pub const PROTEIN: f32 = 20.0;
 /// Pieces examined per stretch: for what they encode, and for all that takes longer.
 const READ: usize = 240;
 const SAMPLE: usize = 80;
@@ -181,7 +181,7 @@ fn frame(m: &Model, at: Iv, codons: Option<&Codons>) -> Option<(Iv, bool, f32)> 
 }
 
 /// Bits of the proteins on a stretch that only transposons have.
-fn bits(m: &Model, at: Iv) -> f32 {
+pub fn bits(m: &Model, at: Iv) -> f32 {
     m.domains.iter().filter(|d| telling(d) && Iv::new(d.s, d.e).overlap(&at) >= 30).map(|d| d.bits).sum()
 }
 
