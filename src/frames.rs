@@ -21,7 +21,7 @@ const PART: u32 = 20_000;
 /// satellites that the annotation can afford to lose.
 pub const RARE: f32 = 6.2;
 /// The same for single arrays, 1 in 10: to hide a gene is worse than to show a few bases of a satellite.
-const ODD: f32 = 2.3;
+pub const ODD: f32 = 2.3;
 /// Stop codons that genes gain, as a share of what chance brings: some of their relatives are dead.
 const DEAD: f64 = 0.2;
 
@@ -189,9 +189,9 @@ impl Reader {
     pub fn new(g: &Genome, mask: &Mask) -> Option<Reader> {
         let m = Codons::train(g, mask)?;
         // the rhythm of an exon can reach beyond the part that scores; compact genomes have little else
-        let (side, w) = [REACH as usize, W, 0].into_iter().map(|side| (side, m.silent(g, mask, side))).find(|w| w.1.len() >= 1000)?;
+        let (side, w, far) = [(REACH as usize, 1), (W, 1), (0, 1), (0, 8)].into_iter().map(|(side, k)| { let w = m.silent(g, mask, side, W / k); (side, w, k) }).find(|w| w.1.len() >= 1000)?;
         // long units are made of windows that follow each other
-        let unit = |p: usize, i: usize| -> Vec<u8> { (i..i + p.div_ceil(W)).flat_map(|k| &w[k % w.len()][side..side + W]).take(p).copied().collect() };
+        let unit = |p: usize, i: usize| -> Vec<u8> { (i..i + p.div_ceil(W)).flat_map(|k| &w[(i + (k - i) * far) % w.len()][side..side + W]).take(p).copied().collect() };
         let long = [12, 25, 50, 100, W, 2 * W, 4 * W, 8 * W];
         let free = |x: Vec<u8>| [revcomp(&x), x].iter().any(|x| (0..3).any(|f| (0..x.len() / 3).all(|k| !stop(&[0, 1, 2].map(|j| x[(f + 3 * k + j) % x.len()])))));
         Some(Reader {
@@ -268,7 +268,8 @@ pub fn alone(g: &Genome, r: Option<&Reader>, a: &Array) -> bool { tandem::coding
 
 /// Drop pieces of families of unknown nature that lie on arrays of repetitive proteins. Such families
 /// grew from genes of that kind with few units, or from what lies beside the arrays. A family whose class
-/// is known may have repeats in its own protein.
+/// is known may have repeats in its own protein. This holds for a library of the user as well: such
+/// libraries often contain gene families without a class.
 pub fn spare(g: &Genome, arrays: &[Array], models: &[Model], annots: &mut Vec<Annot>) {
     let mut genes = Mask::new(g.span());
     for a in arrays.iter().filter(|a| a.coding) { genes.set(a.iv); }
@@ -309,6 +310,13 @@ pub(crate) mod tests {
         let m = Reader::new(&g, &Mask::new(g.span())).unwrap();
         (Genome::from_seqs(&pieces.into_iter().enumerate().map(|(i, x)| (format!("c{i}"), x)).collect::<Vec<_>>()), m)
     }
+    #[test]
+    fn compact_genomes_can_teach() {
+        let mut r = Rng(47);
+        let g = Genome::from_seqs(&[("dense".into(), (0..300).flat_map(|_| { let n = 200 + r.below(150); [gene(&mut r, 400), r.seq(n)].concat() }).collect())]);
+        assert!(Reader::new(&g, &Mask::new(g.span())).is_some());
+    }
+
     /// The array that fills sequence `i` from `s` on.
     pub fn array(g: &Genome, i: usize, s: u32, len: u32, unit: &[u8], ident: f32) -> Array {
         let o = g.offs[i] + s;

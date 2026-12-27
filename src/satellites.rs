@@ -98,17 +98,21 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Kin> {
 
 /// Tell which families stand, and mark the arrays of those that read as protein. One decision for all
 /// arrays of a unit: single zinc finger genes can fail the test, and single arrays of a true satellite
-/// pass it. Where few arrays lack a long open frame, open frames decide.
+/// pass it. Where few arrays lack a long open frame, weak evidence is enough, and without a codon model
+/// the open frames themselves decide. What the unit encodes settles it: a transposon in tandem arrays
+/// reads as protein, too.
 pub fn judge(g: &Genome, r: Option<&Reader>, arrays: &mut [Array], sats: &[Kin]) -> Vec<bool> {
-    let gene: Vec<bool> = sats.par_iter().with_max_len(1).map(|x| {
+    let told: Vec<(bool, bool)> = sats.par_iter().with_max_len(1).map(|x| {
+        if x.model.class != "Satellite" { let gene = x.model.class == "host"; return (gene, !gene); }
         let v: Vec<&Array> = x.arrays.iter().map(|&i| &arrays[i]).collect();
-        // a transposon in tandem arrays encodes protein, too
-        x.model.class == "host" || x.model.class == "Satellite" && (!x.closed && frames::open(g, &v) || r.is_some_and(|r| r.protein(g, &v) >= RARE))
+        let open = !x.closed && frames::open(g, &v);
+        let gene = r.map_or(open, |r| r.protein(g, &v) >= if open { frames::ODD } else { RARE });
+        (gene, !gene && (x.closed || open))
     }).collect();
     let mut free = vec![true; arrays.len()];
-    for (x, &gene) in sats.iter().zip(&gene) { for &i in &x.arrays { arrays[i].coding = gene; free[i] = gene || !x.closed; } }
+    for (x, &(gene, keep)) in sats.iter().zip(&told) { for &i in &x.arrays { arrays[i].coding = gene; free[i] = !keep; } }
     arrays.par_iter_mut().zip(free).filter(|x| x.1).for_each(|(a, _)| a.coding |= frames::alone(g, r, a));
-    sats.iter().zip(gene).map(|(x, gene)| x.closed && !gene).collect()
+    told.into_iter().map(|x| x.1).collect()
 }
 
 #[cfg(test)]
@@ -199,5 +203,10 @@ mod tests {
             f[0].model.class = class.into();
             assert_eq!(judge(&g, Some(&m), &mut a, &f), [kept]);
         }
+        // young copies of a transposon have no stops yet
+        let (g, m) = taught(&mut r, vec![array(&mut Rng(43), 90, false)]);
+        let mut a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
+        f[0] = Kin { model: Model { class: "DNA/hAT".into(), ..f[0].model.clone() }, arrays: vec![0], closed: false };
+        for m in [Some(&m), None] { assert_eq!((judge(&g, m, &mut a, &f), a[0].coding), (vec![true], false)); }
     }
 }

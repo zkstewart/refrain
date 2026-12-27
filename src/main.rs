@@ -42,6 +42,8 @@ fn go(a: Args) -> Result<(), String> {
     if !a.force {
         for s in output::SUFFIXES { let p = format!("{}.{s}", a.output); if std::path::Path::new(&p).exists() { return Err(format!("{p} exists; use --force to replace earlier results")); } }
     }
+    // better now than after hours
+    if let Some(d) = std::path::Path::new(&a.output).parent().filter(|d| !d.as_os_str().is_empty()) { std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?; }
     // idle workers pick up further tasks while waiting inside one, so stacks can grow deep
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).stack_size(256 << 20).build_global().map_err(|e| e.to_string())?;
     let log = Log::new();

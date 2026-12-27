@@ -66,8 +66,7 @@ pub fn features(g: &Genome, m: &Model, copies: &[Copy], selection: f32, coding: 
 /// Whether a family is a transposon beyond reasonable doubt, by proteins, structure or target sites.
 pub fn proven(m: &Model) -> bool {
     let te: f32 = m.domains.iter().filter(|d| d.evalue < 1e-5 && protein::telling(d)).map(|d| d.bits).sum();
-    let intact = m.ev.notes.iter().find_map(|n| n.strip_prefix("intact=")).and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
-    te >= 50.0 || intact >= 3 || m.ev.tsd_llr >= 18.6
+    te >= 50.0 || m.intact().unwrap_or(0) >= 3 || m.ev.tsd_llr >= 18.6
 }
 
 /// What the structure of an intact LTR element is worth by itself: the confidence it was found with,

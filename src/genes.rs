@@ -10,6 +10,7 @@ use crate::codon::{stop, Codons};
 use crate::exons::Exons;
 use crate::family::with_buf;
 use crate::ltrclass::joints;
+use crate::protein::telling;
 use crate::seq::*;
 use crate::types::*;
 use rayon::prelude::*;
@@ -179,9 +180,9 @@ fn frame(m: &Model, at: Iv, codons: Option<&Codons>) -> Option<(Iv, bool, f32)> 
     best
 }
 
-/// Bits of the transposon proteins on a stretch.
+/// Bits of the proteins on a stretch that only transposons have.
 fn bits(m: &Model, at: Iv) -> f32 {
-    m.domains.iter().filter(|d| !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown") && Iv::new(d.s, d.e).overlap(&at) >= 30).map(|d| d.bits).sum()
+    m.domains.iter().filter(|d| telling(d) && Iv::new(d.s, d.e).overlap(&at) >= 30).map(|d| d.bits).sum()
 }
 
 /// The stretches of all models that were annotated at least twice, with what their pieces show.
@@ -267,6 +268,9 @@ const ENOUGH: f32 = 5.0;
 const ERROR: f64 = 0.01;
 const ENOUGH_PROVEN: usize = 30;
 
+/// How far a copy has to reach beyond both ends of a stretch to hold it as a part of its own.
+const CROSS: u32 = 30;
+
 /// Why a stretch is no repeat: it has the marks of a gene, or it resembles genes and duplicated blocks
 /// more than transposons do.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -299,7 +303,8 @@ fn judge(v: &[Stretch], codons: bool) -> Vec<Option<Why>> {
 }
 
 /// Take host genes out of the library and out of the annotation: every piece loses what lies on them,
-/// convincing by itself or not, and a family that consists of nothing else goes. Returns these families,
+/// convincing by itself or not, and a family that consists of nothing else goes. Whole copies of an
+/// element of proven structure stay as they are. Returns these families,
 /// the number of stretches, and the bases released.
 pub fn remove(g: &Genome, models: &mut Vec<Model>, annots: &mut Vec<Annot>, extra: &Mask, codons: Option<&Codons>) -> (Vec<Model>, usize, u64) {
     let mut mask = extra.clone();
@@ -308,15 +313,22 @@ pub fn remove(g: &Genome, models: &mut Vec<Model>, annots: &mut Vec<Annot>, extr
     let mut cuts: Vec<Vec<(Iv, Why)>> = vec![vec![]; models.len()];
     let mut n = 0;
     // what the user calls a repeat is one
-    let given = |m: &Model| m.ev.notes.iter().any(|n| n == "given library");
-    for (x, why) in v.iter().zip(judge(&v, codons.is_some())) { if let Some(why) = why.filter(|_| !given(&models[x.model])) { cuts[x.model].push((x.at, why)); n += 1; } }
+    for (x, why) in v.iter().zip(judge(&v, codons.is_some())) { if let Some(why) = why.filter(|_| !models[x.model].given()) { cuts[x.model].push((x.at, why)); n += 1; } }
     if n == 0 { return (vec![], 0, 0); }
+    // a stretch that copies of a proven element cross is a part of it, even if genes have the same
+    // sequence, such as runs of CAG. Those copies keep it, and so does the consensus
+    let crosses = |a: &Annot, x: Iv| a.ms + CROSS <= x.s && a.me >= x.e + CROSS;
+    let mut own: Vec<Vec<bool>> = cuts.iter().map(|c| vec![false; c.len()]).collect();
+    for a in annots.iter().filter(|a| models[a.model as usize].intact().unwrap_or(0) >= 3) {
+        for (x, o) in cuts[a.model as usize].iter().zip(&mut own[a.model as usize]) { *o |= crosses(a, x.0); }
+    }
     let mut bases = 0;
     let old = std::mem::take(annots);
     for a in old {
-        let c = &cuts[a.model as usize];
+        let k = a.model as usize;
+        let c: Vec<(Iv, bool)> = cuts[k].iter().zip(&own[k]).filter(|(x, o)| !(**o && crosses(&a, x.0))).map(|(x, &o)| (x.0, o)).collect();
         // what is cut out before a piece moves it along the consensus
-        let moved = |b: Annot| { let d: u32 = c.iter().filter(|x| x.0.e <= b.ms).map(|x| x.0.len()).sum(); Annot { ms: b.ms - d, me: b.me - d, ..b } };
+        let moved = |b: Annot| { let d: u32 = cuts[k].iter().zip(&own[k]).filter(|(x, o)| !**o && x.0.e <= b.ms).map(|x| x.0).map(|x| x.0.len()).sum(); Annot { ms: b.ms - d, me: b.me - d, ..b } };
         if c.iter().all(|x| x.0.overlap(&Iv::new(a.ms, a.me)) == 0) { annots.push(moved(a)); continue; }
         bases += a.iv.len() as u64;
         let ends = std::iter::once(0).chain(c.iter().map(|x| x.0.e));
@@ -326,9 +338,11 @@ pub fn remove(g: &Genome, models: &mut Vec<Model>, annots: &mut Vec<Annot>, extr
         bases -= rest.iter().map(|b| b.iv.len() as u64).sum::<u64>();
         annots.extend(rest);
     }
-    for (m, c) in models.iter_mut().zip(&cuts) {
-        for &(x, why) in c.iter().rev() {
-            m.ev.notes.push(format!("{} at {}-{} removed", if why == Why::Gene { "host gene" } else { "duplicated block" }, x.s + 1, x.e));
+    for ((m, c), own) in models.iter_mut().zip(&cuts).zip(own) {
+        for (&(x, why), own) in c.iter().zip(own).rev() {
+            let what = if why == Why::Gene { "host gene" } else { "duplicated block" };
+            if own { m.ev.notes.push(format!("{what} resembles {}-{}", x.s + 1, x.e)); continue; }
+            m.ev.notes.push(format!("{what} at {}-{} removed", x.s + 1, x.e));
             if x.len() as usize == m.cons.len() { break; }
             m.excise(x);
         }
@@ -417,6 +431,35 @@ mod tests {
         // the long copy falls into two, in the order of the genome and on the shortened consensus
         let v: Vec<_> = x.a.iter().rev().take(2).rev().map(|a| (a.iv.s - whole.s, a.iv.e - whole.s, a.ms, a.me)).collect();
         assert_eq!(v, [(0, 300, 900, 1200), (1200, 2100, 0, 900)]);
+    }
+
+    #[test]
+    fn whole_copies_of_a_proven_element_stay_whole() {
+        let mut r = Rng(29);
+        let (te, exon) = (r.seq(1200), gene(&mut r, 300));
+        let cons = [&te[..900], &exon, &te[900..]].concat();
+        let mut m = model("roo", cons.clone());
+        let mut v = vec![];
+        for i in 0..30 { v.push((0, 900, 1800, i % 2 == 0, aged(&mut r, &exon, 0.15, true))); v.push((0, 0, 900, i % 2 == 0, aged(&mut r, &te[..900], 0.15, false))); }
+        for k in 0..5 { v.push((0, 0, 2100, k % 2 == 0, cons.clone())); }
+        let x = site(&mut r, v, alone);
+        let (codons, none) = (learn(&x), Mask::new(x.g.span()));
+        for (intact, len, whole) in [(2, 1200, 0), (3, 2100, 5)] {
+            m.ev.notes = vec![format!("intact={intact}")];
+            let (mut models, mut a) = (vec![m.clone()], x.a.clone());
+            let (gone, n, bp) = remove(&x.g, &mut models, &mut a, &none, Some(&codons));
+            assert_eq!((gone.len(), n, bp), (0, 1, (35 - whole) * 900));
+            assert_eq!((models[0].cons.len(), a.iter().filter(|a| (a.ms, a.me) == (0, 2100)).count() as u64), (len, whole));
+            // the single pieces of the gene go either way
+            assert!(!a.iter().any(|a| a.ms >= 900 && a.me <= 1800 && len == 2100));
+        }
+    }
+
+    #[test]
+    fn proteins_that_hosts_share_protect_nothing() {
+        let mut m = model("m", vec![0; 900]);
+        m.domains = ["PIF1", "Helitron_like_N"].map(|n| Domain { name: n.into(), class: "RC/Helitron".into(), role: "Hel".into(), s: 0, e: 600, rev: false, bits: 60.0, evalue: 1e-12, cover: 0.9 }).to_vec();
+        assert_eq!(bits(&m, Iv::new(0, 900)), 60.0);
     }
 
     fn stretch(te: f32, x: [f32; NAMES.len()]) -> Stretch { Stretch { model: 0, at: Iv::new(0, 500), x, te, bases: 1000, pieces: 20, count: [0.0; 3] } }

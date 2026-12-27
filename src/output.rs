@@ -63,13 +63,14 @@ fn so_term(c: &str) -> &'static str {
 pub fn array_class(a: &Array) -> &'static str { if a.unit.is_empty() { "Low_complexity" } else if a.period < 10 { "Simple_repeat" } else { "Tandem_repeat" } }
 
 /// `gene`: part of a host gene, which nobody should mask
+/// `ms`, `me`: first and last base in the repeat, counted from 1
 struct Row { gene: bool, iv: Iv, rev: bool, name: String, class: String, score: i32, div: f32, ms: u32, me: u32, mlen: u32, copy: u32, attrs: String }
 
 fn rows(r: &Results) -> Vec<Row> {
     let mut v: Vec<Row> = vec![];
     for a in r.annots {
         let m = &r.models[a.model as usize];
-        v.push(Row { gene: false, iv: a.iv, rev: a.rev, name: m.id.clone(), class: m.class.clone(), score: a.score, div: a.div, ms: a.ms, me: a.me, mlen: m.cons.len() as u32, copy: a.copy,
+        v.push(Row { gene: false, iv: a.iv, rev: a.rev, name: m.id.clone(), class: m.class.clone(), score: a.score, div: a.div, ms: a.ms + 1, me: a.me, mlen: m.cons.len() as u32, copy: a.copy,
             attrs: format!("Insertion=I{};Nesting={}", a.copy, a.nest) });
     }
     let mut covered = Mask::new(r.g.span());
@@ -105,7 +106,7 @@ pub fn write_all(r: &Results, prefix: &str, mask: Option<&str>) -> std::io::Resu
     for (i, x) in rows.iter().enumerate() {
         let (s, p) = g.local(x.iv.s);
         writeln!(o.w, "{}\trefrain\t{}\t{}\t{}\t{}\t{}\t.\tID=R{};Name={};Classification={};Target={} {} {};Divergence={:.3}{}{}",
-            g.names[s], so_term(&x.class), p + 1, p + x.iv.len(), x.score, if x.rev { '-' } else { '+' }, i + 1, x.name, x.class, x.name, x.ms.max(1), x.me, x.div,
+            g.names[s], so_term(&x.class), p + 1, p + x.iv.len(), x.score, if x.rev { '-' } else { '+' }, i + 1, x.name, x.class, x.name, x.ms, x.me, x.div,
             if x.attrs.is_empty() { "" } else { ";" }, x.attrs)?;
     }
     o.done()?;
@@ -161,6 +162,10 @@ pub fn write_all(r: &Results, prefix: &str, mask: Option<&str>) -> std::io::Resu
             o.w.write_all(&line)?;
         }
         o.done()?;
+    } else {
+        // one of an earlier run would not fit the new annotation
+        let old = format!("{prefix}.masked.fasta");
+        if std::path::Path::new(&old).exists() { std::fs::remove_file(old)?; }
     }
     Ok(())
 }
@@ -203,6 +208,15 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let (fa, out) = (d.join("g.fa"), d.join("o"));
         std::fs::write(&fa, format!(">a\n{}\n", decode(g.slice(g.bounds(g.offs[0]))))).unwrap();
+        let model = Model { id: "m".into(), class: "Unknown".into(), cons: vec![0; 60], parts: vec![], domains: vec![], ev: Evidence::default(), period: None };
+        let annots = [false, true].map(|rev| Annot { iv: Iv::new(g.offs[0] + 260, g.offs[0] + 270), rev, model: 0, ms: 5, me: 15, score: 90, div: 0.1, copy: 0, nest: 0 });
+        // positions in the repeat count from 1
+        let one = |a: &[Annot]| { write_all(&Results { g: &g, models: std::slice::from_ref(&model), annots: a, arrays: &[], simple: &[], low: &[] }, out.to_str().unwrap(), None).unwrap(); ["o.gff3", "o.out"].map(|x| std::fs::read_to_string(d.join(x)).unwrap()) };
+        for (a, last) in annots.iter().zip([["6", "15", "(45)"], ["(45)", "15", "6"]]) {
+            let [gff, table] = one(std::slice::from_ref(a));
+            assert!(gff.contains("Target=m 6 15;"), "{gff}");
+            assert_eq!(table.lines().last().unwrap().split_whitespace().skip(11).take(3).collect::<Vec<_>>(), last);
+        }
         write_all(&Results { g: &g, models: &[], annots: &[], arrays: &arrays, simple: &[], low: &low }, out.to_str().unwrap(), fa.to_str()).unwrap();
         let read = |x: &str| std::fs::read_to_string(d.join(x)).unwrap();
         let gff = read("o.gff3");
@@ -212,6 +226,9 @@ mod tests {
         assert_eq!(gff.lines().filter(|l| !l.starts_with('#')).map(|l| l.contains("Coding=yes")).collect::<Vec<_>>(), [true, false, true, false], "{gff}");
         let low: Vec<usize> = read("o.masked.fasta").lines().nth(1).unwrap().bytes().enumerate().filter(|x| x.1.is_ascii_lowercase()).map(|x| x.0).collect();
         assert_eq!(low, (80..125).chain(210..250).collect::<Vec<_>>());
+        // a run without masked genome leaves none that does not fit
+        one(&annots[..1]);
+        assert!(!d.join("o.masked.fasta").exists());
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

@@ -9,8 +9,6 @@ use crate::seq::*;
 use crate::types::*;
 
 fn order(c: &str) -> &str { c.split('/').next().unwrap_or("") }
-/// Copies behind an LTR model's structure, if it is one.
-fn intact(m: &Model) -> Option<u32> { m.ev.notes.iter().find_map(|n| n.strip_prefix("intact=")).and_then(|n| n.parse().ok()) }
 
 /// Positions of a consensus that most copies on one side do not cross, and the share that does.
 /// `copies` are the parts of the consensus that each one covers.
@@ -141,12 +139,12 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
         if !vague(&c) && !v.iter().any(|x| x.class.as_deref() == Some(&c)) { continue; }
         doubt[i] = v.iter().filter(|x| x.class.is_none() || !vague(&c) && x.class.as_ref() != Some(&c)).map(|x| Iv::new(x.s, x.e)).collect();
         // several intact copies prove that it all belongs together, whatever it is
-        if intact(&models[i]).is_some_and(|x| x >= 3) { continue; }
+        if models[i].intact().is_some_and(|x| x >= 3) { continue; }
         let other = |x: &Seg| x.class.as_ref().is_some_and(|k| if vague(&c) || !k.contains('/') { order(k) != order(&c) } else { *k != c });
         // copied from few places as a whole, unlike models grown from many copies, which only proteins
         // show to be composite
         let inside = models[i].ev.notes.iter().any(|n| n.starts_with("from inside"));
-        let rare = intact(&models[i]).is_some();
+        let rare = models[i].intact().is_some();
         let mut k = 0;
         let mut cuts: Vec<(u32, u32, Class)> = vec![];
         while k < v.len() {
@@ -279,7 +277,7 @@ pub fn classify(models: &mut [Model]) -> usize {
     let least = len[len.len() / 20];
     let set: Vec<(usize, usize)> = models.iter().zip(&x).enumerate().filter_map(|(i, (m, x))| {
         let x = x.as_ref()?;
-        if m.class != "LTR/Unknown" || x.len < least || !(x.primer || intact(m).unwrap_or(0) >= 2) { return None; }
+        if m.class != "LTR/Unknown" || x.len < least || !(x.primer || m.intact().unwrap_or(0) >= 2) { return None; }
         let (b, l) = lead(&fit(x, &known, classes.len(), |_| true));
         (l >= need[b]).then_some((i, b))
     }).collect();

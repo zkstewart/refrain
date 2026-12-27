@@ -99,6 +99,17 @@ fn whole_run() {
     assert!(run(&["-g", g, "-o", q, "-l", l.to_str().unwrap(), "--no-masked"]).status.success());
     let lib2 = text(d.join("lib.library.fasta"));
     assert!(lib2.contains(">mine#DNA/hAT-Ac") && lib2.matches("#DNA/hAT").count() == 1, "{lib2}");
+    // the whole library of an earlier run, twice, into a directory that is not there yet: names stay unique
+    let mut l = d.join("lib.library.fasta");
+    for k in ["again", "more"] {
+        let q = d.join(k).join("o");
+        let r = run(&["-g", g, "-o", q.to_str().unwrap(), "-l", l.to_str().unwrap(), "--no-masked"]);
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        l = d.join(k).join("o.library.fasta");
+        let t = text(l.clone());
+        let ids: Vec<&str> = t.lines().filter_map(|x| x.strip_prefix('>')?.split('#').next()).collect();
+        assert_eq!(ids.iter().collect::<std::collections::HashSet<_>>().len(), ids.len(), "{ids:?}");
+    }
 }
 
 /// Typical reverse transcriptase and integrase of Copia elements.
@@ -216,4 +227,5 @@ fn repetitive_genes_are_not_masked() {
     let hidden = |v: &[std::ops::Range<usize>]| v.iter().flat_map(|x| &m[x.clone()]).filter(|c| c.is_ascii_lowercase()).count() as f64 / v.iter().map(|x| x.len()).sum::<usize>() as f64;
     assert!(hidden(&genes) < 0.02 && hidden(&repeats) > 0.98, "{} {}", hidden(&genes), hidden(&repeats));
     assert!(text(d.join("out.gff3")).contains("Coding=yes"));
+    assert!(text(d.join("out.rejected.fasta")).contains("repetitive protein"));
 }

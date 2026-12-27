@@ -133,8 +133,8 @@ impl Codons {
     /// Windows of the genome read backwards, which keeps their composition but not their codons, with `side`
     /// bases more on both sides, where `N` stands for repeats. Exons keep their rhythm in reverse and are
     /// left out.
-    pub fn silent(&self, g: &Genome, mask: &Mask, side: usize) -> Vec<Vec<u8>> {
-        let step = (g.span() / 100_000).max(W);
+    pub fn silent(&self, g: &Genome, mask: &Mask, side: usize, step: usize) -> Vec<Vec<u8>> {
+        let step = (g.span() / 100_000).max(step);
         (0..g.span().saturating_sub(W + 2 * side) / step).into_par_iter().filter_map(|i| {
             let p = side + i * step;
             if (p..p + W).any(|q| mask.get(q) || g.codes[q] > 3) || self.best(&g.codes[p - side..p + W + side]).score >= self.likely { return None; }
@@ -144,7 +144,7 @@ impl Codons {
 
     /// Measure how high sequence scores that is not coding.
     fn calibrate(&mut self, g: &Genome, mask: &Mask) {
-        let mut v: Vec<f32> = self.silent(g, mask, 0).par_iter().map(|x| self.best(x).score).collect();
+        let mut v: Vec<f32> = self.silent(g, mask, 0, W).par_iter().map(|x| self.best(x).score).collect();
         if v.len() < 1000 { return; }
         v.sort_unstable_by(f32::total_cmp);
         let top = |share: usize| v[v.len() - 1 - v.len() / share];

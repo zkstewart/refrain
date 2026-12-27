@@ -59,7 +59,7 @@ pub fn name_composites(models: &mut [Model], annots: &[Annot], gc: f64) -> usize
     let (mut n, mut parts) = (0, vec![]);
     for (i, (m, v)) in models.iter_mut().zip(&span).enumerate() {
         if m.class.starts_with("Satellite") { continue; }
-        let intact = m.ev.notes.iter().find_map(|x| x.strip_prefix("intact=")).and_then(|x| x.parse::<u32>().ok());
+        let intact = m.intact();
         let (new, why) = if let Some((c, share)) = protein::prevailing(&m.domains, m.cons.len(), v) {
             let new = if share >= 0.6 { c.clone() } else if order(&c) == order(&m.class) { format!("{}/Unknown", order(&c)) } else { "Unknown".into() };
             if c == m.class { continue; }
@@ -156,7 +156,9 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let mut sats = satellites::families(g, &tandems);
     sats.par_iter_mut().map(|x| &mut x.model).filter(|m| m.cons.len() >= 500).for_each(|m| {
         let two = m.cons.repeat(2);
-        if let Some((c, p, _)) = protein::classify(&db.search(&two, 1e-3, 1e6), m.cons.len()) { if c != "Unknown" && p >= 0.5 { m.ev.notes.push(format!("{} in tandem arrays", if c == "host" { "gene" } else { "transposon" })); m.class = c; } }
+        let found = db.search(&two, 1e-3, 1e6);
+        // proteins that hosts have as well leave the decision to codon use
+        if let Some((c, p, _)) = protein::classify(&found, m.cons.len()) { if c != "Unknown" && p >= 0.5 && (c == "host" || found.iter().any(protein::telling)) { m.ev.notes.push(format!("{} in tandem arrays", if c == "host" { "gene" } else { "transposon" })); m.class = c; } }
     });
     log.say(format!("{} satellite families", sats.len()));
 
@@ -363,6 +365,11 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         let l = relate::links(&models, &new, &old, gc);
         let mut i = 0;
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
+        // a library that this program made earlier has the same names
+        let given: std::collections::HashSet<String> = models.iter().filter(|m| m.given()).map(|m| m.id.clone()).collect();
+        for m in models.iter_mut().filter(|m| !m.given()).chain(sats.iter_mut().map(|x| &mut x.model)) {
+            if given.contains(&m.id) { m.id = (2..).map(|k| format!("{}_{k}", m.id)).find(|x| !given.contains(x)).unwrap(); }
+        }
     }
     let n = models.len();
     models.extend(sats.iter().map(|x| x.model.clone()));
@@ -378,7 +385,12 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     if keep.contains(&false) {
         log.say(format!("{} satellite families are repetitive proteins or arrays of genes", keep.iter().filter(|k| !**k).count()));
         models.truncate(n);
-        models.extend(sats.into_iter().zip(&keep).filter(|x| *x.1).map(|x| x.0.model));
+        for (x, &keep) in sats.into_iter().zip(&keep) {
+            let mut m = x.model;
+            if keep { models.push(m); continue; }
+            m.ev.notes.push("repetitive protein, array of genes, or too few arrays without an open frame".into());
+            out.push(m);
+        }
         // part of what they covered belongs to other families
         annots = label(&models);
     }
@@ -388,7 +400,9 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     out.extend(gone);
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
     if let Some(m) = &codons {
-        let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);
+        // arrays that belong to genes are neighbours of their other exons
+        for a in tandems.iter().filter(|a| !a.coding && satellites::exclusive(a)) { smask.set(a.iv); }
+        let (n, bp) = exons::release(g, &mut annots, &models, &smask, m);
         log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));
     }
     log.say(format!("{} annotated pieces", annots.len()));

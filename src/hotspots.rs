@@ -171,17 +171,14 @@ fn pass(f: &Finder, models: &mut Vec<Model>, mask: &Mask, level: usize) -> usize
     n
 }
 
-/// Copies behind an LTR model's structure, if it is one.
-fn intact(m: &Model) -> Option<u32> { m.ev.notes.iter().find_map(|n| n.strip_prefix("intact=")).and_then(|n| n.parse().ok()) }
-
 /// LTR elements known from one or two copies may hold parts of other elements that no copy of their
 /// own exposes. Families of another superfamily with many independent copies overrule them: what
 /// those explain is cut out of the interior. Returns the indices of changed models.
 pub fn overrule(models: &mut [Model], gc: f64) -> Vec<usize> {
-    let weak: Vec<bool> = models.iter().map(|m| intact(m).is_some_and(|n| n <= 2) && m.parts.iter().any(|p| p.0 == Part::Internal)).collect();
+    let weak: Vec<bool> = models.iter().map(|m| m.intact().is_some_and(|n| n <= 2) && m.parts.iter().any(|p| p.0 == Part::Internal)).collect();
     let strong: Vec<usize> = (0..models.len()).filter(|&i| {
         let m = &models[i];
-        !weak[i] && m.period.is_none() && m.class != "host" && !m.class.ends_with("Unknown") && m.ev.confidence >= 0.7 && (m.ev.independent >= 10 || intact(m).unwrap_or(0) >= 3)
+        !weak[i] && m.period.is_none() && m.class != "host" && !m.class.ends_with("Unknown") && m.ev.confidence >= 0.7 && (m.ev.independent >= 10 || m.intact().unwrap_or(0) >= 3)
     }).collect();
     if strong.is_empty() { return vec![]; }
     let lib = Genome::from_seqs(&strong.iter().map(|&i| (String::new(), models[i].cons.clone())).collect::<Vec<_>>());
