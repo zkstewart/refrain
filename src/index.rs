@@ -83,22 +83,21 @@ impl KmerIndex {
     /// Windows spread over the genome are looked up backwards, without taking the complement. That keeps
     /// their composition, but nothing descends from a sequence read backwards, so that even windows full
     /// of repeats match by chance only. Even composition would give 2 n / 4^k; real genomes have several
-    /// times that. The highest twentieth of the windows is left out: simple repeats and satellites that
-    /// read alike in both directions do match themselves.
+    /// times that. The median is taken because simple repeats and satellites that read alike in both
+    /// directions do match themselves, and may fill a tenth of a complete genome.
     fn chance_matches(&self, g: &Genome) -> f64 {
         const WIN: usize = 1000;
         let n = g.span().div_ceil(WIN).min(8192);
-        let mut v: Vec<(f64, usize)> = (0..n).into_par_iter().filter_map(|i| {
+        let mut v: Vec<f64> = (0..n).into_par_iter().filter_map(|i| {
             let s = (i as u64 * g.span() as u64 / n as u64) as usize;
             let w: Vec<u8> = g.codes[s..(s + WIN).min(g.span())].iter().rev().copied().collect();
             let (mut hits, mut len) = (0, 0);
             for_kmers(&w, 0..w.len(), self.k, |_, x| { hits += self.get(x).len() + self.get(rc_kmer(x, self.k)).len(); len += 1; });
-            (len * 2 >= WIN).then_some((hits as f64 / len as f64, len))
+            (len * 2 >= WIN).then_some(hits as f64 / len as f64)
         }).collect();
-        v.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        v.truncate((v.len() * 19).div_ceil(20));
+        v.sort_unstable_by(f64::total_cmp);
         if v.is_empty() { return 2.0 * self.len() as f64 / 4f64.powi(self.k as i32); }
-        v.iter().map(|x| x.0).sum::<f64>() / v.len() as f64
+        v[v.len() / 2]
     }
     #[inline(always)]
     pub fn get(&self, x: usize) -> &[u32] { &self.pos[self.off[x] as usize..self.off[x + 1] as usize] }
@@ -145,5 +144,21 @@ mod tests {
         let mut m = Mask::new(g.span());
         m.set(Iv::new(0, 40_000));
         assert!(KmerIndex::build(&g, 8, Some(&m)).len() < n - 39_000);
+    }
+
+    #[test]
+    fn chance_is_measured_beside_repeats_and_mirrored_satellites() {
+        // three quarters A and T, as in many genomes
+        let mut r = Rng(4);
+        let mut at = |n: usize| -> Vec<u8> { (0..n).map(|_| { let x = r.f(); if x < 0.38 { 0 } else if x < 0.5 { 1 } else if x < 0.62 { 2 } else { 3 } }).collect() };
+        let (mut s, family, other) = (at(800_000), at(2000), at(100_000));
+        for _ in 0..80 { s.extend(&family); }
+        s.extend([0, 0, 3, 0, 3].repeat(24_000));
+        let ix = KmerIndex::build(&Genome::from_seqs(&[("a".into(), s)]), 8, None);
+        // what an unrelated sequence of this composition finds
+        let mut hits = 0;
+        for_kmers(&other, 0..other.len(), 8, |_, x| hits += ix.get(x).len() + ix.get(rc_kmer(x, 8)).len());
+        let (true_rate, even) = (hits as f64 / other.len() as f64, 2.0 * ix.len() as f64 / 4f64.powi(8));
+        assert!(ix.chance > 1.5 * even && (0.7..1.2).contains(&(ix.chance / true_rate)), "{} measured, {true_rate} true, {even} if composition were even", ix.chance);
     }
 }

@@ -580,10 +580,11 @@ fn own_part(f: &Finder, e: &Entry, paint: &Mask, blind: &[(u32, Iv)], mask: &Mas
     let mut bases = vec![0u32; e.copies.len()];
     for (i, x) in open { bases[i] += sum[x.e as usize] - sum[x.s as usize]; }
     let bp = bases.iter().map(|&b| b as f64).sum::<f64>();
-    if vouched(e) { return bp * 2.0 >= n as f64; }
-    // a copy that shows but the edge of the part is no witness
+    if bp < if vouched(e) { 0.5 } else { WORTH } * n as f64 { return false; }
+    // a copy that shows but the edge of the part is no witness; a protein usually lies on the core and
+    // says as little about the rest as the places of the core do
     let seen = e.copies.iter().zip(&bases).filter(|x| *x.1 * 2 >= len).map(|x| x.0);
-    bp >= WORTH * n as f64 && (e.sup.tsd > 7.0 || clusters(seen, cluster_gap(f.g)) as u32 >= places_needed(f.g.total() as usize))
+    settled(e) || e.sup.tsd > 7.0 || clusters(seen, cluster_gap(f.g)) as u32 >= places_needed(f.g.total() as usize)
 }
 
 /// What is left of an interval outside others.
@@ -1233,13 +1234,35 @@ mod tests {
         let (dup, few) = (w.r.seq(500), w.r.seq(500));
         let (block, pair) = ([&a[300..1000], &dup].concat(), [&a[500..1200], &few].concat());
         let near = w.r.mutate(&block, 0.02, 0.0);
-        let array = (0..6).flat_map(|_| { let k = 200 + w.r.below(100); [w.r.mutate(&near, 0.03, 0.0), w.r.seq(k)].concat() }).collect::<Vec<u8>>();
+        let array = (0..8).flat_map(|_| { let k = 200 + w.r.below(100); [w.r.mutate(&near, 0.03, 0.0), w.r.seq(k)].concat() }).collect::<Vec<u8>>();
         w.add(&array, 1, 0.0, 0);
         w.add(&pair, 2, 0.03, 0);
         let variant = w.r.mutate(&a[200..1200], 0.1, 0.01);
         let g = w.genome();
-        let v = run(&g, vec![("a", a.clone()), ("variant", variant), ("block", block), ("pair", pair)]);
+        let v = run(&g, vec![("a", a.clone()), ("variant", variant), ("block", block.clone()), ("pair", pair)]);
         assert!(v.len() == 1 && has(&v, &a), "{:?}", v.iter().map(|m| (&m.id, m.cons.len())).collect::<Vec<_>>());
+        // a transposon protein on the core does not speak for the block
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let mut b = model("block", block);
+        b.domains = vec![Domain { name: "RT".into(), class: "LTR/Gypsy".into(), role: "RT".into(), s: 0, e: 600, rev: false, bits: 90.0, evalue: 1e-20, cover: 1.0 }];
+        let v = reduce(&f, vec![model("a", a.clone()), b], &Mask::new(g.span()), &|_| ());
+        assert!(v.len() == 1 && has(&v, &a), "{:?}", v.iter().map(|m| (&m.id, m.cons.len())).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_family_is_found_whole_where_composition_makes_chance_matches_dense() {
+        let mut r = Rng(17);
+        let mut at = |n: usize| -> Vec<u8> { (0..n).map(|_| { let x = r.f(); if x < 0.38 { 0 } else if x < 0.5 { 1 } else if x < 0.62 { 2 } else { 3 } }).collect() };
+        let q = at(3000);
+        let bg: Vec<Vec<u8>> = (0..31).map(|_| at(25_000)).collect();
+        let mut s = bg[0].clone();
+        for b in &bg[1..] { s.extend(r.mutate(&q, 0.05, 0.005)); s.extend(b); }
+        let g = Genome::from_seqs(&[("t".into(), s)]);
+        let ix = KmerIndex::build(&g, 7, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let (v, cut) = find(&f, &q, None);
+        assert_eq!((v.iter().filter(|c| c.iv.len() > 2800).count(), cut), (30, u32::MAX));
     }
 
     #[test]
@@ -1268,6 +1291,21 @@ mod tests {
         assert!(!own_part(&f, &e, &same, &[], &part));
         assert!(!own_part(&f, &e, &same, &[(0, Iv::new(0, 400))], &none));
         assert!(own_part(&f, &e, &same, &[(0, Iv::new(400, 1000))], &none));
+        // seven copies do not pay for the model with 300 bases each, nine do
+        for (n, pays) in [(7, false), (9, true)] {
+            let few = Entry { copies: e.copies[..n].to_vec(), ..e.clone() };
+            assert_eq!(own_part(&f, &few, &same, &[], &none), pays);
+        }
+        // whole in three places and less than half in three others: too few witnesses
+        let mut edge = same.clone();
+        for (i, c) in e.copies[3..6].iter().enumerate() {
+            let at = if c.rev { c.iv.e - 350 } else { c.iv.s + 50 };
+            edge.set(if i % 2 == 0 { Iv::new(at, at + 170) } else { Iv::new(at + 130, at + 300) });
+        }
+        let mut e = Entry { copies: e.copies[..6].to_vec(), te: true, ..e };
+        e.sup.tsd = 0.0;
+        assert!(own_part(&f, &e, &same, &[], &none));
+        assert!(!own_part(&f, &e, &edge, &[], &none));
     }
 
     #[test]
