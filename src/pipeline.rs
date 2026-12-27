@@ -398,7 +398,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     // arrays that belong to genes are neighbours of their other exons
     for a in tandems.iter().filter(|a| !a.coding && satellites::exclusive(a)) { smask.set(a.iv); }
     let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, &smask, codons.as_ref(), &db);
-    log.say(format!("{n} stretches of families are host genes or duplicated blocks, {bp} bp released; {} families consist of nothing else", gone.len()));
+    log.say(format!("{n} stretches of families are or hold host genes or duplicated blocks, {bp} bp released; {} families consist of nothing else", gone.len()));
     out.extend(gone);
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
     if let Some(m) = &codons {

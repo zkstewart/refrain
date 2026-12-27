@@ -3,7 +3,9 @@
 //! copies of an LTR, a duplicated block of the genome with transposons in it. One copy rarely gives
 //! this away, but all copies of one stretch of the consensus together do. They read like the genes of
 //! this genome and have avoided stop codons, lie between other exons, end where an exon goes on, or share
-//! their surroundings, as copies of a duplicated block do and copies of a transposon do not.
+//! their surroundings, as copies of a duplicated block do and copies of a transposon do not. Where most
+//! copies have decayed, all together no longer prove it; the few that still read as genes are then released
+//! one by one.
 
 use crate::align::*;
 use crate::codon::{stop, Codons};
@@ -14,6 +16,7 @@ use crate::protein::{telling, Db};
 use crate::seq::*;
 use crate::types::*;
 use rayon::prelude::*;
+use std::collections::HashSet;
 
 pub const NAMES: [&str; 8] = ["reading", "apart", "crossed", "places", "bare", "kept_open", "beside", "runs_on"];
 
@@ -29,6 +32,8 @@ pub struct Stretch {
     /// annotated bases, and those that a cut would take
     pub bases: u64,
     pub loss: u64,
+    /// those that read as coding, here and where they run on beyond the stretch
+    pub coding: u64,
     pub pieces: usize,
     /// pieces that read as coding, and how many of them lie between exons of their strand and of the other
     count: [f32; 3],
@@ -57,6 +62,23 @@ fn within(a: &Annot, q: Iv) -> Option<Annot> {
     let f = |p: u32| ((p - a.ms) as u64 * a.iv.len() as u64 / (a.me - a.ms) as u64) as u32;
     let (b, c) = if a.rev { (a.iv.e - f(e), a.iv.e - f(s)) } else { (a.iv.s + f(s), a.iv.s + f(e)) };
     (c >= b + 30).then(|| Annot { iv: Iv::new(b, c), ms: s, me: e, score: (a.score as i64 * (c - b) as i64 / a.iv.len() as i64) as i32, ..a.clone() })
+}
+
+/// Where a piece reads as coding, on the consensus.
+fn coding(g: &Genome, m: &Codons, a: &Annot) -> Vec<Iv> {
+    let x = g.slice(a.iv);
+    let n = a.iv.len();
+    let f = |p: u32| ((p as u64 * (a.me - a.ms) as u64 + n as u64 / 2) / n as u64) as u32;
+    let (mut v, mut left) = (vec![], vec![(0, n)]);
+    while let Some((s, e)) = left.pop() {
+        let b = m.best(&x[s as usize..e as usize]);
+        if b.score < m.likely { continue; }
+        let (p, q) = (s + b.s, s + b.e);
+        v.push(if a.rev { Iv::new(a.me - f(q), a.me - f(p)) } else { Iv::new(a.ms + f(p), a.ms + f(q)) });
+        left.extend([(s, p), (q, e)]);
+    }
+    v.sort_unstable();
+    v
 }
 
 /// Number of groups of pieces that share their surroundings, and the unmasked share of these.
@@ -239,6 +261,7 @@ pub fn stretches(g: &Genome, models: &[Model], annots: &[Annot], mask: &Mask, op
         let j = joints(&v.iter().map(|a| (a.ms, a.me)).collect::<Vec<_>>(), n);
         let at: Vec<u32> = std::iter::once(0).chain(j.iter().map(|x| x.0 as u32)).chain([n as u32]).collect();
         v.sort_unstable_by_key(|a| order(a));
+        let exons: Vec<(&Annot, Vec<Iv>)> = codons.map_or(vec![], |c| v.iter().map(|&a| (a, coding(g, c, a))).collect());
         // enough copies everywhere
         let mut depth = vec![0u8; n / 50 + 1];
         let rows: Vec<Row> = v.iter().filter(|a| {
@@ -250,17 +273,22 @@ pub fn stretches(g: &Genome, models: &[Model], annots: &[Annot], mask: &Mask, op
         at.windows(2).enumerate().filter_map(|(i, w)| {
             let at = Iv::new(w[0], w[1]);
             let on = |a: &Annot| at.overlap(&Iv::new(a.ms, a.me));
-            let mine: Vec<&Annot> = v.iter().copied().filter(|a| a.iv.len() >= 50 && on(a) * 2 >= a.me - a.ms).collect();
+            let mut mine: Vec<&Annot> = v.iter().copied().filter(|a| a.iv.len() >= 50 && on(a) * 2 >= a.me - a.ms).collect();
+            // some have no pieces of their own, but are crossed by longer ones
+            let crossed = mine.len() < 2;
+            let part = |a: &Annot| if crossed { within(a, at).map_or(Iv::new(a.iv.s, a.iv.s), |x| x.iv) } else { a.iv };
+            if crossed { mine = v.iter().copied().filter(|a| part(a).len() >= 50).collect(); }
             if mine.len() < 2 { return None; }
             let some = &mine[..mine.len().min(SAMPLE)];
             let (groups, bare) = surroundings(g, mask, some);
             let read = &mine[..mine.len().min(READ)];
             let mut count = [0f32; 3];
             if let (Some(m), Some(ex)) = (codons, &ex) { for a in read {
-                let b = m.best(g.slice(a.iv));
+                let iv = part(a);
+                let b = m.best(g.slice(iv));
                 if b.score < m.likely { continue; }
                 count[0] += 1.0;
-                for (k, r) in [(1, b.rev), (2, !b.rev)] { if ex.beside(a.iv, r) { count[k] += 1.0; } }
+                for (k, r) in [(1, b.rev), (2, !b.rev)] { if ex.beside(iv, r) { count[k] += 1.0; } }
             } }
             let (mut onward, mut beyond) = ([0f32; 3], vec![]);
             if let Some(m) = codons { for a in read {
@@ -288,7 +316,9 @@ pub fn stretches(g: &Genome, models: &[Model], annots: &[Annot], mask: &Mask, op
                 0.0,
             ];
             let bases = |f: &dyn Fn(&Annot) -> bool| v.iter().filter(|a| f(a)).map(|a| on(a) as u64 * a.iv.len() as u64 / (a.me - a.ms) as u64).sum();
-            Some(Stretch { model: k, at, x, te: bits(m, at), bases: bases(&|_| true), loss: bases(&|a| !(proven(m) && crosses(a, at, n))), pieces: mine.len(), count, onward, beyond })
+            let lost = |a: &Annot| !(proven(m) && crosses(a, at, n));
+            let coding = exons.iter().filter(|x| lost(x.0)).flat_map(|x| &x.1).filter(|x| x.overlap(&at) >= CROSS).map(|x| x.len() as u64).sum();
+            Some(Stretch { model: k, at, x, te: bits(m, at), bases: bases(&|_| true), loss: bases(&lost), coding, pieces: mine.len(), count, onward, beyond })
         }).collect()
     }).collect();
     // log-odds that half of what reads as coding lies between other exons of its strand, and that half of
@@ -338,9 +368,9 @@ fn crosses(a: &Annot, x: Iv, n: usize) -> bool {
 fn proven(m: &Model) -> bool { m.intact().unwrap_or(0) >= 3 }
 
 /// Why a stretch is no repeat: it has the marks of a gene, or it resembles genes and duplicated blocks
-/// more than transposons do.
+/// more than transposons do. Or it does so enough to release single pieces that read as coding.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Why { Gene, Block }
+enum Why { Gene, Block, Single }
 
 /// Which stretches are host genes. How much a transposon can look like one differs between genomes:
 /// in some they lie among genes, in others they fill large blocks and read like nothing else; and where
@@ -350,37 +380,73 @@ enum Why { Gene, Block }
 /// to it, for either kind, and what is more like a repeat to begin with is left alone. Frames that run on
 /// beyond the ends are a witness of their own, and have to say twice as much: so do those of transposon
 /// proteins that no profile knows.
+///
+/// Decayed copies of a gene outvote those that are intact. Where the sum does not reach its bar, single
+/// pieces can still go if they read as coding. That costs less where it is wrong, so the bar is lower. It is
+/// measured on what no profile matches in families that have transposon proteins elsewhere: this is what
+/// may be taken for a gene, whereas the proteins themselves are known. A gene is one place, and an error
+/// is made at every place, so the odds are divided by their number.
 fn judge(v: &[Stretch], codons: bool) -> Vec<Option<Why>> {
     let own = |x: &Stretch| x.x[5] + x.x[6].max(0.0);
     let sum = |x: &Stretch| BIAS + x.x.iter().zip(&W).map(|(a, b)| a * b).sum::<f32>() + x.x[5].max(0.0);
+    let single = |x: &Stretch| sum(x) - x.x[3];
     let proven: Vec<&Stretch> = v.iter().filter(|x| x.te >= PROTEIN).collect();
-    let reached = |f: &dyn Fn(&Stretch) -> f32| {
-        let mut p: Vec<(f32, u64)> = proven.iter().map(|x| (f(x), x.loss)).collect();
+    let reached = |v: &[&Stretch], f: &dyn Fn(&Stretch) -> f32, loss: &dyn Fn(&Stretch) -> u64| {
+        let mut p: Vec<(f32, u64)> = v.iter().map(|x| (f(x), loss(x))).collect();
         p.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
-        let all: u64 = proven.iter().map(|x| x.bases).sum();
+        let all: u64 = v.iter().map(|x| x.bases).sum();
         let mut n = 0;
-        p.into_iter().find(|x| { n += x.1; n as f64 > ERROR * all as f64 }).filter(|_| proven.len() >= ENOUGH_PROVEN).map(|x| x.0)
+        // nothing reaches it where all that could be lost is less
+        (v.len() >= ENOUGH_PROVEN).then(|| p.into_iter().find(|x| { n += x.1; n as f64 > ERROR * all as f64 }).map_or(f32::NEG_INFINITY, |x| x.0))
     };
-    let (a, b, c) = (reached(&own), reached(&sum).filter(|_| codons), reached(&|x| x.x[7]));
-    v.iter().map(|x| {
+    let loss = |x: &Stretch| x.loss;
+    let (a, b, c) = (reached(&proven, &own, &loss), reached(&proven, &sum, &loss).filter(|_| codons), reached(&proven, &|x| x.x[7], &loss));
+    let mut why: Vec<Option<Why>> = v.iter().map(|x| {
         if x.te >= PROTEIN { None }
         else if a.map_or(own(x) >= 2.0 * ENOUGH, |a| own(x) >= ENOUGH && own(x) > a) || x.x[7] >= 2.0 * ENOUGH && c.is_none_or(|c| x.x[7] > c) { Some(Why::Gene) }
         else if b.is_some_and(|b| sum(x) > b.max(0.0)) { Some(Why::Block) }
         else { None }
-    }).collect()
+    }).collect();
+    let known: HashSet<usize> = proven.iter().map(|x| x.model).collect();
+    let rest: Vec<&Stretch> = v.iter().zip(&why).filter(|(x, w)| w.is_none() && x.te < PROTEIN && known.contains(&x.model)).map(|x| x.0).collect();
+    if let Some(d) = reached(&rest, &single, &|x| x.coding).filter(|_| codons) {
+        for (x, w) in v.iter().zip(&mut why) { if w.is_none() && x.te < PROTEIN && sum(x) > 0.0 && single(x) > d { *w = Some(Why::Single); } }
+    }
+    why
+}
+
+/// What a single piece on `at` of the consensus loses, where it reads as coding in `read`, resembles genes
+/// on the stretches `on` and has transposon proteins on `te`. An exon does not end where a stretch does.
+fn freed(mut read: Vec<Iv>, on: &[Iv], te: &[Iv], at: Iv) -> Vec<Iv> {
+    let any = |v: &[Iv], r: &Iv| v.iter().any(|x| x.overlap(r) >= CROSS);
+    read.retain(|r| any(on, r) && !any(te, r));
+    // little is left of a stretch that is mostly coding
+    for x in on {
+        let part = Iv::new(x.s.max(at.s), x.e.min(at.e));
+        if part.s < part.e && read.iter().map(|r| r.overlap(&part)).sum::<u32>() * 2 >= part.len() { read.push(part); }
+    }
+    read
 }
 
 /// Take host genes out of the library and out of the annotation: every piece loses what lies on them,
 /// convincing by itself or not, and a family that consists of nothing else goes. Whole copies of an
-/// element of proven structure stay as they are. Other repeats are in `extra`, and in `bare` without arrays
+/// element of proven structure stay as they are. On some stretches only single pieces go, as far as they read
+/// as coding, and the library keeps them. Other repeats are in `extra`, and in `bare` without arrays
 /// that belong to genes. Returns these families, the number of stretches, and the bases released.
 pub fn remove(g: &Genome, models: &mut Vec<Model>, annots: &mut Vec<Annot>, extra: &Mask, bare: &Mask, codons: Option<&Codons>, db: &Db) -> (Vec<Model>, usize, u64) {
     let [mask, open] = [extra, bare].map(|m| { let mut m = m.clone(); for a in annots.iter() { m.set(a.iv); } m });
     let v = stretches(g, models, annots, &mask, &open, codons, db);
     let mut cuts: Vec<Vec<(Iv, Why)>> = vec![vec![]; models.len()];
+    // where single pieces go, and where transposon proteins are
+    let [mut some, mut te] = [(); 2].map(|_| vec![vec![]; models.len()]);
     let mut n = 0;
     // what the user calls a repeat is one
-    for (x, why) in v.iter().zip(judge(&v, codons.is_some())) { if let Some(why) = why.filter(|_| !models[x.model].given()) { cuts[x.model].push((x.at, why)); n += 1; } }
+    for (x, why) in v.iter().zip(judge(&v, codons.is_some())) {
+        if x.te >= PROTEIN { te[x.model].push(x.at); }
+        let Some(why) = why.filter(|_| !models[x.model].given()) else { continue };
+        if why == Why::Single { some[x.model].push(x.at); } else { cuts[x.model].push((x.at, why)); }
+        n += 1;
+    }
     if n == 0 { return (vec![], 0, 0); }
     // a stretch that copies of a proven element cross is a part of it, even if genes have the same
     // sequence, such as runs of CAG. Those copies keep it, and so does the consensus
@@ -392,7 +458,13 @@ pub fn remove(g: &Genome, models: &mut Vec<Model>, annots: &mut Vec<Annot>, extr
     let old = std::mem::take(annots);
     for a in old {
         let k = a.model as usize;
-        let c: Vec<(Iv, bool)> = cuts[k].iter().zip(&own[k]).filter(|(x, o)| !(**o && crosses(&a, x.0, models[k].cons.len()))).map(|(x, &o)| (x.0, o)).collect();
+        let mut c: Vec<(Iv, bool)> = cuts[k].iter().zip(&own[k]).filter(|(x, o)| !(**o && crosses(&a, x.0, models[k].cons.len()))).map(|(x, &o)| (x.0, o)).collect();
+        if let Some(m) = codons.filter(|_| !some[k].is_empty()) {
+            let on: Vec<Iv> = some[k].iter().copied().filter(|x| !(proven(&models[k]) && crosses(&a, *x, models[k].cons.len()))).collect();
+            c.extend(freed(coding(g, m, &a), &on, &te[k], Iv::new(a.ms, a.me)).into_iter().map(|r| (r, true)));
+            c.sort_unstable();
+            c.dedup_by(|b, a| { let join = b.0.s < a.0.e; if join { a.0.e = a.0.e.max(b.0.e); } join });
+        }
         // what is cut out before a piece moves it along the consensus
         let moved = |b: Annot| { let d: u32 = cuts[k].iter().zip(&own[k]).filter(|(x, o)| !**o && x.0.e <= b.ms).map(|x| x.0).map(|x| x.0.len()).sum(); Annot { ms: b.ms - d, me: b.me - d, ..b } };
         if c.iter().all(|x| x.0.overlap(&Iv::new(a.ms, a.me)) == 0) { annots.push(moved(a)); continue; }
@@ -546,7 +618,7 @@ mod tests {
         assert_eq!(bits(&m, Iv::new(0, 900)), 60.0);
     }
 
-    fn stretch(te: f32, x: [f32; NAMES.len()]) -> Stretch { Stretch { model: 0, at: Iv::new(0, 500), x, te, bases: 1000, loss: 1000, pieces: 20, count: [0.0; 3], onward: [0.0; 3], beyond: vec![] } }
+    fn stretch(te: f32, x: [f32; NAMES.len()]) -> Stretch { Stretch { model: 0, at: Iv::new(0, 500), x, te, bases: 1000, loss: 1000, coding: 0, pieces: 20, count: [0.0; 3], onward: [0.0; 3], beyond: vec![] } }
 
     #[test]
     fn proven_transposons_set_the_bar() {
@@ -583,6 +655,27 @@ mod tests {
         let mut v: Vec<Stretch> = (0..200).map(|_| some(90.0, 0.0, 0.0)).collect();
         v.push(some(0.0, 0.2, 0.0));
         assert_eq!(judge(&v, true)[200], None);
+    }
+
+    #[test]
+    fn single_pieces_have_a_bar_of_their_own() {
+        let some = |model: usize, te: f32, much: f32, places: f32, coding: u64| Stretch { model, coding, ..stretch(te, [much, 1.0 - much, 0.0, places, 0.0, 0.0, 0.0, 0.0]) };
+        // transposons whose proteins look like genes, what else belongs to them, and families without proteins
+        let found = |rest: usize, alike: f32, codons: bool, kin: usize| {
+            let mut v: Vec<Stretch> = (0..40).map(|i| some(i, 90.0, 0.95, 3.0, 1000)).collect();
+            v.extend((0..rest).map(|i| if i < 5 { some(i + kin, 0.0, alike, 3.0, 1000) } else { some(i + kin, 0.0, 0.1, 3.0, 0) }));
+            // one of them is taken out as a whole, and lost anyway
+            v.insert(0, some(0, 0.0, 1.0, 3.0, 1000));
+            v.extend([some(90, 0.0, 0.7, 3.0, 500), some(90, 0.0, 0.7, 4.0, 500), some(90, 0.0, 0.1, 3.0, 500), some(91, 90.0, 0.7, 3.0, 500)]);
+            judge(&v, codons)[41 + rest..].to_vec()
+        };
+        let one = Some(Why::Single);
+        assert_eq!(found(40, 0.1, true, 0), [one, one, None, None]);
+        // an error in more places costs more
+        assert_eq!(found(40, 0.6, true, 0), [one, None, None, None]);
+        assert_eq!(found(40, 0.9, true, 0), [None; 4]);
+        // too few to tell, unknown codon use, and none that belong to a transposon
+        for (rest, codons, kin) in [(29, true, 0), (40, false, 0), (40, true, 100)] { assert_eq!(found(rest, 0.1, codons, kin), [None; 4]); }
     }
 
     #[test]
@@ -632,6 +725,65 @@ mod tests {
         // repeats around it speak against a block
         for a in x.a.iter().filter(|a| a.model == block as u32) { none.set(Iv::new(a.iv.s - 4000, a.iv.s)); none.set(Iv::new(a.iv.e, a.iv.e + 4000)); }
         assert_eq!(remove(&x.g, &mut models, &mut x.a, &none, &none, Some(&m), &DB).1, 0);
+    }
+
+    #[test]
+    fn genes_among_decayed_copies_are_released_one_by_one() {
+        let mut r = Rng(41);
+        // stops in every frame of both strands
+        let dead = |x: &[u8]| x.chunks(20).flat_map(|c| [&c[..8], &encode(b"TTAATTAATTAA")].concat()).collect::<Vec<u8>>();
+        let rt = Domain { name: "RT".into(), class: "LTR/Gypsy".into(), role: "RT".into(), s: 0, e: 600, rev: false, bits: 90.0, evalue: 1e-20, cover: 1.0 };
+        // transposons with a protein in one half, and a family with a gene in one half. Another one has a protein there
+        let mut models: Vec<Model> = (0..32).map(|i| model(&format!("m{i}"), if i < 30 { [gene(&mut r, 200), dead(&r.seq(600))].concat() } else { [dead(&r.seq(600)), gene(&mut r, 200)].concat() })).collect();
+        for m in &mut models[..30] { m.domains = vec![rt.clone()]; }
+        models[31].domains = vec![Domain { s: 600, e: 1200, ..rt }];
+        let mut v = vec![];
+        for (k, m) in models.iter().enumerate() {
+            for i in 0..8 {
+                // three of eight are dead
+                let (old, rev) = (k >= 30 && i < 3, i % 2 == 1);
+                v.push((k as u32, 0, 600, rev, r.mutate(&m.cons[..600], 0.02, 0.0)));
+                v.push((k as u32, 600, 1200, rev, if old { dead(&m.cons[600..]) } else { m.cons[600..].to_vec() }));
+            }
+            if k >= 30 { v.push((k as u32, 0, 1200, true, m.cons.clone())); }
+        }
+        let mut x = site(&mut r, v, alone);
+        let (m, old) = (learn(&x), x.a.clone());
+        let none = Mask::new(x.g.span());
+        let mut left = models.clone();
+        let (gone, n, bp) = remove(&x.g, &mut left, &mut x.a, &none, &none, Some(&m), &DB);
+        assert_eq!((gone.len(), n), (0, 1));
+        assert!(left.iter().zip(&models).all(|(a, b)| a.cons == b.cons));
+        let of = |v: &[Annot], k: u32| v.iter().filter(|a| a.model == k).map(|a| (a.ms, a.me)).collect::<Vec<_>>();
+        assert!((0..32).filter(|&k| k != 30).all(|k| of(&x.a, k) == of(&old, k)));
+        // the dead stay, and so does what the whole copy has beside the gene
+        let now = of(&x.a, 30);
+        assert_eq!((now.iter().filter(|a| **a == (600, 1200)).count(), now.iter().filter(|a| **a == (0, 600)).count(), now.len(), bp), (3, 9, 12, 6 * 600), "{now:?}");
+    }
+
+    #[test]
+    fn exons_go_on_beyond_a_stretch_but_not_into_transposon_proteins() {
+        let iv = |v: &[(u32, u32)]| v.iter().map(|x| Iv::new(x.0, x.1)).collect::<Vec<_>>();
+        let f = |read: &[(u32, u32)], te: &[(u32, u32)], at: (u32, u32)| freed(iv(read), &iv(&[(500, 800)]), &iv(te), Iv::new(at.0, at.1));
+        assert_eq!(f(&[(100, 300), (400, 600), (790, 900)], &[], (0, 2000)), iv(&[(400, 600)]));
+        assert_eq!(f(&[(400, 600)], &[(0, 500)], (0, 2000)), iv(&[]));
+        assert_eq!(f(&[(400, 600)], &[(0, 420)], (0, 2000)), iv(&[(400, 600)]));
+        // what is mostly coding goes as far as the piece reaches
+        assert_eq!(f(&[(400, 700)], &[], (0, 780)), iv(&[(400, 700), (500, 780)]));
+    }
+
+    #[test]
+    fn a_stretch_without_pieces_of_its_own_is_judged_by_those_that_cross_it() {
+        let mut r = Rng(43);
+        let cons = [r.seq(600), gene(&mut r, 100), r.seq(600)].concat();
+        let mut v = vec![];
+        for i in 0..5 { for (s, e) in [(0, 600), (900, 1500)] { v.push((0, s, e, i % 2 == 1, r.mutate(&cons[s as usize..e as usize], 0.05, 0.0))); } }
+        for i in 0..3 { v.push((0, 0, 1500, i % 2 == 1, aged(&mut r, &cons, 0.02, true))); }
+        let x = site(&mut r, v, alone);
+        let (m, none) = (learn(&x), Mask::new(x.g.span()));
+        let v = stretches(&x.g, &[model("m", cons)], &x.a, &none, &none, Some(&m), &DB);
+        assert_eq!(v.iter().map(|s| (s.at.s, s.at.e, s.pieces)).collect::<Vec<_>>(), [(0, 600, 5), (600, 900, 3), (900, 1500, 5)]);
+        assert!(v[1].x[0] > 0.7 && v[1].coding > 500 && v[0].x[0] < 0.2, "{v:?}");
     }
 
     #[test]
