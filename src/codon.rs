@@ -13,6 +13,8 @@ const STOP: f32 = -7.0;
 const PAIRS: usize = 4096;
 /// Classes of local GC content in which the rest of the genome is counted.
 const GCS: usize = 20;
+/// Window in which sequence that is not coding is scored.
+pub const W: usize = 200;
 
 pub struct Codons {
     s: Vec<f32>,
@@ -42,12 +44,15 @@ impl Codons {
         Some(m)
     }
 
+    /// Score of a codon in sight of the one before it: `w` holds both.
+    pub fn pair(&self, w: &[u8]) -> f32 { if w.iter().any(|&b| b > 3) { STOP } else { self.s[w.iter().fold(0, |h, &b| h << 2 | b as usize)] } }
+
     /// Mean score per codon pair of a frame, without looking for its best part.
     fn mean(&self, x: &[u8], rev: bool) -> f32 {
         let y = if rev { revcomp(x) } else { x.to_vec() };
         let n = y.len() / 3;
         if n < 2 { return 0.0; }
-        (0..n - 1).map(|i| { let w = &y[3 * i..3 * i + 6]; if w.iter().any(|&b| b > 3) { STOP } else { self.s[w.iter().fold(0, |h, &b| h << 2 | b as usize)] } }).sum::<f32>() / (n - 1) as f32
+        (0..n - 1).map(|i| self.pair(&y[3 * i..3 * i + 6])).sum::<f32>() / (n - 1) as f32
     }
 
     fn learn(g: &Genome, mask: &Mask, guide: Option<&Codons>) -> Option<Codons> {
@@ -125,19 +130,21 @@ impl Codons {
         Some(Codons { s, seen, likely: LIKELY, sure: SURE })
     }
 
+    /// Windows of the genome read backwards, which keeps their composition but not their codons, with `side`
+    /// bases more on both sides, where `N` stands for repeats. Exons keep their rhythm in reverse and are
+    /// left out.
+    pub fn silent(&self, g: &Genome, mask: &Mask, side: usize) -> Vec<Vec<u8>> {
+        let step = (g.span() / 100_000).max(W);
+        (0..g.span().saturating_sub(W + 2 * side) / step).into_par_iter().filter_map(|i| {
+            let p = side + i * step;
+            if (p..p + W).any(|q| mask.get(q) || g.codes[q] > 3) || self.best(&g.codes[p - side..p + W + side]).score >= self.likely { return None; }
+            Some((p - side..p + W + side).rev().map(|q| if mask.get(q) { N } else { g.codes[q] }).collect())
+        }).collect()
+    }
+
     /// Measure how high sequence scores that is not coding.
     fn calibrate(&mut self, g: &Genome, mask: &Mask) {
-        const W: u32 = 200;
-        let step = (g.span() / 100_000).max(W as usize);
-        let mut v: Vec<f32> = (0..g.span().saturating_sub(W as usize) / step).into_par_iter().filter_map(|i| {
-            let p = i * step;
-            if (p..p + W as usize).any(|q| mask.get(q) || g.codes[q] > 3) { return None; }
-            let mut x = g.codes[p..p + W as usize].to_vec();
-            // exons keep the rhythm of their codons in reverse and are left out
-            if self.best(&x).score >= LIKELY { return None; }
-            x.reverse();
-            Some(self.best(&x).score)
-        }).collect();
+        let mut v: Vec<f32> = self.silent(g, mask, 0).par_iter().map(|x| self.best(x).score).collect();
         if v.len() < 1000 { return; }
         v.sort_unstable_by(f32::total_cmp);
         let top = |share: usize| v[v.len() - 1 - v.len() / share];
@@ -154,8 +161,7 @@ impl Codons {
                 let (mut c, mut from) = (0f32, f);
                 let mut i = f;
                 while i + 6 <= n {
-                    let w = &x[i..i + 6];
-                    c += if w.iter().any(|&b| b > 3) { STOP } else { self.s[w.iter().fold(0, |h, &b| h << 2 | b as usize)] };
+                    c += self.pair(&x[i..i + 6]);
                     if c <= 0.0 { c = 0.0; from = i + 3; }
                     else if c > o.score { (o.score, o.s, o.e) = if o.rev { (c, (n - i - 6) as u32, (n - from) as u32) } else { (c, from as u32, i as u32 + 6) }; }
                     i += 3;

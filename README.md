@@ -27,14 +27,14 @@ refrain -g genome.fasta -o results/genome
 | File | |
 |---|---|
 | `.gff3` | the annotation. Pieces of one insertion share `Insertion`; `Nesting` counts the elements around it |
-| `.out` | the same in RepeatMasker's format, for tools that read it |
+| `.out` | the repeats in RepeatMasker's format, for tools that read it or mask by it (without what belongs to host genes) |
 | `.library.fasta` | consensus sequences as `id#class`, usable with RepeatMasker |
 | `.families.tsv` | per family: size, copies, divergence, confidence and the evidence behind it |
 | `.rejected.fasta` | families that were found but not trusted, with the reasons |
 | `.summary.txt` | totals per class |
 | `.masked.fasta` | the genome with repeats in lower case |
 
-Classes follow RepeatMasker (`LTR/Gypsy`, `DNA/hAT`, `RC/Helitron`, ...). `Unknown` means a real repeat family whose class the evidence does not settle. `Satellite` is for families of tandem arrays; `Tandem_repeat` is a local array without relatives. Arrays that read as protein are marked `Coding=yes` and are not masked, unless a satellite family also covers them (a known fault: zinc finger genes in mammals; see [docs/PLAN.md](docs/PLAN.md)).
+Classes follow RepeatMasker (`LTR/Gypsy`, `DNA/hAT`, `RC/Helitron`, ...). `Unknown` means a real repeat family whose class the evidence does not settle. `Satellite` is for families of tandem arrays; `Tandem_repeat` is a local array without relatives. Arrays, simple repeats and low-complexity sequence inside host genes are listed in the GFF3 file only, marked `Coding=yes`, and are not masked.
 
 ## How it works
 Copies of a repeat agree inside the element and stop agreeing at its ends. One engine recruits copies, extends them together and finds those ends for every type of repeat. Structure (terminal repeats, target site duplications, hairpins, tails, encoded proteins) then decides what an element is. Copy number alone is never taken as proof, which keeps gene families out. See [docs/DESIGN.md](docs/DESIGN.md) for the method, [docs/RESULTS.md](docs/RESULTS.md) for benchmarks and limits, and [docs/research](docs/research/SYNTHESIS.md) for the background.

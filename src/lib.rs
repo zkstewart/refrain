@@ -7,6 +7,7 @@ pub mod confidence;
 pub mod denovo;
 pub mod exons;
 pub mod family;
+pub mod frames;
 pub mod genes;
 pub mod hotspots;
 pub mod index;
