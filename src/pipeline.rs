@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, hotspots, index::*, library, lowcopy, ltr, ltrclass, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, frames, genes, hotspots, index::*, library, lowcopy, ltr, ltrclass, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -59,7 +59,7 @@ pub fn name_composites(models: &mut [Model], annots: &[Annot], gc: f64) -> usize
     let (mut n, mut parts) = (0, vec![]);
     for (i, (m, v)) in models.iter_mut().zip(&span).enumerate() {
         if m.class.starts_with("Satellite") { continue; }
-        let intact = m.ev.notes.iter().find_map(|x| x.strip_prefix("intact=")).and_then(|x| x.parse::<u32>().ok());
+        let intact = m.intact();
         let (new, why) = if let Some((c, share)) = protein::prevailing(&m.domains, m.cons.len(), v) {
             let new = if share >= 0.6 { c.clone() } else if order(&c) == order(&m.class) { format!("{}/Unknown", order(&c)) } else { "Unknown".into() };
             if c == m.class { continue; }
@@ -111,7 +111,7 @@ fn dump(stage: &str, v: &[Model]) {
 }
 
 /// Examine a family's ends and coding content and describe it as a library model.
-fn describe(f: &Finder, db: &protein::Db, id: String, x: &Family, tmask: &Mask) -> Model {
+pub(crate) fn describe(f: &Finder, db: &protein::Db, id: String, x: &Family, tmask: &Mask) -> Model {
     let t = termini::examine(f, x, tmask);
     let sel = coding::selection(f.g, &x.cons, &x.copies);
     let dom = db.search(&t.cons, 1e-3, 1e6);
@@ -129,13 +129,13 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
 
     // tandem repeats
     let to = tandem::TandemOpts::default();
-    let simple = tandem::simple(g, &to);
+    let mut simple = tandem::simple(g, &to);
     let mut smask = Mask::new(g.span());
     for a in &simple { smask.set(a.iv); }
     let (arrays, loose): (Vec<_>, Vec<_>) = tandem::arrays(g, &sc, &smask, &to).into_iter().partition(satellites::exclusive);
     let mut tmask = smask.clone();
     for a in &arrays { tmask.set(a.iv); }
-    let low = tandem::low_complexity(g, &sc, &tmask);
+    let mut low = tandem::low_complexity(g, &sc, &tmask);
     log.say(format!("{} simple repeats, {} tandem arrays, {} low-complexity regions: {:.2} Mb", simple.len(), arrays.len() + loose.len(), low.len(), tmask.count() as f64 / 1e6));
 
 
@@ -150,11 +150,15 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     }
     let db = db;
 
-    // some transposons lie in tandem arrays; what the unit encodes tells
-    let mut sats = { let mut all = arrays.clone(); all.extend(loose.iter().cloned()); all.sort_by_key(|a| a.iv); satellites::families(g, &all) };
-    sats.par_iter_mut().filter(|m| m.cons.len() >= 500).for_each(|m| {
+    // some transposons and genes lie in tandem arrays; what the unit encodes tells
+    let mut tandems = [&arrays[..], &loose].concat();
+    tandems.sort_by_key(|a| a.iv);
+    let mut sats = satellites::families(g, &tandems);
+    sats.par_iter_mut().map(|x| &mut x.model).filter(|m| m.cons.len() >= 500).for_each(|m| {
         let two = m.cons.repeat(2);
-        if let Some((c, p, _)) = protein::classify(&db.search(&two, 1e-6, 1e6), m.cons.len()) { if c != "host" && c != "Unknown" && p >= 0.5 { m.class = c; m.ev.notes.push("transposon in tandem arrays".into()); } }
+        let found = db.search(&two, 1e-3, 1e6);
+        // proteins that hosts have as well leave the decision to codon use
+        if let Some((c, p, _)) = protein::classify(&found, m.cons.len()) { if c != "Unknown" && p >= 0.5 && (c == "host" || found.iter().any(protein::telling)) { m.ev.notes.push(format!("{} in tandem arrays", if c == "host" { "gene" } else { "transposon" })); m.class = c; } }
     });
     log.say(format!("{} satellite families", sats.len()));
 
@@ -187,7 +191,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     // everything else that recurs
     let mut mask = tmask.clone();
     mask.or(&known);
-    for iv in &low { mask.set(*iv); }
+    for a in &low { mask.set(a.iv); }
     let (so, go) = (SearchOpts::default(), GrowOpts::default());
     if !models.is_empty() {
         let o = annotate::AnnotOpts { decoy: 8_000_000, ..Default::default() };
@@ -273,9 +277,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let judge = |m: &mut Model, copies: &[Copy], kin: Option<&relate::Link>| {
         let gene = confidence::coding_share(g, codons.as_ref(), copies);
         let x = confidence::features(g, m, copies, coding::selection(g, &m.cons, copies).llr, gene, kin);
-        // an intact LTR element is proven by its structure, unless it reads like a pair of host genes
-        let own = if (gene < 0.2 || confidence::proven(m)) && m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence } else { 0.0 };
-        m.ev.confidence = confidence::probability(&x).max(own);
+        m.ev.confidence = confidence::probability(&x).max(confidence::structure(m, gene));
         x
     };
     let feats: Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)> = models.par_iter_mut().zip(feats).zip(kin).with_max_len(4).map(|((m, (id, copies)), kin)| {
@@ -347,13 +349,11 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let n = relate::transfer(&mut models, &doubt, gc, 3);
     let e = ltrclass::classify(&mut models);
     log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
-    let (models, out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
+    let (mut models, mut out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
     log.say(format!("{} families kept, {} left out as uncertain or host genes", models.len(), out.len()));
-    output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
-
-    let mut models = models;
-    let rare = lowcopy::propose(&f, &db, &mask);
-    log.say(format!("{} rare elements from their proteins", rare.len()));
+    let (rare, more) = lowcopy::propose(&f, &db, &mask, &tmask, &models, &els, codons.as_ref(), cfg.min_confidence);
+    log.say(format!("{} rare elements from their proteins, {} loci left out as possible host genes", rare.len(), more.len()));
+    out.extend(more);
     drop((ix, fams, mask)); // four bytes per base and more, which the annotation can use
     models.extend(rare);
     if !user.is_empty() {
@@ -365,21 +365,53 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         let l = relate::links(&models, &new, &old, gc);
         let mut i = 0;
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
+        // a library that this program made earlier has the same names
+        let given: std::collections::HashSet<String> = models.iter().filter(|m| m.given()).map(|m| m.id.clone()).collect();
+        for m in models.iter_mut().filter(|m| !m.given()).chain(sats.iter_mut().map(|x| &mut x.model)) {
+            if given.contains(&m.id) { m.id = (2..).map(|k| format!("{}_{k}", m.id)).find(|x| !given.contains(x)).unwrap(); }
+        }
     }
-    models.extend(sats);
-    let mut annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
+    let n = models.len();
+    models.extend(sats.iter().map(|x| x.model.clone()));
+    let label = |models: &[Model]| annotate::annotate(g, models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
+    let mut annots = label(&models);
+    // while families were sought, all that recurs was hidden, gene families too. Now more genes can teach
+    let reader = {
+        let mut m = tmask.clone();
+        for iv in annots.iter().map(|a| a.iv).chain(loose.iter().chain(&low).map(|a| a.iv)) { m.set(iv); }
+        frames::Reader::new(g, &m)
+    };
+    let keep = satellites::judge(g, reader.as_ref(), &mut tandems, &sats);
+    if keep.contains(&false) {
+        log.say(format!("{} satellite families are repetitive proteins or arrays of genes", keep.iter().filter(|k| !**k).count()));
+        models.truncate(n);
+        for (x, &keep) in sats.into_iter().zip(&keep) {
+            let mut m = x.model;
+            if keep { models.push(m); continue; }
+            m.ev.notes.push("repetitive protein, array of genes, or too few arrays without an open frame".into());
+            out.push(m);
+        }
+        // part of what they covered belongs to other families
+        annots = label(&models);
+    }
+    frames::spare(g, &tandems, &models, &mut annots);
+    let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, codons.as_ref());
+    log.say(format!("{n} stretches of families are host genes or duplicated blocks, {bp} bp released; {} families consist of nothing else", gone.len()));
+    out.extend(gone);
+    output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
     if let Some(m) = &codons {
-        let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);
+        // arrays that belong to genes are neighbours of their other exons
+        for a in tandems.iter().filter(|a| !a.coding && satellites::exclusive(a)) { smask.set(a.iv); }
+        let (n, bp) = exons::release(g, &mut annots, &models, &smask, m);
         log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));
     }
     log.say(format!("{} annotated pieces", annots.len()));
     let n = name_composites(&mut models, &annots, gc);
     if n > 0 { log.say(format!("{n} composite families named after their prevailing part")); }
+    let (n, bp) = frames::mark(g, reader.as_ref(), &annots, &mut [&mut tandems, &mut simple, &mut low]);
+    log.say(format!("{n} arrays, simple repeats and low-complexity regions belong to host genes, {bp} bp"));
     // short arrays are reported where no dispersed element accounts for them
-    let mut arrays = arrays;
-    arrays.extend(loose);
-    arrays.sort_by_key(|a| a.iv);
-    let r = output::Results { g, models: &models, annots: &annots, arrays: &arrays, simple: &simple, low: &low };
+    let r = output::Results { g, models: &models, annots: &annots, arrays: &tandems, simple: &simple, low: &low };
     output::write_all(&r, &cfg.prefix, cfg.masked.then_some(cfg.genome.as_str())).map_err(|e| format!("writing results: {e}"))?;
     log.say("done");
     Ok(())

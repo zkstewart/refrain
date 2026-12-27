@@ -9,19 +9,18 @@ use crate::seq::*;
 use crate::types::*;
 
 fn order(c: &str) -> &str { c.split('/').next().unwrap_or("") }
-/// Copies behind an LTR model's structure, if it is one.
-fn intact(m: &Model) -> Option<u32> { m.ev.notes.iter().find_map(|n| n.strip_prefix("intact=")).and_then(|n| n.parse().ok()) }
 
 /// Positions of a consensus that most copies on one side do not cross, and the share that does.
-fn joints(copies: &[Copy], n: usize) -> Vec<(usize, f32)> {
+/// `copies` are the parts of the consensus that each one covers.
+pub fn joints(copies: &[(u32, u32)], n: usize) -> Vec<(usize, f32)> {
     const REACH: i64 = 50;
     const APART: usize = 100;
     if n < 300 { return vec![]; }
     // copies reaching a position from the left, from the right, and running across
     let mut d = vec![[0i32; 3]; n + 2];
     let mut add = |k: usize, s: i64, e: i64| { let (s, e) = (s.clamp(0, n as i64 + 1), e.clamp(0, n as i64 + 1)); if e > s { d[s as usize][k] += 1; d[e as usize][k] -= 1; } };
-    for c in copies {
-        let (s, e) = (c.qs as i64, c.qe as i64);
+    for &(s, e) in copies {
+        let (s, e) = (s as i64, e as i64);
         add(0, s + REACH, e + REACH);
         add(1, s - REACH, e - REACH);
         add(2, s + REACH, e - REACH);
@@ -38,7 +37,7 @@ fn joints(copies: &[Copy], n: usize) -> Vec<(usize, f32)> {
     for (_, p, start, cross) in v {
         if o.iter().any(|x| x.0.abs_diff(p) < APART) { continue; }
         // where most of them stop
-        let mut e: Vec<usize> = copies.iter().map(|c| if start { c.qs } else { c.qe } as usize).filter(|x| x.abs_diff(p) <= REACH as usize).collect();
+        let mut e: Vec<usize> = copies.iter().map(|c| if start { c.0 } else { c.1 } as usize).filter(|x| x.abs_diff(p) <= REACH as usize).collect();
         e.sort_unstable();
         let p = e.get(e.len() / 2).copied().unwrap_or(p);
         if o.iter().all(|x| x.0.abs_diff(p) >= APART) && p >= APART && p + APART <= n { o.push((p, cross)); }
@@ -65,7 +64,7 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
     for (i, m) in models.iter().enumerate() {
         let n = m.cons.len() as u32;
         let whole = m.period.is_some() || m.class == "host";
-        let j = if whole { vec![] } else { joints(&copies[i], n as usize) };
+        let j = if whole { vec![] } else { joints(&copies[i].iter().map(|c| (c.qs, c.qe)).collect::<Vec<_>>(), n as usize) };
         let at: Vec<u32> = std::iter::once(0).chain(j.iter().map(|x| x.0 as u32)).chain([n]).collect();
         // where each domain counts: at the middle of the best one at its place
         let mids: Vec<u32> = if j.is_empty() { vec![] } else { m.domains.iter().map(|d| {
@@ -140,12 +139,12 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
         if !vague(&c) && !v.iter().any(|x| x.class.as_deref() == Some(&c)) { continue; }
         doubt[i] = v.iter().filter(|x| x.class.is_none() || !vague(&c) && x.class.as_ref() != Some(&c)).map(|x| Iv::new(x.s, x.e)).collect();
         // several intact copies prove that it all belongs together, whatever it is
-        if intact(&models[i]).is_some_and(|x| x >= 3) { continue; }
+        if models[i].intact().is_some_and(|x| x >= 3) { continue; }
         let other = |x: &Seg| x.class.as_ref().is_some_and(|k| if vague(&c) || !k.contains('/') { order(k) != order(&c) } else { *k != c });
         // copied from few places as a whole, unlike models grown from many copies, which only proteins
         // show to be composite
         let inside = models[i].ev.notes.iter().any(|n| n.starts_with("from inside"));
-        let rare = intact(&models[i]).is_some();
+        let rare = models[i].intact().is_some();
         let mut k = 0;
         let mut cuts: Vec<(u32, u32, Class)> = vec![];
         while k < v.len() {
@@ -181,9 +180,7 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
         let first = models.len();
         for (q, (s, e, class)) in cuts.into_iter().enumerate().rev() {
             let m = &mut models[i];
-            let cons: Vec<u8> = m.cons.drain(s as usize..e as usize).collect();
-            for p in &mut m.parts { for x in [&mut p.1, &mut p.2] { *x = if *x >= e { *x - (e - s) } else { (*x).min(s) }; } }
-            m.parts.retain(|p| p.2 > p.1);
+            let cons = m.excise(Iv::new(s, e));
             doubt[i].retain(|x| x.e <= s || x.s >= e);
             for x in doubt[i].iter_mut().filter(|x| x.s >= e) { *x = Iv::new(x.s - (e - s), x.e - (e - s)); }
             m.domains.clear();
@@ -280,7 +277,7 @@ pub fn classify(models: &mut [Model]) -> usize {
     let least = len[len.len() / 20];
     let set: Vec<(usize, usize)> = models.iter().zip(&x).enumerate().filter_map(|(i, (m, x))| {
         let x = x.as_ref()?;
-        if m.class != "LTR/Unknown" || x.len < least || !(x.primer || intact(m).unwrap_or(0) >= 2) { return None; }
+        if m.class != "LTR/Unknown" || x.len < least || !(x.primer || m.intact().unwrap_or(0) >= 2) { return None; }
         let (b, l) = lead(&fit(x, &known, classes.len(), |_| true));
         (l >= need[b]).then_some((i, b))
     }).collect();

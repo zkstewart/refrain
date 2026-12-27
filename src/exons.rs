@@ -13,20 +13,33 @@ const REACH: u32 = 1500;
 const WIN: u32 = 600;
 
 /// Coding stretches of the unmasked genome: (start, end, reverse strand), sorted.
-fn exons(g: &Genome, mask: &Mask, m: &Codons) -> Vec<(u32, u32, bool)> {
-    (0..g.names.len()).into_par_iter().flat_map_iter(|i| {
-        let end = g.offs[i] + g.lens[i];
-        let mut v = vec![];
-        let mut p = g.offs[i];
-        while p < end {
-            let mut q = p;
-            while q < end && q - p < WIN && !mask.get(q as usize) { q += 1; }
-            if q - p >= 60 { for b in m.both(&g.codes[p as usize..q as usize]) { if b.score >= m.sure { v.push((p + b.s, p + b.e, b.rev)); } } }
-            p = if q - p >= WIN { q - 100 } else { q + 1 };
-        }
-        v.sort_unstable();
-        v
-    }).collect()
+pub struct Exons<'a> { g: &'a Genome, v: Vec<(u32, u32, bool)> }
+
+impl<'a> Exons<'a> {
+    pub fn find(g: &'a Genome, mask: &Mask, m: &Codons) -> Exons<'a> {
+        let v = (0..g.names.len()).into_par_iter().flat_map_iter(|i| {
+            let end = g.offs[i] + g.lens[i];
+            let mut v = vec![];
+            let mut p = g.offs[i];
+            while p < end {
+                let mut q = p;
+                while q < end && q - p < WIN && !mask.get(q as usize) { q += 1; }
+                if q - p >= 60 { for b in m.both(&g.codes[p as usize..q as usize]) { if b.score >= m.sure { v.push((p + b.s, p + b.e, b.rev)); } } }
+                p = if q - p >= WIN { q - 100 } else { q + 1 };
+            }
+            v.sort_unstable();
+            v
+        }).collect();
+        Exons { g, v }
+    }
+
+    /// Whether a place lies between exons of one strand, both near enough to belong to its gene.
+    pub fn beside(&self, iv: Iv, rev: bool) -> bool {
+        let b = self.g.bounds(iv.s);
+        // sorted by start, and none longer than a window
+        let any = |lo: u32, hi: u32| self.v[self.v.partition_point(|x| x.0 + WIN <= lo)..].iter().take_while(|x| x.0 < hi).any(|x| x.2 == rev && x.1 > lo);
+        any(iv.s.saturating_sub(REACH).max(b.s), iv.s) && any(iv.e, iv.e.saturating_add(REACH).min(b.e))
+    }
 }
 
 /// Remove annotated pieces, or the part of them, that belong to a host gene. `coding[i]` tells
@@ -35,13 +48,7 @@ fn exons(g: &Genome, mask: &Mask, m: &Codons) -> Vec<(u32, u32, bool)> {
 pub fn release(g: &Genome, annots: &mut Vec<Annot>, models: &[Model], extra: &Mask, m: &Codons) -> (usize, u64) {
     let mut mask = extra.clone();
     for a in annots.iter() { mask.set(a.iv); }
-    let ex = exons(g, &mask, m);
-    let beside = |iv: Iv, rev: bool| {
-        let b = g.bounds(iv.s);
-        // sorted by start, and none longer than a window
-        let any = |lo: u32, hi: u32| ex[ex.partition_point(|x| x.0 + WIN <= lo)..].iter().take_while(|x| x.0 < hi).any(|x| x.2 == rev && x.1 > lo);
-        any(iv.s.saturating_sub(REACH).max(b.s), iv.s) && any(iv.e, iv.e.saturating_add(REACH).min(b.e))
-    };
+    let ex = Exons::find(g, &mask, m);
     let old = std::mem::take(annots);
     let new: Vec<(Vec<Annot>, u64)> = old.into_par_iter().map(|a| {
         let md = &models[a.model as usize];
@@ -52,7 +59,7 @@ pub fn release(g: &Genome, annots: &mut Vec<Annot>, models: &[Model], extra: &Ma
         // short exons can score on either strand; all parts have to agree on one
         let mut both = m.both(g.slice(a.iv));
         both.sort_by(|x, y| y.score.total_cmp(&x.score).then(x.rev.cmp(&y.rev)));
-        let Some(b) = both.into_iter().find(|b| b.score >= m.likely && beside(a.iv, b.rev)) else { return (vec![a], 0) };
+        let Some(b) = both.into_iter().find(|b| b.score >= m.likely && ex.beside(a.iv, b.rev)) else { return (vec![a], 0) };
         let x = Iv::new(a.iv.s + b.s, a.iv.s + b.e);
         if b.len() * 2 >= a.iv.len() { let n = a.iv.len() as u64; return (vec![], n); }
         // the rest of the piece stands
@@ -131,7 +138,7 @@ mod tests {
         let mut more = vec![];
         for _ in 0..40 { let (a, b) = (gene(&mut r, 60), gene(&mut r, 60)); more.push([r.seq(60), revcomp(&a), r.seq(60), b, r.seq(60)].concat()); }
         let (g, m) = taught(&mut r, more);
-        let ex = exons(&g, &Mask::new(g.span()), &m);
+        let ex = Exons::find(&g, &Mask::new(g.span()), &m).v;
         let bad = ex.windows(2).filter(|w| w[0].0 > w[1].0).count();
         let ends = ex.windows(2).filter(|w| w[1].1 + WIN < w[0].1).count();
         assert_eq!((bad, ends), (0, 0), "of {}", ex.len());

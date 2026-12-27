@@ -1165,7 +1165,7 @@ mod tests {
         let unit = [inner, m[0].cons.clone()].concat();
         let s = [flank.clone(), unit.repeat(10), flank].concat();
         let g = Genome::from_seqs(&[("x".into(), s)]);
-        let a = Array { iv: Iv::new(g.offs[0] + 5000, g.offs[0] + 19_700), period: 1470, unit, copies: 10.0, ident: 1.0, score: 1000 };
+        let a = Array { iv: Iv::new(g.offs[0] + 5000, g.offs[0] + 19_700), period: 1470, unit, copies: 10.0, ident: 1.0, score: 1000, coding: false };
         let n: u32 = annotate(&g, &m, &[a], &[], &opts(), &|_| ()).iter().map(|a| a.iv.len()).sum();
         assert!(n.abs_diff(1700) < 200, "{n}");
     }
@@ -1192,7 +1192,7 @@ mod tests {
         let iv = Iv::new(g.offs[0] + from, g.offs[0] + to);
         let mut unit = m[1].cons.clone();
         unit.rotate_left(60);
-        let a = Array { iv, period: 170, unit, copies: 60.0, ident: 0.92, score: 1000 };
+        let a = Array { iv, period: 170, unit, copies: 60.0, ident: 0.92, score: 1000, coding: false };
         for arrays in [vec![a], vec![]] { // given, or found by the search itself
             let v = annotate(&g, &m, &arrays, &[], &opts(), &|_| ());
             assert_eq!(v.len(), 1, "{v:?}");

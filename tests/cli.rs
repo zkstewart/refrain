@@ -1,5 +1,5 @@
 //! End-to-end tests of the command-line program on small genomes with planted repeats.
-use refrain::seq::*;
+use refrain::{codon::stop, seq::*};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -99,6 +99,43 @@ fn whole_run() {
     assert!(run(&["-g", g, "-o", q, "-l", l.to_str().unwrap(), "--no-masked"]).status.success());
     let lib2 = text(d.join("lib.library.fasta"));
     assert!(lib2.contains(">mine#DNA/hAT-Ac") && lib2.matches("#DNA/hAT").count() == 1, "{lib2}");
+    // the whole library of an earlier run, twice, into a directory that is not there yet: names stay unique
+    let mut l = d.join("lib.library.fasta");
+    for k in ["again", "more"] {
+        let q = d.join(k).join("o");
+        let r = run(&["-g", g, "-o", q.to_str().unwrap(), "-l", l.to_str().unwrap(), "--no-masked"]);
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        l = d.join(k).join("o.library.fasta");
+        let t = text(l.clone());
+        let ids: Vec<&str> = t.lines().filter_map(|x| x.strip_prefix('>')?.split('#').next()).collect();
+        assert_eq!(ids.iter().collect::<std::collections::HashSet<_>>().len(), ids.len(), "{ids:?}");
+    }
+}
+
+/// Typical reverse transcriptase and integrase of Copia elements.
+const RT: &[u8] = b"MQEEMQALQKNQTWELVKLPKNKKVVGCKWVFKIKYNEDGSIERYKARLVAKGFHQKEGIDYQETFSPVVKMTTIRVILSLAVMNDWHIHQMDVKNAFLHGELEEEVYMEQPEGFEDKQKENHVCKLKKSLYGLKQAPRCWYKKFKQFMKQWGFKQSKSDHCLYFKHQKNKMIYVLVYVDDMIITCNNKQEIQQLKQQLQKEFEMKDLGQMKYFLGIEVQRKKKGIFLSQKKYIKDILKKFNMQNCKPVKTPMEQ";
+const INT: &[u8] = b"KNKQQIMLWHQRLGHPSFKYLKKLFPNLFKNWNQSNFQCEVCQLAKHHRQSFQVSNNKSSKPFQLIHCDVWGPSKVKSIQNFRWFVTFIDDHTRMCWVYLMKHKSDVFQCFQNFHNMVENQFQTKIKIFQSDNGKEYMNNEFQQYFQQKGIIHQTSCTYTPQQNGVAERKHRHILEVARAMMFQMNMPKYYWGEAVLTACYLINRMPSKVLNMQTPYQMLF";
+
+#[test]
+fn single_loci_are_kept_when_dead_and_sure_enough() {
+    let code = b"KNKNTTTTRSRSIIMIQHQHPPPPRRRRLLLLEDEDAAAAGGGGVVVV*Y*YSSSS*CWCLFLF";
+    let mut r = Rng(77);
+    let mut dna = |p: &[u8]| -> Vec<u8> { p.iter().flat_map(|a| { let c: Vec<usize> = (0..64).filter(|&c| code[c] == *a).collect(); let c = c[r.below(c.len())]; [(c >> 4) as u8, (c >> 2 & 3) as u8, (c & 3) as u8] }).collect() };
+    let (mut dead, live) = (dna(RT), dna(INT));
+    dead.splice(390..393, [3, 0, 0]);
+    let s = [r.seq(40_000), dead, r.seq(40_000), live, r.seq(40_000)].concat();
+    let d = dir("rare");
+    let g = d.join("g.fa"); std::fs::write(&g, format!(">one\n{}\n", decode(&s))).unwrap();
+    let go = |min: &str| {
+        assert!(run(&["-g", g.to_str().unwrap(), "-o", d.join(min).to_str().unwrap(), "-t", "4", "--min-confidence", min]).status.success());
+        let count = |f: &str, seq: std::ops::Range<usize>| { let t: String = text(d.join(format!("{min}.{f}"))).lines().filter(|l| !l.starts_with('>')).collect(); t.contains(&decode(&s[seq])) };
+        let hidden = text(d.join(format!("{min}.masked.fasta"))).bytes().filter(u8::is_ascii_lowercase).count();
+        (count("library.fasta", 40_300..40_350), count("rejected.fasta", 40_300..40_350), count("library.fasta", 81_100..81_150), count("rejected.fasta", 81_100..81_150), hidden / 100)
+    };
+    // the dead one is masked, unless more certainty is asked for than one stop codon gives
+    let (kept, none) = (go("0.8"), go("0.97"));
+    assert!(kept.0 && !kept.1 && !kept.2 && kept.3 && (6..9).contains(&kept.4), "{kept:?}");
+    assert_eq!(none, (false, true, false, true, 0));
 }
 
 #[test]
@@ -114,4 +151,81 @@ fn odd_input() {
         if ok { assert_eq!(text(d.join(format!("{n}.masked.fasta"))).to_ascii_uppercase(), s.to_ascii_uppercase(), "{n}"); }
     }
     assert!(!run(&["-g", d.join("missing.fa").to_str().unwrap(), "-o", d.join("x").to_str().unwrap()]).status.success());
+}
+
+/// Genes of 400 codons to learn codon use from, and a transposon that took a gene along: 15 copies
+/// hold both, 45 the transposon alone. The gene is free of stops, as selection leaves it. Returns the
+/// places of the genes and of the transposons.
+fn captured_gene() -> (String, [Vec<(usize, usize)>; 2]) {
+    let mut r = Rng(77);
+    let coding = |r: &mut Rng, n: usize| -> Vec<u8> {
+        (0..n).flat_map(|_| loop { let c = [[0u8, 2, 2, 2, 1, 3][r.below(6)], [0, 1, 3, 3, 0, 2][r.below(6)], [2, 2, 2, 1, 0, 3][r.below(6)]]; if !stop(&c) { break c; } }).collect()
+    };
+    let (te, gene) = (r.seq(500), coding(&mut r, 400));
+    let mut s = r.seq(5000);
+    let mut at = [vec![], vec![]];
+    for i in 0..120 {
+        s.extend(coding(&mut r, 400)); let n = 2000 + r.below(2000); s.extend(r.seq(n));
+        if i % 2 == 1 { continue; }
+        let (x, site) = (r.mutate(&te, 0.08, 0.0), s[s.len() - 9..].to_vec());
+        let y: Vec<u8> = if i % 8 > 0 { vec![] } else { gene.chunks(3).flat_map(|c| { let x = r.mutate(c, 0.1, 0.0); if stop(&x) { c.to_vec() } else { x } }).collect() };
+        let (p, n) = (s.len(), y.len());
+        if r.below(2) == 0 { s.extend([x, y].concat()); at[0].push((p + 500, p + 500 + n)); at[1].push((p, p + 500)); }
+        else { s.extend(revcomp(&[x, y].concat())); at[0].push((p, p + n)); at[1].push((p + n, p + n + 500)); }
+        s.extend(site); let n = 2000 + r.below(2000); s.extend(r.seq(n));
+    }
+    (format!(">one\n{}\n", decode(&s)), at)
+}
+
+#[test]
+fn genes_that_transposons_carry_stay_visible() {
+    let d = dir("captured");
+    let (fa, at) = captured_gene();
+    let g = d.join("g.fa"); std::fs::write(&g, &fa).unwrap();
+    let r = run(&["-g", g.to_str().unwrap(), "-o", d.join("out").to_str().unwrap(), "-t", "4"]);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let m = text(d.join("out.masked.fasta")).lines().skip(1).collect::<String>();
+    let [genes, tes] = at.map(|v| v.iter().map(|x| m[x.0..x.1].bytes().filter(u8::is_ascii_lowercase).count()).sum::<usize>() as f64 / v.iter().map(|x| x.1 - x.0).sum::<usize>() as f64);
+    assert!(genes < 0.02 && tes > 0.97, "masked: {genes} of the genes, {tes} of the transposons");
+    // the family stays, without the gene
+    let v = text(d.join("out.families.tsv"));
+    let f: Vec<Vec<&str>> = v.lines().skip(1).map(|l| l.split('\t').collect()).collect();
+    assert!(f.len() == 1 && f[0][2].parse::<u32>().unwrap().abs_diff(500) < 20 && f[0].last().unwrap().contains("host gene at"), "{v}");
+    assert!(run(&["-g", g.to_str().unwrap(), "-o", d.join("single").to_str().unwrap(), "-t", "1", "--no-masked"]).status.success());
+    for s in ["gff3", "library.fasta", "rejected.fasta", "families.tsv"] { assert_eq!(text(d.join(format!("single.{s}"))), text(d.join(format!("out.{s}"))), "{s} depends on threads"); }
+}
+
+/// Genes of repeated units stay visible, although some of their relatives are dead, and satellites do not.
+#[test]
+fn repetitive_genes_are_not_masked() {
+    let mut r = Rng(77);
+    // codons with a bias at every position
+    let codon = |r: &mut Rng| loop { let c = [[0u8, 2, 2, 2, 1, 3][r.below(6)], [0, 1, 3, 3, 0, 2][r.below(6)], [1, 1, 1, 3, 2, 0][r.below(6)]]; if !matches!(c, [3, 0, 0] | [3, 0, 2] | [3, 2, 0]) { break c; } };
+    let unit: Vec<[u8; 3]> = (0..200).map(|_| codon(&mut r)).collect();
+    let sat = r.seq(120);
+    let (mut s, mut genes, mut repeats) = (r.seq(5000), vec![], vec![]);
+    for i in 0..300 {
+        let x: Vec<u8> = match i % 15 {
+            0 if i % 4 == 1 => { let u = unit.concat(); (0..6).flat_map(|_| r.mutate(&u, 0.1, 0.01)).collect() }
+            0 => (0..6 * 200).flat_map(|k| if r.below(6) == 0 { codon(&mut r) } else { unit[k % 200] }).collect(),
+            1 => (0..30).flat_map(|_| r.mutate(&sat, 0.08, 0.005)).collect(),
+            _ => (0..400).flat_map(|_| codon(&mut r)).collect(),
+        };
+        let v = match i % 15 { 0 if i % 4 != 1 => Some(&mut genes), 1 => Some(&mut repeats), _ => None };
+        if let Some(v) = v { v.push(s.len()..s.len() + x.len()); }
+        s.extend(if r.below(2) == 0 { x } else { revcomp(&x) });
+        s.extend(r.seq(5000));
+    }
+    let d = dir("genes");
+    let (g, o) = (d.join("g.fa"), d.join("out"));
+    std::fs::write(&g, format!(">a\n{}\n", decode(&s))).unwrap();
+    // a family that grew from such genes does not hide them either
+    let l = d.join("known.fa");
+    std::fs::write(&l, format!(">known#Unknown\n{}\n", decode(&unit.concat().repeat(3)))).unwrap();
+    assert!(run(&["-g", g.to_str().unwrap(), "-o", o.to_str().unwrap(), "--library", l.to_str().unwrap()]).status.success());
+    let m = text(d.join("out.masked.fasta")).lines().nth(1).unwrap().as_bytes().to_vec();
+    let hidden = |v: &[std::ops::Range<usize>]| v.iter().flat_map(|x| &m[x.clone()]).filter(|c| c.is_ascii_lowercase()).count() as f64 / v.iter().map(|x| x.len()).sum::<usize>() as f64;
+    assert!(hidden(&genes) < 0.02 && hidden(&repeats) > 0.98, "{} {}", hidden(&genes), hidden(&repeats));
+    assert!(text(d.join("out.gff3")).contains("Coding=yes"));
+    assert!(text(d.join("out.rejected.fasta")).contains("repetitive protein"));
 }

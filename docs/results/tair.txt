@@ -1,30 +1,36 @@
-wall 4:50.10, cpu 3890.90 s, peak memory 1205840 kB
-truth 31189 features 23.87 Mb; prediction 46483 features 20.27 Mb (+1.22 Mb simple); genome 119.7 Mb
-overall  sens=0.6942  spec=0.9614  prec=0.8175  fdr=0.1825  f1=0.7508  acc=0.9081
+wall 14:14.88, cpu 4091.04 s, peak memory 1125052 kB
+truth 31189 features 23.87 Mb; prediction 42643 features 20.04 Mb (+0.51 Mb simple); genome 119.7 Mb
+overall  sens=0.6904  spec=0.9629  prec=0.8224  fdr=0.1776  f1=0.7506  acc=0.9085
 
 class            truth_Mb  found% same_cls%  other%   unk% |  pred_Mb in_truth% cls_prec%
-LTR/Copia            1.87    86.6      84.3     1.8    0.5 |     1.78      92.4      88.7
-LTR/Gypsy            6.44    96.1      92.7     2.2    1.3 |     6.73      90.7      88.7
-LTR/other            0.00       -         -       -      - |     0.36      44.9       0.0
-Pararetrovirus       0.00       -         -       -      - |     0.00      29.3       0.0
-LINE                 1.25    87.9      85.8     1.8    0.3 |     1.61      72.6      66.2
+LTR/Copia            1.87    86.6      84.3     1.7    0.5 |     1.77      92.6      89.1
+LTR/Gypsy            6.44    96.1      92.7     2.2    1.3 |     6.72      90.8      88.8
+LTR/other            0.00       -         -       -      - |     0.33      45.1       0.0
+Pararetrovirus       0.00       -         -       -      - |     0.00      34.9       0.0
+LINE                 1.25    87.4      85.3     1.8    0.3 |     1.59      73.4      66.9
 SINE                 0.09    80.1      75.6     4.5    0.0 |     0.10      76.8      67.3
-DNA/hAT              0.45    73.6      45.8    18.7    9.0 |     0.48      61.7      43.1
-DNA/MULE             4.01    67.8      52.8     6.7    8.3 |     2.62      90.0      80.6
-DNA/CACTA            1.14    82.6      77.9     3.3    1.4 |     1.02      92.8      87.0
-DNA/PIF              0.24    59.2      42.8    15.7    0.7 |     0.66      53.6      15.4
-DNA/TcMar            0.05    87.9      87.5     0.3    0.0 |     0.28      92.9      15.1
-DNA/other            0.77    75.8       0.0    56.9   18.9 |     0.04      99.4       0.0
-Helitron             7.37    36.9      24.9    10.4    1.6 |     1.98      97.0      92.9
-Satellite            0.00       -         -       -      - |     1.62      31.0       0.0
-Unknown              0.21    58.2       0.1    58.1      - |     1.01      74.3       0.0
+DNA/hAT              0.45    73.3      46.1    18.2    9.1 |     0.46      63.3      44.9
+DNA/MULE             4.01    67.7      53.0     6.3    8.3 |     2.62      90.6      81.2
+DNA/CACTA            1.14    82.5      77.8     3.2    1.4 |     1.01      93.2      87.5
+DNA/PIF              0.24    59.3      42.9    15.7    0.7 |     0.65      54.1      15.6
+DNA/TcMar            0.05    87.9      87.5     0.3    0.0 |     0.27      92.8      15.2
+DNA/other            0.77    75.5       0.0    56.6   18.9 |     0.04      99.2       0.0
+Helitron             7.37    36.1      25.1     9.5    1.6 |     1.99      97.1      92.9
+Satellite            0.00       -         -       -      - |     1.47      28.3       0.0
+Unknown              0.21    52.4       0.1    52.3      - |     1.01      74.0       0.0
 
-agreement on shared bases: order 0.9097, superfamily where both name one 0.9181, all classes 0.8834
-CDS 33.19 Mb: masked by prediction 0.66%, by truth 0.48%, by prediction only 0.60%
-prediction host    27143 genes  33.27 Mb: masked  0.666%; genes half masked 283 (1.04%), a tenth masked 481 (1.77%)
-prediction te        158 genes   0.21 Mb: masked 49.565%; genes half masked 91 (57.59%), a tenth masked 116 (73.42%)
-prediction repeat    265 genes   0.14 Mb: masked 25.702%; genes half masked 83 (31.32%), a tenth masked 100 (37.74%)
-curated 495 families; predicted 855 families, 1.40 Mb, median 796 bp
+agreement on shared bases: order 0.9150, superfamily where both name one 0.9231, all classes 0.8887
+CDS 33.19 Mb: masked by prediction 0.59%, by truth 0.48%, by prediction only 0.53%
+prediction host    27143 genes  33.27 Mb: masked  0.594%; genes half masked 227 (0.84%), a tenth masked 418 (1.54%)
+prediction te        158 genes   0.21 Mb: masked 32.623%; genes half masked 65 (41.14%), a tenth masked 80 (50.63%)
+prediction repeat    265 genes   0.14 Mb: masked 23.104%; genes half masked 72 (27.17%), a tenth masked 90 (33.96%)
+all masked host    27143 genes  33.27 Mb: masked  0.640%; genes half masked 247 (0.91%), a tenth masked 465 (1.71%)
+all masked te        158 genes   0.21 Mb: masked 32.623%; genes half masked 65 (41.14%), a tenth masked 80 (50.63%)
+all masked repeat    265 genes   0.14 Mb: masked 24.114%; genes half masked 77 (29.06%), a tenth masked 93 (35.09%)
+watch      polyubiquitin            6 genes: masked   0.00%; half masked 0: 
+watch      gene arrays             28 genes: masked   0.23%; half masked 0: 
+watch      tamed transposons        4 genes: masked   2.14%; half masked 0: 
+watch      enzymes and chromatin    2 genes: masked   0.00%; half masked 0: 
+curated 495 families; predicted 771 families, 1.32 Mb, median 792 bp
 perfect=82 (16.6%)  good=17 (3.4%)  present=116 (23.4%)  absent=280 (56.6%)
-predicted families with >=50% of their length in the curated library: 361 (42.2%); predictions covering >=80% of each found family: 1.21
-rary: 361 (42.2%); predictions covering >=80% of each found family: 1.21
+predicted families with >=50% of their length in the curated library: 356 (46.2%); predictions covering >=80% of each found family: 1.20
