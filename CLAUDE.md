@@ -7,7 +7,7 @@ De novo repeat annotator in Rust. `README.md` is for users, `docs/DESIGN.md` exp
 - `src/family.rs`: the shared engine (recruit copies, extend them together, place boundaries, call a consensus). `src/align.rs`, `src/band.rs`: scoring and alignment. `src/index.rs`: k-mer index.
 - Proposers: `tandem.rs`, `satellites.rs`, `ltr.rs`, `denovo.rs` (repeated k-mers, then a sensitive sweep of what is left), `lowcopy.rs` (proteins).
 - Judges: `termini.rs` (ends, target site duplications, class), `protein.rs` (profile HMMs), `coding.rs` (selection), `codon.rs` (codon use learned from the genome), `confidence.rs` (is it a repeat at all), `relate.rs` (class from relatives), `ltrclass.rs` (composites taken apart, LTR elements without proteins), `library.rs` and `hotspots.rs` (redundancy, joining, chimeras, hidden insertions).
-- `src/annotate.rs`: final search and labelling. `src/exons.rs` and `src/frames.rs`: give exons of host genes back, the second those under tandem, simple and low-complexity rows. `src/output.rs`: files.
+- `src/annotate.rs`: final search and labelling. Host genes are given back by `src/frames.rs` (tandem, simple and low-complexity rows, satellite families), `src/genes.rs` (genes and duplicated blocks inside families, also taken out of the library) and `src/exons.rs` (single pieces between exons), in this order. `src/output.rs`: files.
 - `eval/`: benchmarks. `data/`, `scratch/`, `tools/` and `incoming/` are local and not in git.
 
 ## Rules
@@ -30,6 +30,7 @@ De novo repeat annotator in Rust. `README.md` is for users, `docs/DESIGN.md` exp
 - `eval/fit_confidence.py` refits `confidence.rs` from `REFRAIN_FEATURES=file` dumps or `examples/features.rs`.
 - `eval/cds.py` prints two figures: interspersed repeats only, and "all masked", which is what the masked genome really hides. Judge changes by both. `docs/PLAN.md` holds the plan.
 - `eval/cds.py` and `data/genes/*.host.bed` count host genes only (see `eval/gene_set.py`, `eval/conserved.py`); `eval/cutoff.py` sweeps the confidence cut-off of a finished run; `eval/independent.py` asks a second tool about disputed sequence; `eval/edges.py` splits errors into edges and whole elements.
+- `eval/fit_genes.py` checks the weights of `genes.rs` on the tables of `examples/genes.rs`. `examples/rare.rs` replays the judgement of rare elements.
 - After a change to any feature in `confidence.rs`, dump features on all training genomes again and refit. Compare fits at a fixed cut-off, not only by AUC: calibration on small genomes shifts.
 - The fly and worm references are our own RepeatMasker runs with Dfam 4.0 (`*.dfam4.out.gz`); the UCSC tracks are outdated.
 - The Citrus reference lacks many real families and mislabels most SINEs; "false positives" there need checking before tuning against them.

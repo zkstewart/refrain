@@ -17,7 +17,7 @@ refrain -g genome.fasta -o results/genome
 | `-g`, `--genome` | genome FASTA, plain or gzipped |
 | `-o`, `--output` | prefix of the output files |
 | `-t`, `--threads` | threads (default: all) |
-| `-l`, `--library` | a library you already trust (names as `id#class`). It is used as it is, and only what it does not describe is discovered |
+| `-l`, `--library` | a library you already trust (names as `id#class`). It is used as it is, and only what it does not describe is discovered. One exception: entries without a class (`Unknown`) do not mask arrays that read as protein, because libraries often hold gene families that way |
 | `--hmm` | extra HMMER3 profiles for classification, such as REXdb |
 | `--min-confidence` | leave out families less likely than this to be real (default 0.8) |
 | `--no-masked` | do not write the masked genome |
@@ -27,14 +27,16 @@ refrain -g genome.fasta -o results/genome
 | File | |
 |---|---|
 | `.gff3` | the annotation. Pieces of one insertion share `Insertion`; `Nesting` counts the elements around it |
-| `.out` | the repeats in RepeatMasker's format, for tools that read it or mask by it (without what belongs to host genes) |
+| `.out` | the repeats in RepeatMasker's format, for tools that read it or mask by it (without rows marked `Coding=yes`) |
 | `.library.fasta` | consensus sequences as `id#class`, usable with RepeatMasker |
 | `.families.tsv` | per family: size, copies, divergence, confidence and the evidence behind it |
 | `.rejected.fasta` | families that were found but not trusted, with the reasons |
-| `.summary.txt` | totals per class |
+| `.summary.txt` | totals per class (without rows marked `Coding=yes`) |
 | `.masked.fasta` | the genome with repeats in lower case |
 
-Classes follow RepeatMasker (`LTR/Gypsy`, `DNA/hAT`, `RC/Helitron`, ...). `Unknown` means a real repeat family whose class the evidence does not settle. `Satellite` is for families of tandem arrays; `Tandem_repeat` is a local array without relatives. Arrays, simple repeats and low-complexity sequence inside host genes are listed in the GFF3 file only, marked `Coding=yes`, and are not masked.
+Classes follow RepeatMasker (`LTR/Gypsy`, `DNA/hAT`, `RC/Helitron`, ...). `Unknown` means a real repeat family whose class the evidence does not settle. `Satellite` is for families of tandem arrays; `Tandem_repeat` is a local array that belongs to no satellite family. Arrays, simple repeats and low-complexity sequence that may belong to host genes are listed in the GFF3 file only, marked `Coding=yes`, and are not masked. When in doubt they stay visible, so many of them, above all single tandem arrays, lie outside genes.
+
+Transposons with only one or two copies are reported when something shows that they are no host genes, such as a broken reading frame or a terminal repeat. In small assemblies and single chromosomes many are left out for this reason. They are in `.rejected.fasta`, and a lower `--min-confidence` brings some back.
 
 ## How it works
 Copies of a repeat agree inside the element and stop agreeing at its ends. One engine recruits copies, extends them together and finds those ends for every type of repeat. Structure (terminal repeats, target site duplications, hairpins, tails, encoded proteins) then decides what an element is. Copy number alone is never taken as proof, which keeps gene families out. See [docs/DESIGN.md](docs/DESIGN.md) for the method, [docs/RESULTS.md](docs/RESULTS.md) for benchmarks and limits, and [docs/research](docs/research/SYNTHESIS.md) for the background.
