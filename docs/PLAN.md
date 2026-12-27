@@ -1,12 +1,14 @@
 # Plan
 
-Revised 26 December 2026, after the complete human genome and a review of all code and of the former plan by Fable 5.2, each finding checked by a second reviewer. Nothing below is implemented yet. Codes such as (core-1) refer to the review's findings.
+Revised 26 December 2026, after the complete human genome and a review of all code and of the former plan by Fable 5.2, each finding checked by a second reviewer. Step 1 was finished on 27 December; the rest is open. Codes such as (core-1) refer to the review's findings.
 
 **What changed.** The former plan went straight to naming. The human run shows that refrain hides whole host genes, the worst error for gene prediction, so that comes first. Two naming steps are dropped because they failed when tried on refrain's own families.
 
-## 1. Host genes
+## 1. Host genes: done
 
-Target: no more coding sequence masked than the curated reference masks, counting everything in lower case, and few genes hidden by half. Today that is 595 genes against 47 in human and 116 against 9 in fly.
+**Outcome.** On eight benchmarks the coding sequence hidden fell to 0.15 to 1.9 %, less than the curated reference hides wherever that can be compared. Genes hidden by half fell from 116 to 26 in fly, 107 to 70 in rice, 119 to 35 in Citrus, 210 to 6 on human chr19 and 33 to 2 on chr1. That is still more than the reference in fly (9), worm (59 against 6) and rice (50), so the second half of the target is not met. The figures and what remains are in [RESULTS.md](RESULTS.md). The complete human genome has to be run again.
+
+How it was, for the record. Target: no more coding sequence masked than the curated reference masks, counting everything in lower case, and few genes hidden by half. Today that is 595 genes against 47 in human and 116 against 9 in fly.
 
 | Step | Fault | Measured |
 |---|---|---|
@@ -44,7 +46,9 @@ Get zebrafish, *Aedes aegypti*, Pacific oyster, *Puccinia*, *Chlamydomonas* and 
 
 ## 5. Small faults
 
-Consensus starts in `.out` count from 0, not 1; an unwritable output path is noticed only at the end of a run; relatives' overlap is counted twice (library-2); a FASTA with old Mac line ends gives an empty result without an error; the stated minimum Rust version is too low.
+Done: consensus starts in `.out` count from 1; the output directory is made at the start.
+
+Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line ends gives an empty result without an error; the stated minimum Rust version is too low.
 
 ## Open
 
