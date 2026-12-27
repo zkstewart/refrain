@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, hotspots, index::*, library, lowcopy, ltr, ltrclass, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, genes, hotspots, index::*, library, lowcopy, ltr, ltrclass, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -273,9 +273,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let judge = |m: &mut Model, copies: &[Copy], kin: Option<&relate::Link>| {
         let gene = confidence::coding_share(g, codons.as_ref(), copies);
         let x = confidence::features(g, m, copies, coding::selection(g, &m.cons, copies).llr, gene, kin);
-        // an intact LTR element is proven by its structure, unless it reads like a pair of host genes
-        let own = if (gene < 0.2 || confidence::proven(m)) && m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence } else { 0.0 };
-        m.ev.confidence = confidence::probability(&x).max(own);
+        m.ev.confidence = confidence::probability(&x).max(confidence::structure(m, gene));
         x
     };
     let feats: Vec<(String, [f32; confidence::NAMES.len()], Vec<Copy>)> = models.par_iter_mut().zip(feats).zip(kin).with_max_len(4).map(|((m, (id, copies)), kin)| {
@@ -352,7 +350,6 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let (rare, more) = lowcopy::propose(&f, &db, &mask, &tmask, &models, &els, codons.as_ref(), cfg.min_confidence);
     log.say(format!("{} rare elements from their proteins, {} loci left out as possible host genes", rare.len(), more.len()));
     out.extend(more);
-    output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
     drop((ix, fams, mask)); // four bytes per base and more, which the annotation can use
     models.extend(rare);
     if !user.is_empty() {
@@ -367,6 +364,10 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     }
     models.extend(sats);
     let mut annots = annotate::annotate(g, &models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
+    let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, codons.as_ref());
+    log.say(format!("{n} stretches of families are host genes or duplicated blocks, {bp} bp released; {} families consist of nothing else", gone.len()));
+    out.extend(gone);
+    output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
     if let Some(m) = &codons {
         let (n, bp) = exons::release(g, &mut annots, &models, &tmask, m);
         log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));

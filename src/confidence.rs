@@ -70,6 +70,14 @@ pub fn proven(m: &Model) -> bool {
     te >= 50.0 || intact >= 3 || m.ev.tsd_llr >= 18.6
 }
 
+/// What the structure of an intact LTR element is worth by itself: the confidence it was found with,
+/// unless it encodes a host protein or its copies read like host genes, two of which can pass for LTRs.
+pub fn structure(m: &Model, coding: f32) -> f32 {
+    let host = m.domains.iter().any(|d| d.role == "host" && d.evalue < 1e-5);
+    let intact = m.ev.ltr_len > 0 && m.ev.notes.iter().any(|n| n.starts_with("intact="));
+    if intact && (coding < 0.2 && !host || proven(m)) { m.ev.confidence } else { 0.0 }
+}
+
 /// For every family, its closest relative among the proven ones (itself excluded).
 pub fn kinship(models: &[Model], gc: f64) -> Vec<Option<Link>> {
     let p: Vec<bool> = models.iter().map(proven).collect();
@@ -141,4 +149,21 @@ const W: [f32; NAMES.len()] = [-0.891, -0.422, -0.381, 0.234, 1.067, 1.585, 0.56
 pub fn probability(x: &[f32; NAMES.len()]) -> f32 {
     let z = BIAS + x.iter().zip(&W).map(|(a, b)| a * b).sum::<f32>();
     1.0 / (1.0 + (-z).exp())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn host_proteins_outweigh_a_single_pair_of_ltrs() {
+        let model = |intact: u32, domains: Vec<Domain>| Model { id: "m".into(), class: "LTR/Unknown".into(), cons: vec![0; 4000], parts: vec![], domains, period: None,
+            ev: Evidence { ltr_len: 300, confidence: 0.9, notes: vec![format!("intact={intact}")], ..Default::default() } };
+        let dom = |class: &str, role: &str, bits: f32| Domain { name: role.into(), class: class.into(), role: role.into(), s: 500, e: 900, rev: false, bits, evalue: 1e-12, cover: 0.9 };
+        assert_eq!(structure(&model(1, vec![]), 0.1), 0.9);
+        assert_eq!(structure(&model(1, vec![]), 0.3), 0.0);
+        assert_eq!(structure(&model(1, vec![dom("host", "host", 60.0)]), 0.1), 0.0);
+        // proven elements may have caught a piece of a gene
+        assert_eq!(structure(&model(3, vec![dom("host", "host", 60.0)]), 0.1), 0.9);
+        assert_eq!(structure(&model(1, vec![dom("host", "host", 60.0), dom("LTR/Gypsy", "RT", 90.0)]), 0.3), 0.9);
+    }
 }
