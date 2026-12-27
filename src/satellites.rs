@@ -3,7 +3,7 @@
 
 use crate::align::Scoring;
 use crate::family::*;
-use crate::frames::{self, Reader, RARE};
+use crate::frames::{self, Reader, ODD, RARE};
 use crate::index::KmerIndex;
 use crate::seq::*;
 use crate::tandem::{self, Array};
@@ -98,15 +98,15 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Kin> {
 
 /// Tell which families stand, and mark the arrays of those that read as protein. One decision for all
 /// arrays of a unit: single zinc finger genes can fail the test, and single arrays of a true satellite
-/// pass it. Where few arrays lack a long open frame, weak evidence is enough, and without a codon model
-/// the open frames themselves decide. What the unit encodes settles it: a transposon in tandem arrays
-/// reads as protein, too.
+/// pass it. Where few arrays lack a long open frame, weak evidence is enough, from the arrays or from
+/// what lies beside them, and without a codon model the open frames themselves decide. What the unit
+/// encodes settles it: a transposon in tandem arrays reads as protein, too.
 pub fn judge(g: &Genome, r: Option<&Reader>, arrays: &mut [Array], sats: &[Kin]) -> Vec<bool> {
     let told: Vec<(bool, bool)> = sats.par_iter().with_max_len(1).map(|x| {
         if x.model.class != "Satellite" { let gene = x.model.class == "host"; return (gene, !gene); }
         let v: Vec<&Array> = x.arrays.iter().map(|&i| &arrays[i]).collect();
         let open = !x.closed && frames::open(g, &v);
-        let gene = r.map_or(open, |r| r.protein(g, &v) >= if open { frames::ODD } else { RARE });
+        let gene = r.map_or(open, |r| if open { r.protein(g, &v) >= ODD || r.flanks(g, &v) >= ODD } else { r.protein(g, &v) >= RARE });
         (gene, !gene && (x.closed || open))
     }).collect();
     let mut free = vec![true; arrays.len()];

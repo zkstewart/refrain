@@ -30,7 +30,7 @@ De novo repeat annotator in Rust. `README.md` is for users, `docs/DESIGN.md` exp
 - `eval/fit_confidence.py` refits `confidence.rs` from `REFRAIN_FEATURES=file` dumps or `examples/features.rs`.
 - `eval/cds.py` prints two figures: interspersed repeats only, and "all masked", which is what the masked genome really hides. Judge changes by both. `docs/PLAN.md` holds the plan.
 - `eval/cds.py` and `data/genes/*.host.bed` count host genes only (see `eval/gene_set.py`, `eval/conserved.py`); `eval/cutoff.py` sweeps the confidence cut-off of a finished run; `eval/independent.py` asks a second tool about disputed sequence; `eval/edges.py` splits errors into edges and whole elements.
-- `eval/fit_genes.py` checks the weights of `genes.rs` on the tables of `examples/genes.rs`. `examples/rare.rs` replays the judgement of rare elements.
+- `eval/fit_genes.py` checks the weights of `genes.rs` on the tables of `examples/genes.rs`. `examples/rare.rs` replays the judgement of rare elements, and `examples/satellites.rs` lists what speaks for satellite families being proteins.
 - After a change to any feature in `confidence.rs`, dump features on all training genomes again and refit. Compare fits at a fixed cut-off, not only by AUC: calibration on small genomes shifts.
 - The fly and worm references are our own RepeatMasker runs with Dfam 4.0 (`*.dfam4.out.gz`); the UCSC tracks are outdated.
 - The Citrus reference lacks many real families and mislabels most SINEs; "false positives" there need checking before tuning against them.

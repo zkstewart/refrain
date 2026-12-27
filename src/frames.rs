@@ -33,6 +33,8 @@ pub struct Reader {
     units: Null,
     /// frames that run through an array, by the bases of it that count
     across: Null,
+    /// the same by what follows on both sides alone
+    beyond: Null,
     /// units, by whether a frame is open all through: length, -ln of the chance
     open: Vec<(f32, f32)>,
 }
@@ -58,6 +60,7 @@ impl Null {
 
     /// Chance (as -ln) that `p` bases which are not coding score this high.
     fn chance(&self, p: usize, score: f32) -> f32 {
+        if let [(_, q, excess)] = self.0[..] { return (20f32.ln() + (score - q) / excess).max(0.0); }
         let (i, t) = place(self.0.iter().map(|x| x.0), p);
         let (a, b) = (self.0[i - 1], self.0[i]);
         let (q, excess) = (a.1 + t * (b.1 - a.1), a.2 + t * (b.2 - a.2));
@@ -197,6 +200,7 @@ impl Reader {
         Some(Reader {
             units: Null::new(long.into_iter().map(|p| (p, (0..w.len()).into_par_iter().map(|i| round(&m, &unit(p, i))).collect()))),
             across: Null::new(long.into_iter().filter(|&p| p <= W).map(|p| (p, w.par_iter().map(|x| through(&m, x.to_vec(), side, side + p, p as f32, &[])).collect()))),
+            beyond: Null::new(std::iter::once((W, w.par_iter().map(|x| through(&m, x.to_vec(), side, side + 12, 0.0, &[])).collect()))),
             open: long.into_iter().map(|p| { let n = (0..w.len()).into_par_iter().filter(|&i| free(unit(p, i))).count(); (p as f32, -((n + 1) as f32 / (w.len() + 1) as f32).ln()) }).collect(),
             sc: Scoring::new(0.18, g.gc()), m
         })
@@ -211,10 +215,26 @@ impl Reader {
     /// How surely arrays of one unit are a repetitive protein or an array of genes (-ln of the chance).
     /// Where most have long open frames, those count: that the unit has one, and that copies changed and kept it.
     pub fn protein(&self, g: &Genome, arrays: &[&Array]) -> f32 {
+        let [codons, unit, kept] = self.evidence(g, arrays);
+        codons + (unit + kept).max(0.0)
+    }
+
+    /// What speaks for a protein: the codons of the unit, its open frame, and the frame kept while copies
+    /// changed (both 0 unless most arrays have a long one).
+    pub fn evidence(&self, g: &Genome, arrays: &[&Array]) -> [f32; 3] {
         let codons = self.codons(g, arrays);
-        if !open(g, arrays) { return codons; }
+        if !open(g, arrays) { return [codons, 0.0, 0.0]; }
         let unit = median(arrays, |a| { let (i, t) = place(self.open.iter().map(|x| x.0), a.unit.len()); self.open[i - 1].1 + t * (self.open[i].1 - self.open[i - 1].1) });
-        codons + (unit + Changes::new(g, arrays, &self.sc).kept()).max(0.0)
+        [codons, unit, Changes::new(g, arrays, &self.sc).kept()]
+    }
+
+    /// How surely a frame that is open all through these arrays goes on as a gene beside them (-ln of the
+    /// chance). Short units say little by themselves, and satellites seldom lie within an exon.
+    pub fn flanks(&self, g: &Genome, arrays: &[&Array]) -> f32 {
+        median(arrays, |a| {
+            let w = around(g, a);
+            self.beyond.chance(W, through(&self.m, g.slice(w).to_vec(), (a.iv.s - w.s) as usize, (a.iv.e - w.s) as usize, 0.0, &[]))
+        })
     }
 
     /// Whether an array belongs to a gene: a protein by itself, or part of an exon. Exons end where the
@@ -223,8 +243,7 @@ impl Reader {
     /// else, and here more is lost by hiding one than by showing a satellite.
     fn gene(&self, g: &Genome, a: &Array, other: &Mask, tandem: &Mask) -> bool {
         if self.protein(g, &[a]) >= ODD { return true; }
-        let b = g.bounds(a.iv.s);
-        let w = Iv::new(a.iv.s.saturating_sub(REACH).max(b.s), a.iv.e.saturating_add(REACH).min(b.e));
+        let w = around(g, a);
         let (s, e) = ((a.iv.s - w.s) as usize, (a.iv.e - w.s) as usize);
         let mut x = g.slice(w).to_vec();
         for (i, b) in x.iter_mut().enumerate() { if (i < s || i >= e) && other.get(w.s as usize + i) { *b = N; } }
@@ -233,6 +252,12 @@ impl Reader {
         let new = p + (a.iv.len() as f32 - p).max(0.0) * (3.0 * (1.0 - a.ident)).min(1.0);
         self.across.chance(new as usize, through(&self.m, x, s, e, new, &skip)) >= ODD
     }
+}
+
+/// An array and what lies beside it.
+fn around(g: &Genome, a: &Array) -> Iv {
+    let b = g.bounds(a.iv.s);
+    Iv::new(a.iv.s.saturating_sub(REACH).max(b.s), a.iv.e.saturating_add(REACH).min(b.e))
 }
 
 /// Score of the best frame that runs through an array (`s` to `e`), of which `new` bases count, and the
@@ -368,6 +393,22 @@ pub(crate) mod tests {
         let see = |i: usize, u: &[u8]| m.protein(&g, &[&array(&g, i, 0, g.lens[i], u, 1.0)]);
         assert!(see(0, &long) > RARE && see(0, &long) == see(1, &long));
         assert!(see(2, &short) < RARE && see(3, &short.repeat(10)) < RARE);
+    }
+
+    #[test]
+    fn frames_go_on_beside_arrays_of_genes() {
+        let mut r = Rng(23);
+        let u = open_unit(&mut r, 33).repeat(100);
+        let mut parts = vec![];
+        for i in 0..60 {
+            let (a, b) = if i < 20 { (gene(&mut r, 60), gene(&mut r, 60)) } else { (r.seq(180), r.seq(180)) };
+            let x = [r.seq(420), a, u.clone(), b, r.seq(420)].concat();
+            parts.push(if i % 2 == 0 { x } else { revcomp(&x) });
+        }
+        let (g, m) = taught(&mut r, parts);
+        let v: Vec<Array> = (0..60).map(|i| array(&g, i, 600, 3300, &u[..33], 1.0)).collect();
+        let n = |v: &[Array]| v.iter().filter(|a| m.flanks(&g, &[a]) >= ODD).count();
+        assert!(n(&v[..20]) >= 19 && n(&v[20..]) <= 6, "{} {}", n(&v[..20]), n(&v[20..]));
     }
 
     #[test]
