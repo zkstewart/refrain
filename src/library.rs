@@ -91,7 +91,7 @@ pub fn from_family(id: String, fam: &Family) -> Model {
 /// asked here. What is not abundant is searched everywhere: a rare element that carries a piece of an
 /// abundant one would otherwise be judged by the few of its copies that happen to be in the sample.
 pub fn find(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, u32) {
-    /// k-mer matches per base of an abundant sequence that make a sufficient sample
+    /// k-mer matches per base of an abundant sequence that make a sufficient sample, chance aside
     const DEPTH: f64 = 60.0;
     /// 64-kb blocks a sample has to contain
     const BLOCKS: f64 = 60.0;
@@ -99,10 +99,11 @@ pub fn find(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, u32) {
     let mut hits = vec![0usize; q.len()];
     if q.len() >= k { for_kmers(q, 0..q.len() + 1 - k, k, |i, x| hits[i] = f.ix.get(x).len() + f.ix.get(rc_kmer(x, k)).len()); }
     let tot: usize = hits.iter().sum();
-    let chance = 2.0 * f.ix.len() as f64 / 4f64.powi(k as i32);
     // about as many seeds as 150 complete copies have, on top of chance matches
-    let most = 120_000 + (1.5 * chance * q.len() as f64) as usize;
-    let common = 40 + (2.0 * chance) as usize;
+    const ENOUGH: usize = 120_000;
+    let chance = f.by_chance(q.len());
+    let most = ENOUGH + chance as usize;
+    let common = 40 + (2.0 * f.ix.chance) as usize;
     if tot <= most { return (f.search(q, mask, &SearchOpts { max_seeds: usize::MAX, ..Default::default() }).0, u32::MAX); }
     // stretches in which k-mers are common on average, and what borders on them
     let mut sum: Vec<usize> = Vec::with_capacity(hits.len() + 1);
@@ -114,10 +115,10 @@ pub fn find(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, u32) {
     let mut depth: Vec<usize> = abundant.iter().flat_map(|i| hits[i.s as usize..i.e as usize].iter().copied()).collect();
     depth.sort_unstable();
     let mut frac = most as f64 / tot as f64;
-    if let Some(&d) = depth.get(depth.len() / 4) { frac = frac.min((DEPTH / d.max(1) as f64).max(BLOCKS * 65536.0 / f.g.span() as f64)); }
-    let (mut v, frac) = f.search(q, mask, &SearchOpts { max_seeds: (tot as f64 * frac) as usize, ..Default::default() });
+    if let Some(&d) = depth.get(depth.len() / 4) { frac = frac.min((DEPTH / (d as f64 - f.ix.chance).max(1.0)).max(BLOCKS * 65536.0 / f.g.span() as f64)); }
+    let (mut v, frac) = f.search(q, mask, &SearchOpts { max_seeds: ((tot as f64 - chance) * frac) as usize, ..Default::default() });
     if len > 0 && q.len() >= len + 100 {
-        v.extend(f.search(q, mask, &SearchOpts { max_seeds: most, unseeded: abundant, ..Default::default() }).0);
+        v.extend(f.search(q, mask, &SearchOpts { max_seeds: ENOUGH, unseeded: abundant, ..Default::default() }).0);
         v.sort_by_key(|c| (-c.score, c.iv.s, c.rev));
         v = resolve(v);
     }

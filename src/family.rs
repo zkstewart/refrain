@@ -28,7 +28,7 @@ pub struct SearchOpts {
     pub min_hsp: i32,
     /// weaker ungapped matches count only when another lies nearby on a similar diagonal
     pub weak_hsp: i32,
-    /// stop collecting seeds beyond this many; a spatial subsample of the genome is searched instead
+    /// with more k-mer matches than this on top of what chance gives, a sample of the genome is searched
     pub max_seeds: usize,
     /// ignore copies with more than this fraction of masked bases
     pub max_masked: f64,
@@ -56,12 +56,24 @@ pub fn with_buf<R>(f: impl FnOnce(&mut Buf) -> R) -> R { BUF.with(|b| f(&mut b.b
 /// `x * 2^32`.
 pub fn block_hash(p: u32) -> u32 { (p >> 16).wrapping_mul(0x9E3779B1) }
 
+/// Seeds that a search holds at a time.
+const PART: usize = 1 << 19;
+
+#[inline(always)]
+fn prefetch(v: &[u8], i: usize) {
+    #[cfg(target_arch = "x86_64")]
+    // a hint to the processor, harmless for any address
+    unsafe { std::arch::x86_64::_mm_prefetch::<{ std::arch::x86_64::_MM_HINT_T0 }>(v.as_ptr().wrapping_add(i) as *const i8) }
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = (v, i);
+}
+
 impl<'a> Finder<'a> {
     /// Find copies of `q` anywhere in the genome. Also returns the fraction of the genome searched
     /// (below 1 when very abundant families are subsampled).
     pub fn search(&self, q: &[u8], mask: Option<&Mask>, o: &SearchOpts) -> (Vec<Copy>, f64) {
-        let tot = self.seeds(q, o);
-        let frac = if tot > o.max_seeds { o.max_seeds as f64 / tot as f64 } else { 1.0 };
+        let more = self.seeds(q, o) as f64 - self.by_chance(q.len() - o.unseeded.iter().map(|r| r.len() as usize).sum::<usize>().min(q.len()));
+        let frac = if more > o.max_seeds as f64 { o.max_seeds as f64 / more } else { 1.0 };
         (self.search_part(q, mask, o, 0, (frac * u32::MAX as f64) as u32), frac)
     }
 
@@ -73,6 +85,11 @@ impl<'a> Finder<'a> {
         if parts > 1 { v.sort_by_key(|c| (-c.score, c.iv.s, c.rev)); v = resolve(v); }
         v
     }
+
+    /// Most k-mer matches that a sequence of length `n` without any relatives has in this genome. In a
+    /// large one these are hundreds per base; if they counted as copies, long families would never be
+    /// searched in all of it. Composition varies, hence half as many again as on average.
+    pub fn by_chance(&self, n: usize) -> f64 { 1.5 * self.ix.chance * n as f64 }
 
     fn seeds(&self, q: &[u8], o: &SearchOpts) -> usize {
         let k = self.ix.k;
@@ -89,24 +106,48 @@ impl<'a> Finder<'a> {
         let whole = lo == 0 && hi == u32::MAX;
         let mut out = vec![];
         for (rev, s) in [(false, q), (true, &rq[..])] {
-            // seeds as (diagonal, target position)
+            let mut rest: Vec<(u32, &[u32])> = vec![];
+            for_kmers(s, 0..s.len() + 1 - k, k, |i, x| if o.seeds_at(i, rev, s.len(), k) { rest.push((i as u32, self.ix.get(x))) });
+            // seeds as (diagonal, target position), a range of diagonals at a time: the chance matches of
+            // a long sequence in a large genome would take 100 MB in every thread
+            let parts = rest.iter().map(|r| r.1.len()).sum::<usize>().div_ceil(PART) as u64;
             let mut hits: Vec<(u32, u32)> = Vec::new();
-            for_kmers(s, 0..s.len() + 1 - k, k, |i, x| if o.seeds_at(i, rev, s.len(), k) { for &p in self.ix.get(x) {
-                if (whole || (lo..=hi).contains(&block_hash(p))) && !mask.is_some_and(|m| m.get(p as usize + k / 2)) { hits.push((p.wrapping_sub(i as u32), p)); }
-            } });
-            hits.sort_unstable();
+            let mut raw: Vec<(u32, u32, u32, i32)> = vec![]; // diagonal, target start, end, score
             let mut hsp: Vec<(u32, u32, i32, u32, u32)> = vec![]; // target start, end, score, anchor q, anchor t
-            let (mut ld, mut le) = (u32::MAX, 0u32);
-            for &(d, p) in &hits {
-                if d == ld && p < le { continue; }
-                let i = p.wrapping_sub(d) as usize;
-                let (sco, l, r) = ungapped(s, &self.g.codes, i + k / 2, p as usize + k / 2, &self.sc, 90);
-                ld = d; le = p + (k / 2) as u32 + r as u32;
-                if sco >= o.weak_hsp {
-                    let i0 = i + k / 2;
-                    let sco = sco - composition_bonus(&s[i0 - l..i0 + r], &self.sc.bg, self.sc.unit);
+            for part in 1..=parts {
+                let (from, end) = ((part - 1) * self.g.span() as u64 / parts, if part == parts { u64::MAX } else { part * self.g.span() as u64 / parts });
+                hits.clear();
+                for (i, v) in &mut rest {
+                    let n = if part == parts { v.len() } else { v.iter().take_while(|&&p| (p as u64) < end + *i as u64).count() };
+                    let (now, later) = v.split_at(n);
+                    *v = later;
+                    for &p in now {
+                        if (whole || (lo..=hi).contains(&block_hash(p))) && !mask.is_some_and(|m| m.get(p as usize + k / 2)) { hits.push((p.wrapping_sub(*i), p)); }
+                    }
+                }
+                hits.sort_unstable();
+                let (mut ld, mut le) = (u32::MAX, 0u32);
+                raw.clear();
+                for (n, &(d, p)) in hits.iter().enumerate() {
+                    // nearly every seed lies in a part of the genome that is not in any cache
+                    if let Some(h) = hits.get(n + 16) { prefetch(&self.g.codes, h.1 as usize); }
+                    if d == ld && p < le { continue; }
+                    let i = p.wrapping_sub(d) as usize;
+                    let (sco, l, r) = ungapped(s, &self.g.codes, i + k / 2, p as usize + k / 2, &self.sc, 90);
+                    ld = d; le = p + (k / 2) as u32 + r as u32;
+                    if sco >= o.weak_hsp { raw.push((d, p + (k / 2) as u32 - l as u32, le, sco)); }
+                }
+                // most of these are chance matches of little more than a seed; those that are too weak to
+                // stand alone and have no neighbour go before their composition is looked at
+                let edge = |d: u64| part > 1 && d < from + 40 || d + 40 >= end;
+                for (n, &(d, a, b, sco)) in raw.iter().enumerate() {
+                    let near = |g: &(u32, u32, u32, i32)| g.0 != d && g.1 < b.saturating_add(150) && g.2.saturating_add(150) > a;
+                    let up = raw[n + 1..].iter().take_while(|g| g.0 - d <= 40).take(64);
+                    let down = raw[..n].iter().rev().take_while(|g| d - g.0 <= 40).take(64);
+                    if sco < o.min_hsp && up.clone().count() < 64 && down.clone().count() < 64 && !up.chain(down).any(near) && !edge(d as u64) { continue; }
+                    let q0 = a.wrapping_sub(d) as usize;
+                    let sco = sco - composition_bonus(&s[q0..q0 + (b - a) as usize], &self.sc.bg, self.sc.unit);
                     if sco < o.weak_hsp { continue; }
-                    let (a, b) = (p + (k / 2) as u32 - l as u32, le);
                     let mid = a + (b - a) / 2;
                     hsp.push((a, b, sco, mid.wrapping_sub(d), mid));
                 }
@@ -601,6 +642,36 @@ mod tests {
             let hit = truth.iter().filter(|t| fam.copies.iter().any(|c| c.iv.s.abs_diff(t.s) < 12 && c.iv.e.abs_diff(t.e) < 12)).count();
             assert!(hit * 10 >= n * 8, "{hit} of {n} copies have exact ends");
         }
+    }
+
+    #[test]
+    fn long_families_of_few_copies_survive_dense_chance_matches() {
+        // a word of 7 bases gives 250 chance matches per base here, as one of 13 does in 2 Gb of human sequence
+        let mut r = Rng(3);
+        let (fams, copies, len) = (6, 4, 6000);
+        let e: Vec<Vec<u8>> = (0..fams).map(|_| r.seq(len)).collect();
+        let mut s = vec![];
+        let mut at = vec![];
+        for i in 0..fams * copies {
+            s.extend(r.seq(80_000));
+            let c = r.mutate(&e[i % fams], 0.05, 0.005);
+            at.push(s.len() as u32);
+            s.extend(if i / fams % 2 == 1 { revcomp(&c) } else { c });
+        }
+        // an abundant one must still be searched in a sample
+        let common = r.seq(300);
+        for _ in 0..3000 { s.extend(r.seq(20)); s.extend(r.mutate(&common, 0.02, 0.0)); }
+        let g = Genome::from_seqs(&[("t".into(), s)]);
+        let ix = KmerIndex::build(&g, 7, None);
+        let even = 2.0 * ix.len() as f64 / 4f64.powi(7);
+        assert!((0.8..1.3).contains(&(ix.chance / even)), "{} chance matches, {even} expected", ix.chance);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        for (i, e) in e.iter().enumerate() {
+            let x = f.build(&e[2900..3200], None, &SearchOpts::default(), &GrowOpts::default(), false).unwrap();
+            assert!(x.searched == 1.0 && x.cons.len().abs_diff(len) <= 20, "searched {}, length {}", x.searched, x.cons.len());
+            for c in (i..fams * copies).step_by(fams) { assert!(x.copies.iter().any(|x| x.iv.s.abs_diff(g.offs[0] + at[c]) < 20), "copy at {} missing", at[c]); }
+        }
+        assert!(f.search(&common, None, &SearchOpts::default()).1 < 0.8);
     }
 
     #[test]
