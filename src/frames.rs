@@ -294,10 +294,11 @@ pub fn alone(g: &Genome, r: Option<&Reader>, a: &Array) -> bool { tandem::coding
 
 /// Drop pieces of families that lie on arrays of genes. Families of unknown nature grew from genes of that
 /// kind with few units, or from what lies beside the arrays. A family whose class is known may have repeats
-/// in its own protein, but then its pieces run through several units. If each unit has a piece of its own,
-/// the gene is repeated and not a part of a transposon: a transposon came to carry it. This holds for a
-/// library of the user as well: such libraries often contain gene families without a class.
-pub fn spare(g: &Genome, arrays: &[Array], models: &[Model], annots: &mut Vec<Annot>) {
+/// in its own protein, but then its pieces run through several units. If each unit has a piece of its own that
+/// reads as coding, the gene is repeated and not a part of a transposon: a transposon came to carry it. What
+/// does not read so may be a transposon between the genes. This holds for a library of the user as well: such
+/// libraries often contain gene families without a class.
+pub fn spare(g: &Genome, arrays: &[Array], models: &[Model], annots: &mut Vec<Annot>, codons: Option<&Codons>) {
     let mut genes = Mask::new(g.span());
     let mut v: Vec<(Iv, u32)> = arrays.iter().filter(|a| a.coding).map(|a| (a.iv, a.period)).collect();
     v.sort_unstable();
@@ -306,7 +307,7 @@ pub fn spare(g: &Genome, arrays: &[Array], models: &[Model], annots: &mut Vec<An
     let single = |a: &Annot| v[v.partition_point(|x| x.0.s.saturating_add(longest) <= a.iv.s)..].iter().take_while(|x| x.0.s < a.iv.e).any(|x| a.iv.len() <= x.1 && x.0.overlap(&a.iv) * 2 > a.iv.len());
     annots.retain(|a| {
         let m = &models[a.model as usize];
-        genes.frac(a.iv) <= 0.5 || m.class != "Unknown" && (!single(a) || bits(m, Iv::new(a.ms, a.me)) >= PROTEIN)
+        genes.frac(a.iv) <= 0.5 || m.class != "Unknown" && (!single(a) || bits(m, Iv::new(a.ms, a.me)) >= PROTEIN || codons.is_some_and(|c| c.best(g.slice(a.iv)).score < c.likely))
     });
 }
 
@@ -475,7 +476,7 @@ pub(crate) mod tests {
         let models = ["Unknown", "LTR/Gypsy"].map(|c| Model { id: c.into(), class: c.into(), cons: r.seq(900), parts: vec![], domains: vec![], ev: Evidence::default(), period: None });
         let annot = |model: u32, s: u32| Annot { model, ..annot(Iv::new(g.offs[0] + s, g.offs[0] + s + 400)) };
         let mut v = vec![annot(0, 100), annot(0, 900), annot(1, 100)];
-        spare(&g, &[a], &models, &mut v);
+        spare(&g, &[a], &models, &mut v, None);
         assert_eq!(v.iter().map(|x| (x.model, x.iv.s - g.offs[0])).collect::<Vec<_>>(), [(0, 900), (1, 100)]);
     }
 
@@ -483,7 +484,9 @@ pub(crate) mod tests {
     fn a_transposon_does_not_hide_an_array_of_genes_it_carries() {
         let mut r = Rng(27);
         // a gene in eight copies. Each has a piece of the family of its own, or one piece runs through all
-        let u = [gene(&mut r, 200), r.seq(500)].concat();
+        let codons = taught(&mut r, vec![]).1.m;
+        let gap = loop { let x = r.seq(500); if codons.best(&x).score < codons.likely { break x; } };
+        let u = [gene(&mut r, 200), gap].concat();
         let g = Genome::from_seqs(&[("a".into(), u.repeat(8))]);
         let a = Array { coding: true, ..array(&g, 0, 0, 8800, &u, 0.9) };
         let dom = Domain { name: "RVT_1".into(), class: "LINE/I".into(), role: "RT".into(), s: 100, e: 500, rev: false, bits: 80.0, evalue: 1e-20, cover: 0.9 };
@@ -492,11 +495,17 @@ pub(crate) mod tests {
         let annot = |model: u32, s: u32, e: u32| Annot { model, ms: 0, me: e - s, ..annot(Iv::new(g.offs[0] + s, g.offs[0] + e)) };
         for (model, n, len, left) in [(0, 8, 600, 0), (0, 1, 8800, 1), (1, 8, 600, 8)] {
             let mut v: Vec<Annot> = (0..n).map(|i| annot(model, i * 1100, i * 1100 + len)).collect();
-            spare(&g, &[a.clone()], &models, &mut v);
+            spare(&g, &[a.clone()], &models, &mut v, Some(&codons));
             assert_eq!(v.len(), left, "{model} {len}");
             v = vec![annot(model, 0, 600)];
-            spare(&g, &[Array { coding: false, ..a.clone() }], &models, &mut v);
+            spare(&g, &[Array { coding: false, ..a.clone() }], &models, &mut v, Some(&codons));
             assert_eq!(v.len(), 1);
+        }
+        // what lies between the genes is no part of them, unless nothing can tell
+        for (m, left) in [(Some(&codons), 8), (None, 0)] {
+            let mut v: Vec<Annot> = (0..8).map(|i| annot(0, i * 1100 + 610, i * 1100 + 1090)).collect();
+            spare(&g, &[a.clone()], &models, &mut v, m);
+            assert_eq!(v.len(), left);
         }
     }
 }

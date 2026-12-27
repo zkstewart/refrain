@@ -394,7 +394,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         // part of what they covered belongs to other families
         annots = label(&models);
     }
-    frames::spare(g, &tandems, &models, &mut annots);
+    frames::spare(g, &tandems, &models, &mut annots, codons.as_ref());
     // arrays that belong to genes are neighbours of their other exons
     for a in tandems.iter().filter(|a| !a.coding && satellites::exclusive(a)) { smask.set(a.iv); }
     let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, &smask, codons.as_ref(), &db);
