@@ -4,7 +4,13 @@ use crate::seq::{Genome, Mask};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-pub struct KmerIndex { pub k: usize, off: Vec<u32>, pos: Vec<u32> }
+pub struct KmerIndex {
+    pub k: usize,
+    off: Vec<u32>,
+    pos: Vec<u32>,
+    /// matches per base, both strands together, that sequence of this genome has by chance
+    pub chance: f64,
+}
 
 /// Call `f(start position, k-mer code)` for every N-free k-mer starting in `range`.
 #[inline(always)]
@@ -69,7 +75,30 @@ impl KmerIndex {
             let base = off[b] as usize;
             for x in b..(b + step).min(n) { p[off[x] as usize - base..off[x + 1] as usize - base].sort_unstable(); }
         });
-        KmerIndex { k, off, pos }
+        let mut ix = KmerIndex { k, off, pos, chance: 0.0 };
+        ix.chance = ix.chance_matches(g);
+        ix
+    }
+
+    /// Windows spread over the genome are looked up backwards, without taking the complement. That keeps
+    /// their composition, but nothing descends from a sequence read backwards, so that even windows full
+    /// of repeats match by chance only. Even composition would give 2 n / 4^k; real genomes have several
+    /// times that. The highest twentieth of the windows is left out: simple repeats and satellites that
+    /// read alike in both directions do match themselves.
+    fn chance_matches(&self, g: &Genome) -> f64 {
+        const WIN: usize = 1000;
+        let n = g.span().div_ceil(WIN).min(8192);
+        let mut v: Vec<(f64, usize)> = (0..n).into_par_iter().filter_map(|i| {
+            let s = (i as u64 * g.span() as u64 / n as u64) as usize;
+            let w: Vec<u8> = g.codes[s..(s + WIN).min(g.span())].iter().rev().copied().collect();
+            let (mut hits, mut len) = (0, 0);
+            for_kmers(&w, 0..w.len(), self.k, |_, x| { hits += self.get(x).len() + self.get(rc_kmer(x, self.k)).len(); len += 1; });
+            (len * 2 >= WIN).then_some((hits as f64 / len as f64, len))
+        }).collect();
+        v.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        v.truncate((v.len() * 19).div_ceil(20));
+        if v.is_empty() { return 2.0 * self.len() as f64 / 4f64.powi(self.k as i32); }
+        v.iter().map(|x| x.0).sum::<f64>() / v.len() as f64
     }
     #[inline(always)]
     pub fn get(&self, x: usize) -> &[u32] { &self.pos[self.off[x] as usize..self.off[x + 1] as usize] }
