@@ -59,7 +59,7 @@ def bar(v, bases):
 
 def report(n, b, w, title):
     X, te, Y, tot, _ = D[n]; z = b + X[:, :USED] @ w + X[:, 5].clip(0); own = X[:, 5] + X[:, 6].clip(0); p = te >= 20
-    cut, least = (max(bar(z[p], Y[p, 0]), 0), bar(own[p], Y[p, 0])) if p.sum() >= 30 else (np.inf, 2 * ENOUGH - 1e-6); s = ~p & ((z > cut) | (own >= ENOUGH) & (own > least)); d = Y[s].sum(0)
+    cut, least, on = (max(bar(z[p], Y[p, 0]), 0), bar(own[p], Y[p, 0]), bar(X[p, 7], Y[p, 0])) if p.sum() >= 30 else (np.inf, 2 * ENOUGH - 1e-6, 0); s = ~p & ((z > cut) | (own >= ENOUGH) & (own > least) | (X[:, 7] >= 2 * ENOUGH) & (X[:, 7] > on)); d = Y[s].sum(0)
     print(f"{n}, {title}: cut-off {cut:.2f}, {s.sum()} of {len(s)} stretches: {d[1]/1e3:.1f} kb of coding sequence ({100*d[1]/tot[1]:.0f}% of what is masked), {d[2]/1e3:.0f} kb of the reference ({100*d[2]/tot[2]:.2f}%), {(d[0]-d[1]-d[2])/1e3:.0f} kb of neither")
 
 

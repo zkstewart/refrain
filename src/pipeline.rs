@@ -395,13 +395,13 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         annots = label(&models);
     }
     frames::spare(g, &tandems, &models, &mut annots);
-    let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, codons.as_ref());
+    // arrays that belong to genes are neighbours of their other exons
+    for a in tandems.iter().filter(|a| !a.coding && satellites::exclusive(a)) { smask.set(a.iv); }
+    let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, &smask, codons.as_ref(), &db);
     log.say(format!("{n} stretches of families are host genes or duplicated blocks, {bp} bp released; {} families consist of nothing else", gone.len()));
     out.extend(gone);
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
     if let Some(m) = &codons {
-        // arrays that belong to genes are neighbours of their other exons
-        for a in tandems.iter().filter(|a| !a.coding && satellites::exclusive(a)) { smask.set(a.iv); }
         let (n, bp) = exons::release(g, &mut annots, &models, &smask, m);
         log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));
     }
