@@ -10,7 +10,9 @@ matters. GROUPS.bed, the table of genes and TANDEM.bed come from gene_groups.py.
             tandem repeats differ between tools and libraries, so only "every" and "outside" are strictly comparable.
 Writes OUT.genes.tsv (bases hidden per gene), OUT.summary.tsv, OUT.pairs.tsv (differences between masks over the same genes)
 and prints both. Intervals are 95 % bootstrap intervals over gene families, because the members of a family are hidden
-together; families are those of gene_groups.py. --common: only sequences that all masks have, for partial runs."""
+together; families are those of gene_groups.py. --common: only sequences that all masks have, for partial runs. A FASTA without
+any lower case is refused unless its NAME is "none", and so is an annotation that does not explain the lower case letters:
+both would otherwise count as "nothing hidden"."""
 import argparse, collections, itertools, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import annotation, fasta, op
@@ -24,30 +26,38 @@ for l in open(a.groups):
     q, b, e, g, k, s = l.rstrip("\n").split("\t"); i = gene.setdefault(g, [len(gene), k])[0]; ex[q].append((int(b), int(e), i))
 G = len(gene); names = list(gene); grp = np.array([gene[g][1] for g in names]); fam = np.array(names, object)
 if a.genes:
-    rows = [l.rstrip("\n").split("\t") for l in open(a.genes)]; h = rows[0]; f = {r[0]: r[h.index("family")] for r in rows[1:]}; fam = np.array([f.get(g, g) for g in names], object)
+    rows = [l.rstrip("\n").split("\t") for l in open(a.genes)]; h = rows[0]; f = {r[0]: r[h.index("family")] for r in rows[1:]}; lost = [g for g in names if g not in f]; fam = np.array([f.get(g, g) for g in names], object)
+    if lost: sys.exit(f"{len(lost)} genes of {a.groups} are not in {a.genes}, for instance {lost[0]}")
 tan = collections.defaultdict(list)
 if a.tandem:
     for l in open(a.tandem): q, b, e = l.split("\t")[:3]; tan[q].append((int(b), int(e)))
 M = [(m.split("=", 1)[0], *(m.split("=", 1)[1].split(",") + [None])[:2]) for m in a.masks]
+if len({m[0] for m in M}) < len(M): sys.exit("two masks have the same name")
+if not gene: sys.exit(a.groups + " holds no genes")
 E = [(q, b, e, i) for q in ex for b, e, i in ex[q]]; at = collections.defaultdict(list)
 for j, (q, b, e, i) in enumerate(E): at[q].append(j)
 gi = np.array([x[3] for x in E]); el = np.array([x[2] - x[1] for x in E]); out_el = el.copy()     # exon lengths, and outside tandem repeats
 H = np.full((len(M), 3, len(E)), -1, np.int64); seqs = []
 for m, (name, fa, ann) in enumerate(M):
-    R = annotation(ann) if ann else None; unknown = seen = 0; have = set()
+    R, whole = (annotation(ann), annotation(ann, True)) if ann else (None, None); unknown = seen = lower = hid = told = 0; have = set()
     for q, s in fasta(fa):
         if q not in at: continue
         have.add(q); x = np.frombuffer(s, np.uint8); T = np.zeros(len(x), bool); S = None
         if max(E[j][2] for j in at[q]) > len(x): sys.exit(f"{name}: {q} is shorter than its genes: another genome?")
+        lower += int((x >= 97).sum())
         for b, e in tan.get(q, ()): T[b:e] = True
         if R is not None:
             S = np.zeros(len(x), bool)
             for b, e in R.get(q, ()): S[b:e] = True
+            Z = np.zeros(len(x), bool)
+            for b, e in whole.get(q, ()): Z[b:e] = True
         for j in at[q]:
             _, b, e, _ = E[j]; y = x[b:e]; low = y >= 97; unknown += int((y == 78).sum()); seen += e - b
             H[m, 0, j] = low.sum(); H[m, 2, j] = (low & ~T[b:e]).sum(); out_el[j] = (~T[b:e]).sum()
-            if S is not None: H[m, 1, j] = (low & S[b:e]).sum()
+            if S is not None: H[m, 1, j] = (low & S[b:e]).sum(); hid += int(low.sum()); told += int((low & Z[b:e]).sum())
     if unknown > .01 * max(seen, 1): sys.exit(f"{name}: {100 * unknown / seen:.1f} % of the coding bases are N: masked with N instead of lower case?")
+    if have and not lower and name != "none": sys.exit(f"{name}: not one letter in lower case: not a masked genome? (the unmasked one is called none)")
+    if told < .98 * hid: sys.exit(f"{name}: {ann} explains only {100 * told / hid:.1f} % of the hidden coding bases: another run, or names that differ?")
     seqs.append(have); print(f"# {name}: {len(have)} of {len(at)} sequences with genes, {seen} coding bases, {unknown} N", flush=True)
 use = set.intersection(*seqs)
 if len(use) < len(at) and not a.common: sys.exit(f"{len(at) - len(use)} sequences with genes are missing in some mask, for instance {sorted(set(at) - use)[:3]}; --common leaves them out everywhere")
