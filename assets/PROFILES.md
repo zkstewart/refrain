@@ -58,6 +58,10 @@ The set shipped was made in several sittings: the rules on genera and on Repbase
 added after clustering and applied to the finished clusters, so a run from scratch gives slightly different
 clusters and numbers. Swiss-Prot served as a filter only; nothing of it is included.
 
-`eval/holdout_profiles.py` and `eval/build_profiles.py ... holdout-all` rebuild the own profiles without
-sequences from *Oryza*, *Citrus*, *Drosophila*, *Arabidopsis*, *Caenorhabditis* and human, to measure how far
-benchmark results rest on them. Pfam models cannot be cleaned that way.
+## Without the species tested
+`eval/hpc/holdout_profiles.sh ORDER` makes the own profiles once more from the public sources, without any sequence from
+one order of species or from a larger group around it (`eval/hpc/holdout_sources.py`, NCBI taxonomy); `refrain --profiles`
+takes the result in place of the built-in set. With nothing left out the first set comes out as shipped, byte for byte (278 of
+278); the second does not, for the reason above. `eval/hpc/trace_profiles.py` lists the orders that the sequences of each
+profile come from. The older `eval/holdout_profiles.py` and `eval/build_profiles.py ... holdout-all` leave out *Oryza*,
+*Citrus*, *Drosophila*, *Arabidopsis*, *Caenorhabditis* and human by name. Pfam models cannot be cleaned either way.
