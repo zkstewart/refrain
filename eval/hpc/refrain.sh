@@ -9,7 +9,8 @@
 # These runs are the arms of the plan and take no options of refrain; for trials with options choose another TAG.
 # A genome without any repeat is a result, too: library.fa is empty then.
 # --disturb runs on the genome with its sequences in another order and strand (disturb.py) and brings the results back.
-# A sealed genome is refused unless $W/code/frozen names the same commit: it is written when everything is fixed. Then, too, it gets no runs but those of the plan.
+# A sealed genome is refused unless $W/code/frozen names the same commit: it is written when everything is fixed. Then, too, it gets no runs but those
+# of the plan, and every start is noted in $W/refrain/sealed_runs.tsv, so that a run that broke off and was repeated can be told.
 set -euo pipefail
 N=$1; . "$W/code/env.sh"
 V=$(word "$W/code/refrain.version"); [[ $V =~ ^[0-9a-f]{40}$ ]] || { echo "$W/code/refrain.version must give a whole commit of 40 digits" >&2; exit 1; }
@@ -51,6 +52,7 @@ build
 rm -rf "$O.part"; mkdir -p "$O.part"; cd "$O.part"; G=$W/genomes/$N/$N.fa; F=$G; [ -s "$G" ] || { echo "no genome $N" >&2; exit 1; }
 if [ -n "$X" ]; then F=$O.part/disturbed.fa; "$PY" "$W/code/disturb.py" make "$G" "$X" "$F" disturbed.tsv; fi
 note "$N as $K, refrain $V, $T threads, disturbed: ${X:-no}, profiles: $SET, options: ${*:-none}, on $(hostname), $(lscpu | sed -n 's/^Model name: *//p')"
+[[ $ROLE != *sealed ]] || printf '%s\t%s\t%s\t%s\n' "$(date -Is)" "$N" "$K" "$V" >> "$W/refrain/sealed_runs.tsv"
 watch_memory "$PWD/memory.txt"
 /usr/bin/time -v -o time.txt "$BIN" -g "$F" -o r -t "$T" "$@" > run.log 2>&1 || { tail -20 run.log >&2; exit 1; }
 MEM=$(job_memory); rm -f memory.txt
