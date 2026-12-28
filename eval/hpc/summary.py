@@ -43,6 +43,12 @@ for g in names:
     for r in table(d + "/quality.tsv"): [add(g, a, "library: " + r["measure"], v) for a, v in r.items() if a != "measure"]
     # memory only as the whole job used it: the largest single process says nothing about programs that start many
     for r in table(d + "/time.tsv"): [add(g, r["arm"], f"{r['step']}: {m}", r.get(m, "-")) for m in ("wall_s", "cpu_s", "job_GB")]
+    # what gene_scores.sh wrote: coding sequence hidden, and genes predicted
+    for r in table(f"{W}/scores/{g}.hidden.summary.tsv"):
+        if r["main"] != "-": add(g, r["mask"], f"coding sequence hidden, %, {r['main']}: groups {'1-4' if r['group'].startswith('1-4') else '1-3'}", r["hidden_pct"]); add(g, r["mask"], f"genes half hidden, %, {r['main']}: groups {'1-4' if r['group'].startswith('1-4') else '1-3'}", r["half_pct"])
+    for x in ("predict", "predict.hints"):
+        for r in table(f"{W}/scores/{g}.{x}.scores.tsv"):
+            if r["group"] == "123": [add(g, r["mask"], f"{x}: {m}", r[m]) for m in ("gene_sn", "precision_all", "f1_all")]
     for r in table(d + "/bases/names.tsv"): [add(g, r["arm"], "names: " + m, r[m]) for m in ("order_right", "superfamily_right", "shared_unknown")]
 with open(out + ".values.tsv", "w") as o:
     print("genome\trole\treference\tarm\tmeasure\tmedian\tlow\thigh\truns", file=o)

@@ -19,7 +19,8 @@ too narrow. They hold the genes whose middle lies in them; a right prediction go
 
 --qualify tells whether a genome is fit for this measure at all, from the predictions "none" on the unmasked genome (default folder
 $W/genes/KEY/predict) and from nothing else: it qualifies if none.gtf, made without hints, has at least half of the coding exons of groups 1 to 3
-exactly. Without hints, because the question is whether the borrowed parameters fit the genome: protein hints would carry even
+exactly, those of the longest transcript of each gene: AUGUSTUS predicts one transcript per gene, so counting all would set a higher bar
+for genomes whose annotation lists many. Without hints, because the question is whether the borrowed parameters fit the genome: protein hints would carry even
 parameters that do not, and what the mask does would then be measured on the hints. A genome that passes without them can be scored
 both ways; the figure with hints is printed beside it. OUT.qualifies.tsv keeps the answer.
 
@@ -85,6 +86,8 @@ size = max(1, min(10 ** 6, sum(fa.len[q] for q in {g[3] for g in G}) // 10)); bl
 def at(q, b, e): return block.setdefault((q, (b + (e - b) // 2) // size), len(block))
 home = [at(g[3], min(c[0][0] for c in g[5]), max(c[-1][1] for c in g[5])) for g in host]; where = []                  # block, judged, transposon, right: per mask
 gi = {i: j for j, i in enumerate(i for i, g in enumerate(G) if g[1] in "123")}; found = np.zeros((len(P), len(host)), bool); rows, tmp = [], tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(a.out)))
+if a.qualify is not None:      # exons of the longest transcript of each gene, from which the groups were made
+    lx = {(q, s, int(b), int(e)) for q, b, e, _, k, s in (l.rstrip("\n").split("\t") for l in open(f"{d}/{K}.groups.bed")) if k in "123" and q in use}; long_sn = {}
 def f1(s, p): return 2 * s * p / (s + p) if s + p else 0.0
 L = [["genome", "mask", "group", "genes", "gene_sn", "gene_pr", "gene_f1", "precision_all", "f1_all", "exon_sn", "exon_pr", "exon_f1", "base_sn", "base_pr", "predicted", "judged", "right", "transposon", "other", "single_exon_other"]]
 def gtf(path, sets):
@@ -130,6 +133,7 @@ try:
                 pr = right / max(1, judged); pa = right / max(1, judged + te); xs, xp = len(px & hx) / len(hx), len(px & hx) / max(1, len(px)); r += [f"{100 * v:.2f}" for v in (pr, f1(sn, pr), pa, f1(sn, pa), xs, xp, f1(xs, xp), both / nr, both / max(1, np_))] + [len(R), judged, right, te, other, single]
             else: r += ["-"] * 15
             L.append(r)
+        if a.qualify is not None: long_sn[name] = f"{100 * len(px & lx) / len(lx):.2f}"
         gtf(tmp + "/q.gtf", [(k[1], k[2], cs) for k, cs in sorted(R.items())])
         if shutil.which("gffcompare"): subprocess.run(["gffcompare", "-r", "ref.gtf", "-o", "c", "q.gtf"], cwd=tmp, check=True, stderr=subprocess.DEVNULL); shutil.copy(tmp + "/c.stats", f"{a.out}.{name}.stats")
 finally: shutil.rmtree(tmp)
@@ -154,6 +158,6 @@ for x, T in (("pairs", D), ("scores", L)):
     os.replace(f"{a.out}.{x}.tsv.part", f"{a.out}.{x}.tsv"); wd = [max(len(str(r[i])) for r in T) for i in range(len(T[0]))]; print()
     for r in T: print("  ".join(str(c).rjust(w) for c, w in zip(r, wd)))
 if a.qualify is not None:
-    x = {r[1]: r[L[0].index("exon_sn")] for r in L[1:] if r[2] == "123"}; good = float(x["none"]) >= 50; T = [["genome", "exons", "exon_sn_without_hints", "exon_sn_with_hints", "qualifies"], [K, len(hx), x["none"], x.get("none.hints", "-"), "yes" if good else "no"]]
+    x = long_sn; good = float(x["none"]) >= 50; T = [["genome", "exons", "exon_sn_without_hints", "exon_sn_with_hints", "qualifies"], [K, len(lx), x["none"], x.get("none.hints", "-"), "yes" if good else "no"]]
     with open(a.out + ".qualifies.tsv", "w") as o: o.writelines("\t".join(map(str, r)) + "\n" for r in T)
-    print(f"\n{K} {'qualifies' if good else 'does not qualify'} for gene prediction: {x['none']} % of {len(hx)} coding exons of groups 1 to 3 are found exactly on the unmasked genome without hints")
+    print(f"\n{K} {'qualifies' if good else 'does not qualify'} for gene prediction: {x['none']} % of {len(lx)} coding exons (longest transcripts) of groups 1 to 3 are found exactly on the unmasked genome without hints")
