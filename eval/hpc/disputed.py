@@ -16,7 +16,8 @@ disputed.py estimate OUTDIR VERDICTS.tsv
     as_is      against the reference as it stands
     low, high  after judging; what is unclear or under 80 bp counts as wrong (low) or as right (high)
     corrected  the share called repeat, set right by the rates of the judge on known copies and on sequence that nobody reports
-               (this contains real repeats too, so the second rate is an upper bound); short pieces taken to be like the rest
+               (this contains real repeats too, so the second rate is an upper bound); short pieces taken to be like the rest.
+               Disputed copies are harder to recognise than known ones ("missed by both" in controls.tsv), so this is rather too low; report the range
   Sensitivity is that against the reference plus all that was found to be real in the strata. 95 % intervals: bootstrap over loci and controls. In simulated strata
   whose loci share the verdict of their family, few large families or many small ones, they held the true share in 95 % of draws or more. They do
   not hold an error of the judge about a whole large family: look at the families with most weight in key.tsv."""
@@ -153,6 +154,9 @@ def estimate(z):
             [(f"known, {a}-{b} bp", [r for r in kn if a <= int(r["piece_bp"]) < b]) for a, b in ((80, 200), (200, 1000), (1000, 10 ** 9))] + [(k, [r for r in K if r["stratum"] == k and r["pair"] == "control"]) for k in ("background", "host")]
         # the genes of this control are known to the judge from the same annotation (rule 4); this is what it says without
         sets.append(("host, judged without the gene annotation", [r | {"v": no4[r["id"]]} for r in sets[-1][1] if no4[r["id"]]]))
+        # copies of the reference that neither arm found are as hard to see as disputed ones, and often only the edge of a copy; as far as the
+        # reference is right there, this is how much the judge recognises of such sequence. "corrected" uses the easier "known"
+        sets += [(f"missed by both, {','.join(p)}", [r for r in K if r["stratum"] == "missed" and r["pair"] == ",".join(p)]) for p in J["pairs"]]
         for n, q in sets:
             if q: s, b = shares(q); print(n, len(q), f(s[0]), *ci(b[:, 0]), f(s[1]), sep="\t", file=o)
     sn, bs = ctl["known"][0][0], ctl["known"][1][:, 0]; fp, bf = ctl["background"][0][0], ctl["background"][1][:, 0]
