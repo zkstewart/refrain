@@ -23,12 +23,12 @@ F=$(word "$W/code/frozen"); V=$(word "$W/code/refrain.version"); SEAL=
 rm -rf "$O.part"; mkdir -p "$O.part" "$K"; cd "$O.part"
 printf 'arm\tkind\tannotation\tlibrary\tmasked\ttime\n' > arms.tsv
 for d in "$M"/*/; do
-  n=$(basename "$d"); [ -s "$d/$N.fa.out.gz" ] || continue
+  n=$(basename "$d"); [ -s "$d/$N.fa.out.gz" ] && [[ $n != *.part ]] || continue      # .part: mask.sh is still at work there
   if [ -n "$SEAL" ] && [[ $n == *refrain* ]]; then echo "$N is sealed and refrain is not frozen: $n left out"; continue; fi
   printf '%s\tmask\t%s\t%s\t%s\t%s\n' "$n" "$d$N.fa.out.gz" "${d}lib.fa" "$d$N.fa.masked.gz" "${d}time.txt" >> arms.tsv
 done
 for d in "$W/refrain/$N"/*/; do
-  n=$(basename "$d"); [ -s "$d/run.tsv" ] || continue
+  n=$(basename "$d"); [ -s "$d/run.tsv" ] && [[ $n != *.part ]] || continue
   [ -z "$SEAL" ] || { echo "$N is sealed and refrain is not frozen: $n left out"; continue; }
   printf '%s.own\trefrain\t%s\t%s\t%s\t%s\n' "$n" "$d$N.gff3.gz" "${d}library.fa" "$d$N.fa.masked.gz" "${d}run.tsv" >> arms.tsv
 done
@@ -54,12 +54,13 @@ tail -n +2 arms.tsv | while IFS=$'\t' read -r n kind ann lib _ _; do
     twin=; for d in "$M"/*/; do [ ! -s "$d/$N.fa.out.gz" ] || ! cmp -s "$d/lib.fa" "$lib" || twin=$(basename "$d"); done
     [ -z "$twin" ] || { echo "library of $n is measured as $twin"; continue; }
   fi
-  h=$(sha256sum < "$lib" | cut -c1-12)
-  note "library of $n"; q=$K/quality/$n.$h
+  # kept results count only for the same input and the same programs
+  sum() { cat "$@" | sha256sum | cut -c1-12; }
+  note "library of $n"; q=$K/quality/$n.$(sum "$lib" "$ann" "$K/tandem.bed" "$W/code/"{library_quality,judge,annot}.py)
   [ -s "$q/quality.tsv" ] || $P/library_quality.py "$lib" "$q" "$T" --genome "$G" --cache "$K" --annotation "$ann" --tandem "$K/tandem.bed" --evidence "$EV"
   awk -v a="$n" -v OFS='\t' '{print a, $0}' "$q/quality.tsv" >> quality.long
   [ "$n" != curated ] || continue
-  f=$K/families/$n.$h; mkdir -p "$K/families"; [ -s "$f/families.tsv" ] || bash "$W/code/families.sh" "$lib" "$M/curated/lib.fa" "$f" "$T"
+  f=$K/families/$n.$(sum "$lib" "$M/curated/lib.fa" "$W/code/"{families.sh,families.py,library_quality.py,annot.py}); mkdir -p "$K/families"; [ -s "$f/families.tsv" ] || bash "$W/code/families.sh" "$lib" "$M/curated/lib.fa" "$f" "$T"
   for x in families whole; do awk -v a="$n" -v OFS='\t' 'NR == 1 {print "library", $0; next} {print a, $0}' "$f/$x.tsv" >> "$x.long"; done
 done
 awk -F'\t' '{if (!($1 in a)) {a[$1]; A[++n] = $1} if (!($2 in b)) {b[$2]; B[++m] = $2} v[$1, $2] = $3} END {printf "measure"; for (i = 1; i <= n; i++) printf "\t%s", A[i]; print ""; for (j = 1; j <= m; j++) {printf "%s", B[j]; for (i = 1; i <= n; i++) printf "\t%s", ((A[i], B[j]) in v) ? v[A[i], B[j]] : "-"; print ""}}' quality.long > quality.tsv; rm quality.long

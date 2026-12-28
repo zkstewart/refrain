@@ -18,7 +18,7 @@ def piece(x):
             try: r = subprocess.run(["trf", "s.fa", "2", "7", "7", "80", "10", "50", per, "-h", "-ngs"], cwd=d, capture_output=True, text=True, timeout=lim); break
             except subprocess.TimeoutExpired: how += 1
         else: return i, how, []
-    if r.stderr and "rror" in r.stderr: raise RuntimeError(r.stderr[:300])
+    if r.returncode or "rror" in r.stderr: raise RuntimeError(f"trf ended with {r.returncode} at {G.where(b)}: {r.stderr[:300]}")
     v = []
     for l in r.stdout.splitlines():
         t = l.split()

@@ -120,6 +120,10 @@ if __name__ == "__main__":
             for x in range(len(GROUPS)):
                 for y in range(len(GROUPS)):
                     if M[x, y] and (x or y): print(n, GROUPS[x], GROUPS[y], M[x, y], sep="\t", file=c)
+    wrong = []
     with open(z.out + "/arms_read.tsv", "w") as o:
         print("arm\trows\tnot_masked_rows\tinterspersed_rows\tbp_of_all_rows\tsmall_letters_in_masked_genome", file=o)
-        for n, A in zip(names, P): print(n, len(A.a), A.skipped, int((~A.a["simple"]).sum()), int((lambda v: (v[1] - v[0]).sum())(merged(zip(A.a["b"].tolist(), A.a["e"].tolist())))), low.get(n, "-"), sep="\t", file=o)
+        for n, A in zip(names, P):
+            u = int((lambda v: (v[1] - v[0]).sum())(merged(zip(A.a["b"].tolist(), A.a["e"].tolist())))); print(n, len(A.a), A.skipped, int((~A.a["simple"]).sum()), u, low.get(n, "-"), sep="\t", file=o)
+            if n in low and abs(low[n] - u) > .01 * max(low[n], u): wrong.append(f"{n}: {u} bp in the rows, {low[n]} small letters")
+    if wrong: raise SystemExit("annotation and masked genome do not belong together, or one is incomplete: " + "; ".join(wrong))
