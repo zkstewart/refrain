@@ -13,7 +13,7 @@ TE=(env -i "HOME=$HOME" "TMPDIR=${TMPDIR:-$W/tmp}" LANG=C LC_ALL=C BLAST_USAGE_R
 te() { "${TE[@]}" "$@"; }
 note() { echo "[$(date -Is)] $*"; }
 # alone RESULT: two jobs that make the same result would delete each other's files, so the second one stops
-alone() { exec 8> "$W/tmp/locks/$(printf %s "${1#"$W"/}" | tr / _).lock"; flock -n 8 || { echo "another job is at work on $1" >&2; exit 1; }; }
+alone() { exec 8> "$W/tmp/locks/$(printf %s "${1#"$W"/}" | tr / _).lock"; flock -n 8 || { [ $? = 1 ] && echo "another job is at work on $1" >&2 || echo "no lock for $1: does this file system know flock?" >&2; exit 1; }; }
 # column NAME TABLE: its value in the first row
 column() { [ ! -s "$2" ] || awk -F'\t' -v c="$1" 'NR == 1 {for (i = 1; i <= NF; i++) if ($i == c) k = i} NR == 2 && k {print $k}' "$2"; }
 # empty_library FILE: true if it is empty and the run that made it says that there was nothing to find (families in run.tsv of

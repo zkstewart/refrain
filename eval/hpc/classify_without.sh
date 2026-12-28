@@ -2,9 +2,8 @@
 # classify_without.sh LIBRARY.fa ORDER|none|GENOME OUT.fa THREADS: name the models of a library with RepeatClassifier, but
 # without the sequences of one order in its two reference libraries (transposon proteins and curated Dfam consensi).
 # It is to RepeatModeler what holdout_profiles.sh is to refrain. Only names change, not a base of any model, so
-# this matters for the comparison of names alone. "none" repeats
-# what RepeatModeler did. Works on the libraries of both tools; an empty one stays empty. Even "none" can change a name
-# now and then: RepeatModeler turns some models round after naming them, and RepeatClassifier does not judge both strands alike.
+# this matters for the comparison of names alone. "none" repeats what RepeatModeler did.
+# Works on the libraries of both tools; an empty one stays empty. Even "none" can change a name now and then: RepeatModeler turns some models round after naming them, and RepeatClassifier does not judge both strands alike.
 set -euo pipefail
 L=$(realpath "$1"); G=$2; O=$3; T=$4; . "$W/code/env.sh"; P=$W/tools/proteins; B=$W/tools/mamba/envs/score/bin; M=$W/tools/mamba/envs/tetools
 mkdir -p "$(dirname "$O")"; O=$(realpath "$O"); alone "$O"; [ ! -e "$O" ] || { echo "$O is finished already"; exit 0; }
