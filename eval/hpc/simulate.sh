@@ -43,7 +43,7 @@ install() {
   [ -d env ] || micromamba create -y -q -p "$S/env" --override-channels -c conda-forge -c bioconda \
     python=3.11 biopython=1.85 numpy=2.2.6 pandas=2.2.3 scipy=1.15.2 matplotlib-base=3.10.3 seaborn-base=0.13.2 \
     scikit-learn=1.6.1 pysam=0.23.3 pyyaml=6.0.2 iqtree=3.1.4 blast=2.17.0 trf=4.09.1 diamond=2.1.11 samtools=1.22 \
-    cxx-compiler=1.11.0 rust=1.88.0
+    cxx-compiler=2.0.0 rust=1.88.0            # the compiler builds PrinTE's ltr_mutator on its first run
   micromamba list -p "$S/env" > env.versions
   for x in "PrinTE https://github.com/cwb14/PrinTE $PRINTE_REF" "TEgenomeSimulator https://github.com/Plant-Food-Research-Open/TEgenomeSimulator $TEGS_REF" \
            "rusted-garlic https://github.com/Dfam-consortium/rusted-garlic $GARLIC_REF"; do
