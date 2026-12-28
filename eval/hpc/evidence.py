@@ -5,17 +5,18 @@ te.hmm   transposon protein profiles of REXdb (v4.0 plants, v3.1 animals), GyDB 
          (transposases) and Kapitonov et al. (LINE reverse transcriptases). refrain's profiles come from Pfam, Dfam,
          RepeatPeps, Repbase and the Citrus library, RepeatClassifier uses RepeatPeps and Dfam. Left out are
          domains that host proteins have as well: chromodomains, aspartic proteases, dUTPases, helicases, accessory
-         proteins of viruses.
+         proteins of viruses. They are kept in shared.hmm.
 host.fa  Swiss-Prot without viruses, without proteins whose name speaks of transposons or that are called uncharacterized (nobody knows
-         whether these are host genes), and without all that te.hmm finds at E <= 1e-3. Domesticated transposases are thus no evidence for either side."""
+         whether these are host genes), and without all that te.hmm finds at E <= 1e-3, or shared.hmm: PIF1-like helicases sit in Helitrons as well. Domesticated transposases and other
+         proteins that both have are thus no evidence for either side."""
 import gzip, os, re, subprocess, sys
 D, O, T = sys.argv[1:4]; os.makedirs(O, exist_ok=True)
 FILES = ("REXdb_protein_database_viridiplantae_v4.0_plus_metazoa_v3.1.hmm", "GyDB2.hmm", "Yuan_and_Wessler.PNAS.TIR.hmm", "Kapitonov_et_al.GENE.LINE.hmm")
 KEEP = re.compile(r"(TPase|RT|INT|GAG|RNaseH|RH|YR|ENDO|ENV|POL|ATPase)(_|$)")
-WORDS = re.compile(r"transpos|retrotrans|retrovir|provirus|proviral|\bgag\b|\bpol\b|polyprotein|integrase|reverse transcript|copia|gypsy|\bLINE-?1|\bORF1p|\bERV|syncytin|mobile element|insertion element|helitron|jockey|\bTy[1-5]|^(putative )?uncharacterized", re.I)
+WORDS = re.compile(r"transpos|retrotrans|retrovir|provirus|proviral|\bgag\b|\bpol\b|polyprotein|integrase|reverse transcript|copia|gypsy|\bLINE-?1|\bORF1p|\bERV|syncytin|mobile element|insertion element|helitron|jockey|\bTy[1-5]|^(putative )?uncharacterized|\bPIF[1-9]\b|long form homolog|\bMAIN\b|MAIN-LIKE|centromere (auto)?antigen B|centromere protein B", re.I)
 if not os.path.exists(O + "/te.hmm"):
     n = k = 0
-    with open(O + "/te.hmm.part", "w") as o:
+    with open(O + "/te.hmm.part", "w") as o, open(O + "/shared.hmm", "w") as sh:
         for f in FILES:
             b = []
             for l in open(f"{D}/{f}"):
@@ -25,6 +26,7 @@ if not os.path.exists(O + "/te.hmm"):
                     last = re.split("[:#]", name)[-1]; m = KEEP.match(last) if f.startswith("GyDB") else KEEP.search(last)
                     if m and "aRH" not in last:
                         k += 1; o.writelines(f"NAME  p{k}|{name}\n" if x.startswith("NAME") else x for x in b)
+                    else: sh.writelines(b)
                     b = []
     os.replace(O + "/te.hmm.part", O + "/te.hmm"); print(f"{k} of {n} profiles kept")
 if not os.path.exists(O + "/host.fa"):
@@ -38,8 +40,10 @@ if not os.path.exists(O + "/host.fa"):
             elif ok == 2: P[-1][3].append(l.strip())
     with open(O + "/p.fa", "w") as o:
         for n, _, _, s in P: o.write(f">{n}\n{''.join(s)}\n")
-    subprocess.run(["hmmsearch", "--cpu", T, "--noali", "-E", "1e-3", "--tblout", O + "/p.tbl", "-o", "/dev/null", O + "/te.hmm", O + "/p.fa"], check=True)
-    bad = {l.split()[0] for l in open(O + "/p.tbl") if l[0] != "#"}
+    bad = set()
+    for h in ("te", "shared"):
+        subprocess.run(["hmmsearch", "--cpu", T, "--noali", "-E", "1e-3", "--tblout", O + "/p.tbl", "-o", "/dev/null", f"{O}/{h}.hmm", O + "/p.fa"], check=True)
+        bad |= {l.split()[0] for l in open(O + "/p.tbl") if l[0] != "#"}
     with open(O + "/host.fa.part", "w") as o:
         for n, d, s, q in P:
             if n not in bad: o.write(f">{n} {d} [{s}]\n{''.join(q)}\n")
