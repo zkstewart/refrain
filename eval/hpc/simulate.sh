@@ -44,7 +44,7 @@ simp() { env -i "HOME=$HOME" "TMPDIR=$TMPDIR" LANG=C LC_ALL=C "PATH=$S/env/bin:/
 
 install() {
   mkdir -p "$S/src" "$S/dl" "$W/tools"; cd "$S"
-  [ -x "$W/tools/bin/micromamba" ] || { cd "$W/tools"; curl -sSfL https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba; cd "$S"; }
+  [ -x "$W/tools/bin/micromamba" ] || { cd "$W/tools"; curl -sSfL https://micro.mamba.pm/api/micromamba/linux-64/2.10.0 | tar -xj bin/micromamba; cd "$S"; }
   [ -d env ] || micromamba create -y -q -p "$S/env" --override-channels -c conda-forge -c bioconda \
     python=3.11 biopython=1.85 numpy=2.2.6 pandas=2.2.3 scipy=1.15.2 matplotlib-base=3.10.3 seaborn-base=0.13.2 \
     scikit-learn=1.6.1 pysam=0.23.3 pyyaml=6.0.2 iqtree=3.1.4 blast=2.17.0 trf=4.09.1 diamond=2.1.11 samtools=1.22 \
@@ -66,15 +66,13 @@ install() {
   { "$S/env/bin/iqtree" --version | head -1; "$S/env/bin/rusted-garlic" --help | head -1; "$S/env/bin/printe" --version;
     "$S/env/bin/diamond" version; "$S/env/bin/blastn" -version | head -1; } > tools.versions 2>&1 || true
   # Swiss-Prot tells host genes from transposon proteins; RepeatPeps comes with RepeatMasker
-  [ -s dl/uniprot_sprot.fasta.gz ] || { curl -sSfL -A genome-benchmark -o dl/uniprot_sprot.fasta.gz.part https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/uniprot_sprot.fasta.gz
-    curl -sSfL -A genome-benchmark -o dl/sprot.reldate.txt https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/reldate.txt
-    mv dl/uniprot_sprot.fasta.gz.part dl/uniprot_sprot.fasta.gz; }
+  swissprot dl/uniprot_sprot.fasta.gz
   # RepeatMasker 4.2.6 keeps it in FamDB; the order is fixed, as in host_proteins.sh
   te famdb.py repeat_peps | awk '/^>/ {if (h) print h "\t" s; h = $0; s = ""; next} {s = s $0} END {print h "\t" s}' | LC_ALL=C sort | tr '\t' '\n' > dl/RepeatPeps.lib
   echo "48e3e1ff1013356f3d5ec84987f9d314  dl/RepeatPeps.lib" | md5sum -c -
   # Repbase holds the ancestors of the simulated families; it is uploaded, not fetched
   [ -d dl/RepBase ] || { mkdir -p dl/RepBase; tar -xzf "$W/upload/RepBase31.11.fasta.tar.gz" -C dl/RepBase --strip-components=1; }
-  (cd dl; sha256sum uniprot_sprot.fasta.gz RepeatPeps.lib) > dl/sha256.txt      # Swiss-Prot has no address for a fixed release: keep this file
+  (cd dl; sha256sum uniprot_sprot.fasta.gz RepeatPeps.lib) > dl/sha256.txt
   ls dl/RepBase/*.ref | wc -l; cat tools.versions; note "the simulation can run"
 }
 

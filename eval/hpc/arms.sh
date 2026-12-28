@@ -43,7 +43,7 @@ list_arms() {      # table of the finished arms; what belongs to refrain on a se
     have+="$n.own "; printf '%s.own\trefrain\t%s\t%s\t%s\t%s\n' "$n" "$d$N.gff3.gz" "$l" "$d$N.fa.masked.gz" "${d}run.tsv"
   done
   # nothing goes missing without a word: a job that failed looks like one that was never meant
-  x="rm2.s1 rm2.s2 rm2.s3 rm2.s1.clean"; [ -n "$SEAL" ] || x+=" $SET.own $SET.d1.own $SET.d2.own refrain.$SET refrain.$SET.d1 refrain.$SET.d2 refrain.$SET.clean"; [[ $NOREF == *" $N "* || $N == *_null ]] || x="curated $x"
+  x="$(for s in $(seeds "$N"); do echo "rm2.s$s"; done | tr '\n' ' ')rm2.s1.clean"; [ -n "$SEAL" ] || x+=" $SET.own $SET.d1.own $SET.d2.own refrain.$SET refrain.$SET.d1 refrain.$SET.d2 refrain.$SET.clean"; [[ $NOREF == *" $N "* || $N == *_null ]] || x="curated $x"
   for n in $x; do [[ $have == *" $n "* ]] || lack+=" $n"; done; [ -z "$lack" ] || echo "$N: arms of the plan that are not there (yet):$lack" >&2
 }
 

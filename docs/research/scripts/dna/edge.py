@@ -1,5 +1,5 @@
 import pickle,collections,math,random
-W='/tmp/claude-1000/-home-stewarz2-research-repeat-prediction/d8081c66-85c0-40a5-8458-9f7cf2ed55fb/scratchpad/dna/cit/'
+W='WORK/dna/cit/'
 fl=pickle.load(open(W+'fl.pkl','rb')); rows,nul=pickle.load(open(W+'res.pkl','rb')); X=30
 bg={'A':.33,'T':.33,'C':.17,'G':.17}
 rc=lambda s:s[::-1].translate(str.maketrans('ACGT','TGCA'))

@@ -1,6 +1,6 @@
 import pickle,collections,math,random,sys
 import numpy as np
-W='/tmp/claude-1000/-home-stewarz2-research-repeat-prediction/d8081c66-85c0-40a5-8458-9f7cf2ed55fb/scratchpad/dna/cit/'
+W='WORK/dna/cit/'
 fl=pickle.load(open(W+'fl.pkl','rb')); X=30
 def binll(m,n,p):   # one-sided LLR (nats) of observed match rate vs null p
     ph=m/n

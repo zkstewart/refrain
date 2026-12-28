@@ -60,4 +60,4 @@ done
 awk -F'\t' '{if (!($1 in a)) {a[$1]; A[++n] = $1} if (!($2 in b)) {b[$2]; B[++m] = $2} v[$1, $2] = $3} END {printf "measure"; for (i = 1; i <= n; i++) printf "\t%s", A[i]; print ""; for (j = 1; j <= m; j++) {printf "%s", B[j]; for (i = 1; i <= n; i++) printf "\t%s", ((A[i], B[j]) in v) ? v[A[i], B[j]] : "-"; print ""}}' quality.long > quality.tsv; rm quality.long
 [ ! -e families.long ] || { awk 'NR == 1 || !/^library\t/' families.long > families.tsv; awk 'NR == 1 || !/^library\t/' whole.long > families_whole.tsv; rm families.long whole.long; empty_libraries; }
 $P/cost.py "$N" arms.tsv > time.tsv
-date -Is > "done"; rm -rf "$O"; cd ..; mv "$O.part" "$O"; cat "$O/reference.txt"; head -40 "$O/bases/bases.tsv"; [ ! -e "$O/disputed/judged.tsv" ] || cat "$O/disputed/judged.tsv"; cat "$O/quality.tsv" "$O/time.tsv"; note finished
+code_sum > code.txt; date -Is > "done"; rm -rf "$O"; cd ..; mv "$O.part" "$O"; cat "$O/reference.txt"; head -40 "$O/bases/bases.tsv"; [ ! -e "$O/disputed/judged.tsv" ] || cat "$O/disputed/judged.tsv"; cat "$O/quality.tsv" "$O/time.tsv"; note finished

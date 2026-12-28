@@ -7,6 +7,7 @@ W = os.environ["W"]; HERE = os.path.dirname(os.path.abspath(__file__))
 ORGANELLE = re.compile(r"mitochondri|chloroplast|plastid|apicoplast|kinetoplast", re.I)
 NAMES = {"chrM", "chrMT", "MT", "Mt", "Pt", "MtDNA", "ChrM", "ChrC", "chrC", "ChrPt", "ChrMt", "chrPt", "chrMt"}
 rows = [l.rstrip("\n").split("\t") for l in open(HERE + "/genomes.tsv") if l[0] != "#"]
+SUM = {l.split()[1][:-3]: l.split()[0] for l in open(HERE + "/genomes.sha256")}       # of KEY.fa, as every program of the benchmark got it
 T = {r[0]: dict(zip(rows[0], r)) for r in rows[1:]}
 
 def fetch(src, to):
@@ -68,5 +69,6 @@ for k in sys.argv[1:]:
         for x in log: print(*x, sep="\t", file=o)
         print("fetched", time.strftime("%Y-%m-%d"), t["assembly"], sep="\t", file=o); print("left_out", ",".join(left) or "-", "", sep="\t", file=o)
         print("sha256", h.hexdigest(), f"{k}.fa", sep="\t", file=o)
+        if SUM.get(k, h.hexdigest()) != h.hexdigest(): sys.exit(f"{k}: not the sequence of genomes.sha256")
         print("size", n["bases"], f"{n['sequences']} sequences, GC {n['GC'] / max(1, n['bases'] - n['unknown']):.3f}, N {n['unknown']}", sep="\t", file=o)
     os.replace(fa + ".part", fa); print(k, open(f"{d}/source.tsv").read(), sep="\n", flush=True)

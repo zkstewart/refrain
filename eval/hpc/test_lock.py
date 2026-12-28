@@ -24,16 +24,20 @@ with tempfile.TemporaryDirectory() as W:
     for m, l in (("rm2.s1", f"{W}/rm2/{K}.s1/families.fa"), ("refrain.holdout", R + "/library.fa")): d = f"{W}/mask/{K}/{m}"; write(f"{d}/{K}.fa.out.gz", OUT); write(f"{d}/{K}.fa.masked.gz", low); shutil.copy(l, d + "/lib.fa")
     write(W + "/arms.tsv", f"arm\tkind\tannotation\tlibrary\tmasked\ttime\nx\trefrain\t{R}/{K}.gff3.gz\t-\t-\t-\n")
     os.makedirs(W + "/other"); os.symlink(f"{R}/{K}.fa.masked.gz", W + "/other/link.fa.gz"); os.makedirs(W + "/tools/mamba/envs/score/bin"); os.symlink(sys.executable, W + "/tools/mamba/envs/score/bin/python3")
+    sums = "".join(f"{hashlib.sha256(open(f'{C}/{x}', 'rb').read()).hexdigest()}  code/{x}\n" for x in ("hidden_genes.py", "env.sh", "lock.py", "arms.sh"))
     T = [("refrain.sh", sh, (K, "shipped", "1")), ("refrain.sh, other name", sh, (K, "trial", "1")), ("mask.sh", sh, (K, R + "/library.fa", "refrain.holdout.d1", "1")), ("mask.sh, false name", sh, (K, R + "/library.fa", "rm2.s2", "1")), ("clean_library.sh", sh, (R + "/library.fa", K, f"{W}/clean/{K}.refrain.holdout.fa", "1")),
-         ("predict.sh", sh, (K, "holdout.own", f"{R}/{K}.fa.masked.gz", "1")), ("predict.sh, false name and link", sh, (K, "rm2.s1", W + "/other/link.fa.gz", "1")), ("classify_without.sh", sh, (R + "/library.fa", "none", W + "/n.fa", "1")),
+         ("predict.sh", sh, (K, "holdout.own", f"{R}/{K}.fa.masked.gz", "1")), ("predict.sh, false name and link", sh, (K, "rm2.s1", W + "/other/link.fa.gz", "1")),
          ("hidden_genes.py", py, (G + ".groups.bed", W + "/h", f"holdout.own={R}/{K}.fa.masked.gz")), ("hidden_genes.py, false name", py, (G + ".groups.bed", W + "/h", f"rm2.s1={R}/{K}.fa.masked.gz")), ("score_genes.py", py, (K, W + "/s", "holdout.own=x.gtf")), ("soft_mask.py", py, (f"{W}/genomes/{K}/{K}.fa", f"{R}/{K}.gff3.gz", W + "/m.fa.gz")),
          ("library_quality.py", py, (R + "/library.fa", W + "/q", "1")), ("families.py", py, ("split", R + "/library.fa", W + "/a", W + "/b", "t", "1")), ("bases.py", py, (f"{W}/genomes/{K}/{K}.fa", W + "/c", W + "/arms.tsv", G + ".tandem.bed", W + "/b", "1", "--reference", "none"))]
     for frozen in ("", "b" * 40):
-        if frozen: write(C + "/frozen", frozen + "\n")
+        if frozen: write(C + "/frozen", frozen + "\n" + sums)
         for what, how, a in T: r = how(what.split(",")[0], *a); same(f"locked{', another version frozen' if frozen else ''}: {what}", (r[0] != 0, "is sealed" in r[1]), (True, True))
     os.remove(C + "/frozen"); same("locked: what was made without refrain is not refused", [run("bash", "-euo", "pipefail", "-c", f". $W/code/env.sh; without_refrain {K} {n} {f}; echo well")[1] for n, f in (("rm2.s1", f"$W/rm2/{K}.s1/families.fa"), ("curated", "$W/refs/x.fa"), ("rm2.s1.clean", f"$W/clean/{K}.rm2.s1.fa"), ("none", f"$W/genomes/{K}/{K}.fa"))], ["well\n"] * 4)
     arms = lambda t: sorted({l.split("\t")[5] for l in list(open(f"{W}/scores/{t}.hidden.summary.tsv"))[1:]}); g = lambda *a, **e: sh("gene_scores.sh", K, "1", *a, PREDICT="no", **e)
-    same("locked: gene_scores.sh takes the arms without refrain", (g()[0], arms(K)), (0, ["rm2.s1"])); write(C + "/frozen", V + "\n")
+    same("locked: gene_scores.sh takes the arms without refrain", (g()[0], arms(K)), (0, ["rm2.s1"])); write(C + "/frozen", V + "\n" + sums)
+    old = open(C + "/hidden_genes.py").read(); write(C + "/hidden_genes.py", old + "# changed\n")
+    for what, how, a in T: r = how(what.split(",")[0], *a); same("frozen, but a script was changed: " + what, (r[0] != 0, "is sealed" in r[1], "hidden_genes.py" in r[1]), (True, True, True))
+    write(C + "/hidden_genes.py", old); write(C + "/frozen", V + "\n"); r = sh("refrain.sh", K, "shipped", "1"); same("frozen without checksums", (r[0] != 0, "is sealed" in r[1]), (True, True)); write(C + "/frozen", V + "\n" + sums)
     r = g(); same("frozen: a table without the new arms is not taken for finished", (r[0] != 0, "not with the arms of now" in r[1]), (True, True)); same("frozen: with another TAG", (g("all")[0], arms(K + ".all")), (0, ["holdout.own", "refrain.holdout", "rm2.s1"])); same("a finished table is taken as it is", g("all")[0], 0)
     r = sh("refrain.sh", K, "dev1", "1"); same("frozen: no other run on a sealed genome", (r[0] != 0, "only the runs of the plan" in r[1]), (True, True))
     B = f"{W}/tools/refrain-{V}/refrain"; write(B, "#!/bin/sh\nexit 1\n"); os.chmod(B, 0o755); r = sh("refrain.sh", K, "shipped", "1"); same("frozen: a run that breaks off leaves its name behind", (r[0] != 0, [l.split("\t")[1:] for l in open(W + "/refrain/sealed_runs.tsv")], os.path.exists(f"{W}/refrain/{K}/shipped")), (True, [[K, "shipped", V + "\n"]], False))

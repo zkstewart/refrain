@@ -1,6 +1,6 @@
 import re,random,collections,json,glob
 random.seed(1)
-B='/tmp/claude-1000/-home-stewarz2-research-repeat-prediction/d8081c66-85c0-40a5-8458-9f7cf2ed55fb/scratchpad/dna/'
+B='WORK/dna/'
 def fa(p):
     n=None;d=[]
     for l in open(p):

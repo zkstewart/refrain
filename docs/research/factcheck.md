@@ -103,7 +103,7 @@ Nuance: the hAT-Charlie palindrome is recorded for 36 of 75 annotated families; 
 | Reference annotations | no coordinate beyond a sequence end; all main chromosomes covered to the last ~50 kb |
 | CDS BED files | sorted, non-overlapping, sizes as reported |
 | `data/work` genomes | identical to the benchmark sources |
-| `data/citrus` | identical to the `/mnt/f` originals |
+| `data/citrus` | identical to the original files |
 | `data/sim` (s6, s20) | indexes match; truth and decoy intervals in bounds |
 | TEtrimmer simulations | GFF in register with the sequence; no unannotated library sequence found |
 

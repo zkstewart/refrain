@@ -13,8 +13,8 @@ gene_set.py GENOME GENES.gff3 REFERENCE OUT.bed [CLASS_MAP]      OUT.bed: seq, s
 """
 import collections, os, re, subprocess, sys, tempfile; sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from evaluate import *
-E = "/home/stewarz2/anaconda3/envs/repeats/"; DB = E + "lib/python3.11/site-packages/TEsorter/database/"
-PF = "/home/stewarz2/research/upr_annotation/domains/Pfam-A.hmm"
+DB = os.environ.get("TESORTER_DB", "TEsorter/database").rstrip("/") + "/"        # the folder database of TEsorter
+PF = os.environ.get("PFAM_HMM", "Pfam-A.hmm")
 genome, gff, truth, out = sys.argv[1:5]; cm = {}
 if len(sys.argv) > 5: cm = {l.split("\t")[0]: l.rstrip("\n").split("\t")[1] for l in open(sys.argv[5])}
 AA = dict(zip([a + b + c for a in "TCAG" for b in "TCAG" for c in "TCAG"], "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"))
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
             if len(p) >= 20: o.write(f">{i}\n{p}\n")
     def run(hmm):
         f = d + "/" + os.path.basename(hmm) + ".t"
-        subprocess.run([E + "bin/hmmsearch", "--cpu", os.environ.get("CPUS", "4"), "--noali", "-E", "1e-4", "--domtblout", f, "-o", "/dev/null", hmm, d + "/p.fa"], check=True)
+        subprocess.run(["hmmsearch", "--cpu", os.environ.get("CPUS", "4"), "--noali", "-E", "1e-4", "--domtblout", f, "-o", "/dev/null", hmm, d + "/p.fa"], check=True)
         for l in open(f):
             if l[0] != "#": t = l.split(); yield int(t[0]), t[3], float(t[6]), float(t[7]), int(t[20]) - int(t[19]) + 1
     te, host = collections.defaultdict(float), collections.defaultdict(float)
@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
             if ev <= 1e-5 and ln >= 30: te[i] = max(te[i], sc)
     sel = set(l.split("\t")[1] for l in open(__file__.rsplit("/", 2)[0] + "/data/domains/host_pfam.tsv") if l[0] != "#")
     with open(d + "/keys", "w") as o: o.write("\n".join(sorted(sel)))
-    r = subprocess.run([E + "bin/hmmfetch", "-f", PF, d + "/keys"], capture_output=True, text=True); open(d + "/host.hmm", "w").write(r.stdout)
+    r = subprocess.run(["hmmfetch", "-f", PF, d + "/keys"], capture_output=True, text=True); open(d + "/host.hmm", "w").write(r.stdout)
     for i, m, ev, sc, ln in run(d + "/host.hmm"): host[i] = max(host[i], sc)
 C, B = collections.Counter(), collections.Counter()
 with open(out, "w") as o:

@@ -2,7 +2,7 @@
 """test_score.py [EVIDENCE]: the scoring programs on made-up genomes and libraries whose answer is known, and the names of the arms in
 arms.sh and summary.py. Takes a minute; wants blastn, cd-hit-est and numpy, and for the judge also hmmsearch, diamond and the folder that install_score.sh fills. Ends with
 an error if anything differs."""
-import gzip, os, random, shutil, subprocess, sys, tempfile
+import gzip, hashlib, os, random, re, shutil, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); R = random.Random(3); bad = []
 rs = lambda n: "".join(R.choices("ACGT", k=n)); rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
@@ -127,7 +127,7 @@ def judge(ev):
 def names():
     """a folder with every name of the plan: which arms and pairs arms.sh makes of it, and which runs summary.py joins"""
     os.makedirs("W/code"); W = os.path.abspath("W"); env = {"PATH": os.environ["PATH"], "W": W}
-    for f in ("env.sh", "arms.sh", "genomes.tsv", "orders.tsv"): os.symlink(f"{HERE}/{f}", f"W/code/{f}")
+    for f in ("env.sh", "arms.sh", "genomes.tsv", "orders.tsv", "seeds.tsv"): os.symlink(f"{HERE}/{f}", f"W/code/{f}")
     MASKS = ["curated", "rm2.s1", "rm2.s2", "rm2.s3", "rm2.s1.clean", "rm2.s2.clean", "rm2.s3.clean", "refrain.holdout", "refrain.holdout.d1", "refrain.holdout.d2", "refrain.shipped", "refrain.none", "refrain.holdout.clean"]; RUNS = ["holdout", "holdout.d1", "holdout.d2", "shipped", "none"]
     def genome(g, masks, runs_):
         for m in masks:
@@ -141,7 +141,7 @@ def names():
     own = [r + ".own" for r in RUNS]; genome("fly", MASKS, RUNS); a = ask("fly"); same("arms, all names", (sorted(a[0]), *a[1:]), (sorted(MASKS + own), "rm2.s1,holdout.own;rm2.s1,refrain.holdout", 0, False)); same("arms, an empty library", [l.split("\t")[0] for l in open("W/a.tsv") if l.split("\t")[3] == "-"], ["refrain.none"])
     genome("sorghum", ["curated", "rm2.s2", "rm2.s1", "refrain.shipped", "refrain.none"], ["none", "shipped"]); same("arms, shipped for the hold-out run", ask("sorghum")[1:], ("rm2.s1,shipped.own;rm2.s1,refrain.shipped", 0, True))
     genome("maize", MASKS[:4] + ["refrain.shipped"], ["shipped"]); same("arms, sealed and locked", ask("maize"), (MASKS[:4], "", 0, False)); genome("sim_plant_r2", ["rm2.s1", "refrain.shipped"], ["shipped"]); same("arms, second replicate locked", ask("sim_plant_r2"), (["rm2.s1"], "", 0, False))
-    write("W/code/frozen", "abc\n"); write("W/code/refrain.version", "abc\n"); same("arms, sealed, shipped does not stand in", ask("maize")[1:], ("", 0, False)); same("arms, simulated", ask("sim_plant_r2")[1:], ("rm2.s1,shipped.own;rm2.s1,refrain.shipped", 0, False))
+    write("W/code/refrain.version", "abc\n"); write("W/code/frozen", "abc\n" + hashlib.sha256(open("W/code/arms.sh", "rb").read()).hexdigest() + "  code/arms.sh\n"); same("arms, sealed, shipped does not stand in", ask("maize")[1:], ("", 0, False)); same("arms, simulated", ask("sim_plant_r2")[1:], ("rm2.s1,shipped.own;rm2.s1,refrain.shipped", 0, False))
     genome("worm", ["curated", "rm2s1"], []); same("arms, a name that is not in the plan", ask("worm")[2], 1)
     H = "view\tarm\treference_bp\tmasked_bp\tsensitivity\tlow\thigh\tprecision\tlow\thigh\tF1\tlow\thigh\n"; R_ = lambda k, ref="100": "".join(f"main\t{x}\t{ref}\t{i + k}\t{'-' if ref == 'none' else (i + k) / 100}" + "\t-" * 8 + "\n" for i, x in enumerate(MASKS + own))
     J = "pair\tarm\tmeasure\tlow\thigh\n" + "".join(f"rm2.s1,{b}\t{a}\tprecision\t{v}\t.9\n" for b in ("holdout.own", "refrain.holdout") for a, v in (("rm2.s1", .5), (b, .6)))
@@ -159,29 +159,33 @@ def names():
 def claim():
     """the claim of the plan on twelve made-up genomes: what is needed, ties, the margin, genomes without a result, runs joined, the order of the tests"""
     os.makedirs("C/code"); W = os.path.abspath("C"); [os.symlink(f"{HERE}/{f}", f"C/code/{f}") for f in ("genomes.tsv", "orders.tsv")]; S = [l.split("\t")[0] for l in open(HERE + "/genomes.tsv") if l.split("\t")[1:2] == ["sealed"]]
-    same("claim, sealed genomes", len(S), 12); A = ("rm2.s1", "rm2.s2", "rm2.s3", "rm2.s1.clean", "refrain.holdout", "holdout.own", "holdout.d1.own", "holdout.d2.own", "shipped.own")
+    same("claim, sealed genomes", len(S), 12); A = ("rm2.s1", "rm2.s2", "rm2.s3", "rm2.s1.clean", "refrain.holdout", "refrain.holdout.d1", "refrain.holdout.d2", "holdout.own", "holdout.d1.own", "holdout.d2.own", "shipped.own")
     def ask(change={}, gone=(), extra=()):
         """change: {genome: {arm: (hidden, sensitivity)}}; gone: genomes, or (genome, arm)"""
         for d in ("C/score", "C/scores"): shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
         for g in S:
             if g in gone: continue
-            v = {a: (2.0, .8) for a in A} | {"rm2.s1": (9.0, .1), "rm2.s3": (1.9, .81), "rm2.s1.clean": (1.5, .79), "refrain.holdout": (.5, .8), "holdout.own": (.4, .79), "holdout.d1.own": (.3, .78), "holdout.d2.own": (9.0, .99), "shipped.own": (0.0, 1.0)} | change.get(g, {}); v = {a: x for a, x in v.items() if (g, a.split(".")[0]) not in gone}
+            v = {a: (2.0, .8) for a in A} | {"rm2.s1": (9.0, .1), "rm2.s3": (1.9, .81), "rm2.s1.clean": (1.5, .79), "refrain.holdout": (.5, .8), "refrain.holdout.d1": (.6, .79), "refrain.holdout.d2": (.2, .9), "holdout.own": (.4, .79), "holdout.d1.own": (.3, .78), "holdout.d2.own": (9.0, .99), "shipped.own": (0.0, 1.0)} | change.get(g, {}); v = {a: x for a, x in v.items() if (g, a) not in gone and (g, a.split(".")[0]) not in gone}
             os.makedirs(f"C/score/{g}/bases"); write(f"C/score/{g}/done", "x"); write(f"C/score/{g}/reference.txt", "curated: x\n"); write(f"C/score/{g}/bases/bases.tsv", "view\tarm\tmasked_bp\tsensitivity\tprecision\tF1\n" + "".join(f"{w}\t{a}\t5\t{x if w == 'main' else 0}\t.9\t.9\n" for a, (_, x) in v.items() for w in ("main", "hidden")))
             write(f"C/scores/{g}.hidden.summary.tsv", "genome\trole\tmain\tgroup\tview\tmask\thidden_pct\thalf_pct\n" + "".join(f"{g}\tsealed\t{m}\t{k}\t{w}\t{a}\t{y}\t0\n" for a, (x, _) in v.items() for m, k, w, y in (("main", "1-3 host genes", "outside", x), ("beside", "1-4 all but transposon genes", "outside", x), ("-", "1-3 host genes", "every", 0))))
         r = subprocess.run([sys.executable, HERE + "/summary.py", "c", "--claim", *extra], env={"PATH": os.environ["PATH"], "W": W}, capture_output=True, text=True); text = open("c.claim.txt").read() if not r.returncode else sys.exit(r.stderr); L = text.split("\n")
-        return [l.split(": ", 1)[1] for l in L if "VERDICT" in l], [int(l.split(" of 12 genomes, p")[0].split()[-1]) for l in L if " of 12 genomes, p" in l], text
-    ok, only = "the claim HOLDS", ". This only describes, because a comparison before it did not hold"; no = lambda x: "the claim DOES NOT HOLD: " + x; low = "the loss of sensitivity is within the margin in the median genome, but chance is not excluded"
-    v, k, t = ask(); same("claim, holds everywhere", (v, k), ([ok] * 3, [12] * 6)); same("claim, medians of the runs", [[r[x] for x in ("hidden_1_3_a", "hidden_1_3_b", "less_hidden_1_3", "sensitivity_a_minus_b", "runs_a", "runs_b", "missing")] for r in table("c.claim.tsv")][:13:12], [["0.4", "2", "1.6", "-0.01", "3", "3", "-"], ["0.4", "1.5", "1.1", "0", "3", "1", "-"]])
+        return [re.sub(r" *VERDICT, against [^:]*: ", "", l) for l in L if "VERDICT" in l], [int(l.split(" of 12 genomes, p")[0].split()[-1]) for l in L if " of 12 genomes, p" in l], text
+    own, lib = (f"DOES NOT HOLD, only {x} passes" for x in ("arm C, refrain with its own annotation", "arm B, refrain's library in RepeatMasker")); no = "DOES NOT HOLD"; only = ". This only describes, because the claim itself did not hold"; inside = "holdout.own: the loss of sensitivity is within the margin in the median genome, but chance is not excluded"
+    v, k, t = ask(); same("claim, holds everywhere", (v, k), (["HOLDS"] * 2, [12] * 8)); F = ("arm_a", "arm_b", "hidden_1_3_a", "hidden_1_3_b", "less_hidden_1_3", "sensitivity_a_minus_b", "runs_a", "runs_b", "missing")
+    same("claim, medians of three runs, or the first of each", [[r[x] for x in F] for r in table("c.claim.tsv")][::12], [["holdout.own", "rm2", "0.4", "2", "1.6", "-0.01", "3", "3", "-"], ["refrain.holdout", "rm2", "0.5", "2", "1.5", "0", "3", "3", "-"], ["holdout.own", "rm2.clean", "0.4", "1.5", "1.1", "0", "3", "1", "-"], ["refrain.holdout", "rm2.clean", "0.5", "1.5", "1", "0.01", "3", "1", "-"]])
+    v, k, t = ask({}, [(S[0], "rm2.s2")]); same("claim, one of three runs failed", ([r["hidden_1_3_b"] for r in table("c.claim.tsv")][0], f"not medians of three: {S[0]}\n" in t), ("9", True))
     bad_ = {"holdout.own": (2.0, .77), "holdout.d1.own": (2.0, .77)}       # a tie in what is hidden, and just at the margin in sensitivity
-    v, k, _ = ask({g: bad_ for g in S[:2]}); same("claim, two ties", (v, k[:2]), ([ok] * 3, [10, 12]))
-    v, k, _ = ask({g: {"rm2.s1.clean": (.3, .79)} for g in S[:3]}); same("claim, the clean-up step does as well", (v, k), ([ok, no("hiding less is not shown"), ok + only], [12, 12, 9, 12, 12, 12]))
-    v, k, _ = ask({g: bad_ for g in S[:3]}); same("claim, three ties", (v[0], k[:2]), (no("hiding less is not shown"), [9, 12]))
-    lost = {"holdout.own": (.4, .7699), "holdout.d1.own": (.4, .7699)}; v, k, t = ask({g: lost for g in S[:3]}); same("claim, sensitivity too low in three", (v[0], k[:2], "not in: " + ", ".join(S[:3]) in t), (no(low), [12, 9], True))
-    v, k, _ = ask({g: lost for g in S[:7]}); same("claim, sensitivity too low in most", (v[0], k[:2]), (no("the loss of sensitivity is beyond the margin in the median genome"), [12, 5]))
-    v, k, t = ask({}, [S[0], (S[1], "holdout")]); same("claim, two genomes missing", (v, k, f"{S[0]} (not scored), {S[1]} (holdout.own has no coding sequence; holdout.own has no sensitivity)" in t), ([ok] * 3, [10, 10, 10, 10, 11, 11], True))
-    v, k, t = ask({}, [S[0], S[1], (S[2], "rm2")]); same("claim, three genomes missing", (v[0], k[:2], t.count("NOT FINAL")), (no("hiding less is not shown and " + low + " (with 3 genomes without a result counted against it)"), [9, 9], 3))
-    v, k, t = ask({g: {a: (1.95, .78) for a in A if "holdout" in a} for g in S}); same("claim, a mask that is only thinner", (v[0], "alone would bring, in 0 of 12 genomes; coding bases hidden are 0.975 times" in t), (ok, True))
+    v, k, _ = ask({g: bad_ for g in S[:2]}); same("claim, two ties", (v, k[:4]), (["HOLDS"] * 2, [10, 12, 12, 12]))
+    v, k, _ = ask({g: {"rm2.s1.clean": (.45, .79)} for g in S[:3]}); same("claim, the clean-up step does as well in arm B", (v, k), (["HOLDS", own], [12, 12, 12, 12, 12, 12, 9, 12]))
+    v, k, t = ask({g: bad_ for g in S[:3]}); same("claim, three ties", (v, k[:4], "holdout.own: hiding less is not shown" in t), ([lib, lib + only], [9, 12, 12, 12], True))
+    v, k, _ = ask({g: {a: (2.0, .8) for a in A if a.startswith("refrain.")} for g in S[:3]}); same("claim, only refrain's own annotation hides less", (v[0], k[:4]), (own, [12, 12, 9, 12]))
+    lost = {"holdout.own": (.4, .7699), "holdout.d1.own": (.4, .7699)}; v, k, t = ask({g: lost for g in S[:3]}); same("claim, sensitivity too low in three", (v[0], k[:4], "not in: " + ", ".join(S[:3]) in t, inside in t), (lib, [12, 9, 12, 12], True, True))
+    v, k, t = ask({g: lost for g in S[:7]}); same("claim, sensitivity too low in most", (v[0], k[:2], "holdout.own: the loss of sensitivity is beyond the margin in the median genome" in t), (lib, [12, 5], True))
+    v, k, t = ask({}, [S[0], (S[1], "holdout")]); same("claim, two genomes missing", (v, k, f"{S[0]} (not scored), {S[1]} (holdout.own has no coding sequence; holdout.own has no sensitivity)" in t), (["HOLDS"] * 2, [10, 10, 11, 11, 10, 10, 11, 11], True))
+    v, k, t = ask({}, [S[0], S[1], (S[2], "rm2")]); same("claim, three genomes missing", (v[0], k[:4], t.count("NOT FINAL"), "(with 3 genomes without a result counted against it)" in t), (no, [9] * 4, 4, True))
+    v, k, t = ask({g: {a: (1.95, .78) for a in A if "holdout" in a} for g in S}); same("claim, a mask that is only thinner", (v[0], "alone would bring, in 0 of 12 genomes; coding bases hidden are 0.975 times" in t), ("HOLDS", True))
     v, k, _ = ask({}, (), S[:4]); same("claim, only some genomes asked for", k[0], 4)
+    os.remove(f"C/scores/{S[0]}.hidden.summary.tsv"); r = subprocess.run([sys.executable, HERE + "/summary.py", "c", "--claim", *S[:4]], env={"PATH": os.environ["PATH"], "W": W}, capture_output=True, text=True); same("claim, a genome without the gene tables", (r.returncode != 0, f"{S[0]}: no coding sequence hidden" in r.stdout), (True, True))
 
 
 def simulated():

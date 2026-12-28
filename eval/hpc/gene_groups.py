@@ -8,7 +8,7 @@ Sorts the coding genes of one genome into the groups of docs/BENCHMARK.md, befor
   4  unclear: no relatives, or the evidence is in conflict (column "why")
   5  transposon gene: a core domain of a transposon or a transposon protein as best match, near copies elsewhere in the genome, and nothing
      that speaks for the host
-Evidence, none of it from refrain, RepeatModeler, or a library of repeats:
+Evidence, none of it part of refrain, of RepeatModeler or of a library of repeats (what refrain has seen of it all the same: docs/BENCHMARK.md, Fairness):
   core domains   reverse transcriptase, integrase, transposase, GAG, tyrosine recombinase, envelope and Helitron helicase of REXdb,
                  GyDB and the profiles of Kapitonov and of Yuan & Wessler (as in TEsorter), E <= 1e-5 over 40 % of the profile.
                  Chromodomains, RNase H, proteases, endonucleases, dUTPases and PIF1-like helicases are no evidence: hosts have them, too.

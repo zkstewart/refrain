@@ -451,7 +451,7 @@ The TSD "present" value uses ~0.7 assumed retention against 0.15% background; th
 ## 13. Methods for [D] and open items
 
 - **Rice**: `rice7.0.1.liban.LTR` from github.com/oushujun/EDTA, entries with `evidence=none` removed; LTR and INT are separate records. 400 INT >300 bp. Controls: 30-bp windows every 97 bp inside INT, excluding 60 bp at each end.
-- **Citrus**: `/mnt/f/databases/repeats/Citrus_repeatedSequences_library_v1.fasta`, RLC/RLG/RLX-type entries, blastn self-hit reaching within 15 bp of both ends, then snapped to TG/CA. LTR ends snapped within a few bp may be wrong for some entries, so motif percentages from Citrus (64% TG..CA) reflect library edge quality and are **not** used as biology.
+- **Citrus**: `DATA/Citrus_repeatedSequences_library_v1.fasta`, RLC/RLG/RLX-type entries, blastn self-hit reaching within 15 bp of both ends, then snapped to TG/CA. LTR ends snapped within a few bp may be wrong for some entries, so motif percentages from Citrus (64% TG..CA) reflect library edge quality and are **not** used as biology.
 - **tRNA 3' ends**: the plant database shipped with DANTE_LTR.
 - PBS and PPT rates are for family consensus sequences. Individual old copies will score lower.
 

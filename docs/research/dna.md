@@ -593,7 +593,7 @@ Engineering notes:
 Reading the "84 of 93 shifted" figure: it is an upper bound on library error. Some shifts are placement ambiguity, where the base next to the TSD matches by chance.
 
 Scripts were `an.py`, `plant.py`, `hel.py`, `tsd.py`, `tsd2.py`, `edge.py` and `null.py` in the session scratchpad, under
-`/tmp/claude-1000/-home-stewarz2-research-repeat-prediction/d8081c66-85c0-40a5-8458-9f7cf2ed55fb/scratchpad/dna/`.
+`WORK/dna/`.
 That folder is temporary. Copy anything worth keeping.
 
 Tool versions read: TIR-Learner 7e3499c, EDTA 1863b32, HiTE f5f2c7f, GRF 57cd0e4, MITE-Tracker 32cce64, HELIANO f8c4828, EAHelitron b3eb7ae.

@@ -7,7 +7,7 @@ set -euo pipefail
 T=$1; . "$W/code/env.sh"; P=$W/tools/proteins; B=$W/tools/mamba/envs/score/bin; mkdir -p "$P/tax"; cd "$P"
 get() { # URL MD5 FILE
   [ -s "$3" ] || { curl -sSfL --retry 3 -A genome-benchmark -o "$3.part" "$1"; echo "$2  $3.part" | md5sum -c - || { echo "$1 has changed: note the new release and its md5 in this script, once for all runs" >&2; exit 1; }; mv "$3.part" "$3"; }; }
-get https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/uniprot_sprot.fasta.gz 1be1a2a9a44d67f799bac78caa005a10 sprot.fasta.gz   # release 2026_04
+swissprot sprot.fasta.gz
 get https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump_archive/taxdmp_2026-12-01.zip d30b6c125dc9af76cd75830497e0736c taxdmp.zip
 [ -s tax/names.dmp ] || { "$B/python3" -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); [z.extract(n, 'tax.part') for n in ('nodes.dmp', 'merged.dmp', 'names.dmp')]" taxdmp.zip; rm -rf tax; mv tax.part tax; }
 # the copy for conda by NBIS: ProtExcluder 1.2 without paths written into it

@@ -9,7 +9,7 @@
 # These runs are the arms of the plan and take no options of refrain; for trials with options choose another TAG.
 # A genome without any repeat is a result, too: library.fa is empty then.
 # --disturb runs on the genome with its sequences in another order and strand (disturb.py) and brings the results back.
-# A sealed genome is refused unless $W/code/frozen names the same commit: it is written when everything is fixed. Then, too, it gets no runs but those
+# A sealed genome is refused unless $W/code/frozen names the same commit and every file listed there is unchanged (freeze.sh). Then, too, it gets no runs but those
 # of the plan, and every start is noted in $W/refrain/sealed_runs.tsv, so that a run that broke off and was repeated can be told.
 set -euo pipefail
 N=$1; . "$W/code/env.sh"
@@ -38,10 +38,11 @@ for x in "$@"; do [[ ! $x =~ ^--(disturb|holdout|none|shipped)$ ]] || { echo "$x
 if [ $SET != shipped ]; then
   Q=none; [ $SET = none ] || Q=$(awk -F'\t' -v k="$N" '$1 == k {print $2}' "$W/code/orders.tsv"); H=$W/profiles/$Q/profiles.hmm.gz
   [ -n "$Q" ] && [ -s "$H" ] && [ -s "$H.tsv" ] || { echo "no profiles \"$SET\" for $N: $H" >&2; exit 1; }
+  v=$(word "$(dirname "$H")/version"); [ "$v" = "$V" ] || { echo "$H was made by refrain ${v:-of unknown version}, not $V" >&2; [[ $(role "$N") != *sealed ]] || exit 1; }
   M=$(md5sum < "$H" | cut -d' ' -f1); set -- --profiles "$H" "$@"; [ $SET = none ] || SET=holdout:$Q
 fi
 ROLE=$(role "$N"); [ -n "$ROLE" ] || { echo "$N is not in genomes.tsv" >&2; exit 1; }
-if locked "$N"; then echo "$N is sealed, and $W/code/frozen does not name $V: refused" >&2; exit 1; fi
+if locked "$N"; then echo "$N is sealed, and $W/code/frozen does not name $V, or something has changed since: refused" >&2; exit 1; fi
 [[ $ROLE != *sealed ]] || [[ $K =~ ^(holdout|none|shipped)(\.d[0-9]+)?$ ]] || { echo "$N is sealed: only the runs of the plan are made on it, not $K" >&2; exit 1; }
 O=$W/refrain/$N/$K; alone "$O"
 if [ -s "$O/run.tsv" ]; then

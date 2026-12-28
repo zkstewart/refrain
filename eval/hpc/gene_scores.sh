@@ -11,6 +11,7 @@ N=$1; T=$2; TAG=${3:-}; . "$W/code/env.sh"; . "$W/code/arms.sh"; export PATH=$W/
 P="python3 $W/code"; D=$W/genes/$N; O=$W/scores/$N${TAG:+.$TAG}; mkdir -p "$W/scores"; alone "$W/scores/$N"; A=$(mktemp "$W/tmp/arms.XXXXXX"); trap 'rm -f "$A"' EXIT; list_arms > "$A"; right_libraries "$A"
 [ "$(wc -l < "$A")" -gt 1 ] || { echo "no arm of $N is finished" >&2; exit 1; }
 for x in groups.bed genes.tsv tandem.bed; do [ -e "$D/$N.$x" ] || { echo "no $D/$N.$x: gene_groups.py has not finished" >&2; exit 1; }; done
+X=$(code_sum); [ ! -s "$O.code.txt" ] || [ "$(cat "$O.code.txt")" = "$X" ] || { echo "$O.* was begun with other scripts: give another TAG" >&2; exit 1; }; echo "$X" > "$O.code.txt"
 note "$N: $(($(wc -l < "$A") - 1)) arms"; mapfile -t L < <(awk -F'\t' 'NR > 1 {print $1}' "$A"); mapfile -t H < <(awk -F'\t' 'NR > 1 {print $1 "=" $5 "," $3}' "$A")
 if [ -s "$O.hidden.summary.tsv" ]; then same_arms mask "$O.hidden.summary.tsv" "${L[@]}"; else $P/hidden_genes.py "$D/$N.groups.bed" "$O.hidden" "${H[@]}" --tandem "$D/$N.tandem.bed" --genes "$D/$N.genes.tsv" > "$O.hidden.log" || { tail -3 "$O.hidden.log" >&2; exit 1; }; fi
 [ "${PREDICT:-}" != no ] || { note "finished, without gene prediction"; exit 0; }

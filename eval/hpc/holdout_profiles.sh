@@ -48,8 +48,12 @@ fi
 
 [ -e "$S/ready" ] || { echo "run 'holdout_profiles.sh sources' first" >&2; exit 1; }
 O=$(awk -F'\t' -v k="$G" '$1 == k {print $2}' "$W/code/orders.tsv"); O=${O:-$G}; D=$A/$O; alone "$D"        # several genomes share an order
-[ ! -s "$D/profiles.hmm.gz" ] || { echo "$D is finished already"; exit 0; }
-mkdir -p "$D.part/in"; cd "$D.part"; note "profiles without $O, $T threads"
+if [ -s "$D/profiles.hmm.gz" ]; then
+  [ "$(word "$D/version")" = "$V" ] || { echo "$D was made by another version of refrain: move it away and build it again" >&2; exit 1; }
+  echo "$D is finished already"; exit 0
+fi
+[ ! -d "$D.part" ] || [ "$(word "$D.part/started_by")" = "$V" ] || rm -rf "$D.part"
+mkdir -p "$D.part/in"; cd "$D.part"; echo "$V" > started_by; note "profiles without $O, $T threads"
 todo() { [ ! -e "ok.$1" ] || return 1; note "$1"; }        # a run that was cut off goes on where it stopped
 if todo sources; then
   py "$W/code/holdout_sources.py" filter "$S" "$P/tax" "$O" in; cat in/counts.tsv
@@ -86,4 +90,4 @@ round a0 a1 34000; round a1 a2 17000 curated
 py "$W/code/trace_profiles.py" table "$P/tax" in/dfam.fa te.fa members.tsv a2/p.hmm.gz.tsv sequences.tsv $([ "$O" = none ] || echo "$O")
 n=$(($(wc -l < a2/p.hmm.gz.tsv) - 1)); [ "$n" -gt 700 ] || { echo "only $n profiles" >&2; exit 1; }
 mv a2/p.hmm.gz.tsv profiles.hmm.gz.tsv; mv in/left_out.tsv in/counts.tsv .; cat a1/judge.log a2/judge.log > judge.log; gzip -nf left_out.tsv members.tsv
-mv a2/p.hmm.gz profiles.hmm.gz; rm -rf ok.* in first a0 a1 a2 xa1 xa2 te.fa te_dna.fa; rm -rf "$D"; mv "$D.part" "$D"; note "$n profiles without $O"
+echo "$V" > version; mv a2/p.hmm.gz profiles.hmm.gz; rm -rf ok.* started_by in first a0 a1 a2 xa1 xa2 te.fa te_dna.fa; rm -rf "$D"; mv "$D.part" "$D"; note "$n profiles without $O"

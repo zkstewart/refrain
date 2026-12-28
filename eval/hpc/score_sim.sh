@@ -49,4 +49,4 @@ done 3< <(tail -n +2 arms.tsv)
 [ $REF = none ] || empty_libraries
 $P/score_sim.py result .
 [ $REF = none ] || awk -F'\t' -v p="$PAIRS" 'BEGIN {n = split(p, a, ";"); for (i = 1; i <= n; i++) {split(a[i], b, ","); k[b[1], b[2]]}} NR == 1 || ($2, $3) in k' bases/differences.tsv > pairs.tsv
-date -Is > "done"; rm -rf "$O"; cd ..; mv "$O.part" "$O"; cat "$O/reference.txt" "$O/result.tsv"; note finished
+code_sum > code.txt; date -Is > "done"; rm -rf "$O"; cd ..; mv "$O.part" "$O"; cat "$O/reference.txt" "$O/result.tsv"; note finished

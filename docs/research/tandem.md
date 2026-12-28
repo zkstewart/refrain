@@ -350,7 +350,7 @@ GFF3: `satellite_DNA`, `microsatellite`, `minisatellite`, `tandem_repeat`, `rRNA
 
 ## 11. Local methods and limits
 
-- Genome: `/mnt/f/genomes/citrus/sinensis/newhall_t2t_v2/sinensis_newhall_t2tv2.fasta`. TRF, SDUST and scan tests used Chr06 (25,455,166 bp); scan recall used Chr04 (41,564,761 bp).
+- Genome: `DATA/citrus/sinensis/newhall_t2t_v2/sinensis_newhall_t2tv2.fasta`. TRF, SDUST and scan tests used Chr06 (25,455,166 bp); scan recall used Chr04 (41,564,761 bp).
 - Satellite truth: blastn (word 11, E<=1e-10, no DUST, HSP >=60 bp) of library satellites. That is similarity-based, so satellites unlike the library are not in the 99.9% recall figure.
 - Scan: k=8/10/12, max period 2,000, non-overlapping 512 bp blocks, support window min(8, d/50); coverage and recall at >=10% support. On Chr06, 70-75% of scan bases overlapped TRF calls and the scan covered 58-62% of TRF bases. **The missed part was not characterised**; short arrays inside a 512 bp block are the likely cause, so expect the SSR tier and smaller blocks to matter.
 - 9,282 raw TRF records on Chr06 include multi-period duplicates.

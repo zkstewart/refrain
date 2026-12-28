@@ -14,11 +14,17 @@ te() { "${TE[@]}" "$@"; }
 note() { echo "[$(date -Is)] $*"; }
 # alone RESULT: two jobs that make the same result would delete each other's files, so the second one stops
 alone() { exec 8> "$W/tmp/locks/$(printf %s "${1#"$W"/}" | tr / _).lock"; flock -n 8 || { [ $? = 1 ] && echo "another job is at work on $1" >&2 || echo "no lock for $1: does this file system know flock?" >&2; exit 1; }; }
-# Sealed genomes: before $W/code/frozen names the commit of $W/code/refrain.version, nothing that refrain made of them is made or read (lock.py: the same
-# for the scoring programs). word FILE: its first word, comments left out. role KEY. locked KEY: true as long as that holds for this genome.
+# Sealed genomes: nothing that refrain makes of them is made or read before $W/code/frozen (freeze.sh) names the commit of $W/code/refrain.version, and as long
+# as any file differs whose checksum stands there: scripts, profiles, references, gene groups (lock.py: the same for the scoring programs).
+# word FILE: its first word, comments left out. role KEY. locked KEY: true as long as that holds for this genome.
 word() { [ ! -e "$1" ] || awk '!/^#/ && NF {print $1; exit}' "$1"; }
 role() { awk -F'\t' -v k="$1" '$1 == k {print $2}' "$W/code/genomes.tsv"; }
-locked() { local f; [[ $(role "$1") == *sealed ]] || return 1; f=$(word "$W/code/frozen"); [ -z "$f" ] || [ "$f" != "$(word "$W/code/refrain.version")" ]; }
+locked() { local f; [[ $(role "$1") == *sealed ]] || return 1; f=$(word "$W/code/frozen"); [ -z "$f" ] || [ "$f" != "$(word "$W/code/refrain.version")" ] || ! unchanged; }
+unchanged() { [ -z "${UNCHANGED:-}" ] || return 0; grep -E '^[0-9a-f]{64}  ' "$W/code/frozen" | (cd "$W"; sha256sum -c --quiet --strict -) >&2 || { echo "these files are not those of the freeze" >&2; return 1; }; UNCHANGED=1; }
+# code_sum: one checksum over all scripts, kept beside every result
+code_sum() { (cd "$W/code"; find . -maxdepth 1 \( -type f -o -type l \) ! -name frozen ! -name refrain.version | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16); }
+# seeds KEY: with which seeds RepeatModeler2 runs on this genome, settled by its size beforehand
+seeds() { awk -F'\t' -v k="$1" '$1 == k {print $2}' "$W/code/seeds.tsv"; }
 # without_refrain KEY NAME FILE...: ends the script if KEY is locked and NAME is no arm made without refrain, or FILE lies elsewhere than the genome,
 # the references, the runs of RepeatModeler2 and what was made of these
 without_refrain() {
@@ -31,6 +37,13 @@ from_mask() {
   local x; [ -s "$1" ] || return 0; x=$(sed -n '1{s/.*, mask \([0-9a-f]\{32\}\), .*/\1/p;q}' "$1")
   [ -n "$x" ] || { echo "note: $1 does not say from which mask it was made" >&2; return 0; }
   [ "$x" = "$2" ] || { echo "$1 was made from another mask than the one that is there now: move it away and predict again" >&2; exit 1; }; }
+# swissprot FILE: Swiss-Prot 2026_04. When it is no longer the current release, it lies among the previous ones
+swissprot() {
+  [ ! -s "$1" ] || return 0
+  local s=https://ftp.uniprot.org/pub/databases/uniprot m=1be1a2a9a44d67f799bac78caa005a10
+  curl -sSfL --retry 3 -A genome-benchmark -o "$1.part" $s/current_release/knowledgebase/complete/uniprot_sprot.fasta.gz && echo "$m  $1.part" | md5sum -c --quiet - ||
+    { curl -sSfL --retry 5 -A genome-benchmark $s/previous_releases/release-2026_04/knowledgebase/uniprot_sprot-only2026_04.tar.gz | tar -xzO --wildcards '*uniprot_sprot.fasta.gz' > "$1.part"; echo "$m  $1.part" | md5sum -c - || exit 1; }
+  mv "$1.part" "$1"; }
 # column NAME TABLE: its value in the first row
 column() { [ ! -s "$2" ] || awk -F'\t' -v c="$1" 'NR == 1 {for (i = 1; i <= NF; i++) if ($i == c) k = i} NR == 2 && k {print $k}' "$2"; }
 # empty_library FILE: true if it is empty and the run that made it says that there was nothing to find (families in run.tsv of

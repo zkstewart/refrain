@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """holdout_sources.py filter SRC TAXDUMP_DIR ORDER|none OUT   the sources of the built-in profiles without one order of species
-   holdout_sources.py names PEPS CONSENSI TAXDUMP_DIR ORDER OUT.peps OUT.consensi   the same for the two libraries of RepeatClassifier
    holdout_sources.py cds OUT.fa OUT.faa IN.fna.gz...        longest coding sequence of each gene of RefSeq files, and its protein
 
 Left out is every sequence whose species belongs to the order (NCBI taxonomy), every one filed under a larger group
@@ -54,19 +53,6 @@ def filtered(src, tax, order, out):
     with open(out + "/counts.tsv", "w") as o:
         for (s, w), k in sorted(n.items()): print(order, s, w, k, sep="\t", file=o)
     if held and not n["RepeatPeps", "kept"] + n["Dfam", "kept"]: sys.exit("nothing left")
-
-def names(peps, cons, tax, order, opeps, ocons):
-    ptax = lambda h: (re.findall(r"\[([^]]*)\]", h) or [""])[-1:]
-    ctax = lambda h: [x[1:].replace("_", " ") for x in h.split()[1:] if x[0] == "@"]
-    T = Taxa(tax, {s for p, f in ((peps, ptax), (cons, ctax)) for l in open(p) if l[0] == ">" for s in f(l)})
-    held = Held(T, T.order_named(order)); n = collections.Counter()
-    for p, o, f in ((peps, opeps, ptax), (cons, ocons, ctax)):
-        with open(o, "w") as z:
-            for l in open(p):
-                if l[0] == ">": w = [held.why(T.find(s)) for s in f(l) or [""]]; w = next((x for x in w if x), "kept"); n[os.path.basename(o), w] += 1
-                if w == "kept": z.write(l)
-    for k, v in sorted(n.items()): print(order, *k, v, sep="\t")
-
 def cds(fa, faa, *src):
     B = "TCAG"; T = "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"
     C = {a + b + c: T[16 * i + 4 * j + k] for i, a in enumerate(B) for j, b in enumerate(B) for k, c in enumerate(B)}
@@ -81,6 +67,5 @@ def cds(fa, faa, *src):
             print(os.path.basename(p), len(best), "genes", file=sys.stderr)
 
 if sys.argv[1:2] == ["filter"]: filtered(*sys.argv[2:])
-elif sys.argv[1:2] == ["names"]: names(*sys.argv[2:])
 elif sys.argv[1:2] == ["cds"]: cds(*sys.argv[2:])
 else: sys.exit(__doc__)

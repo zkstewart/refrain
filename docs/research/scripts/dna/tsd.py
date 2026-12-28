@@ -1,9 +1,9 @@
 import gzip,collections,math,sys,pickle,os
 import numpy as np
 from math import lgamma,log
-W='/tmp/claude-1000/-home-stewarz2-research-repeat-prediction/d8081c66-85c0-40a5-8458-9f7cf2ed55fb/scratchpad/dna/cit/'
-G='/mnt/f/genomes/citrus/bundaberg/14Q044/14Q044.hap1.fasta'
-O='/mnt/f/genomes/citrus/bundaberg/14Q044/repeats/14Q044.hap1.fasta.out.gz'
+W='WORK/dna/cit/'
+G='DATA/citrus/bundaberg/14Q044/14Q044.hap1.fasta'
+O='DATA/citrus/bundaberg/14Q044/repeats/14Q044.hap1.fasta.out.gz'
 g={};n=None
 for l in open(G):
     if l[0]=='>':

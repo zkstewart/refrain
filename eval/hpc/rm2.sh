@@ -10,6 +10,7 @@ O=$W/rm2/$N.s$S${4:-}; alone "$O"
 if [ "$T" = recheck ]; then [ -e "$O/families.fa" ] && [ -s "$O/RM_work/rm2.log" ] || { echo "no finished run in $O" >&2; exit 1; }; cd "$O/RM_work"
 else
 [ ! -e "$O/families.fa" ] || { echo "$O is finished already"; exit 0; }
+[ -n "${4:-}" ] || [[ " $(seeds "$N") " == *" $S "* ]] || { echo "seeds.tsv does not plan seed $S for $N" >&2; exit 1; }
 [ ! -e "$O/RM_work" ] || { echo "$O holds an unfinished run; look at it first" >&2; exit 1; }
 [ -s "$W/genomes/$N/$N.fa" ] || { echo "no genome $N" >&2; exit 1; }
 mkdir -p "$O/RM_work"; cd "$O/RM_work"; watch_memory "$PWD/memory.txt"
@@ -56,6 +57,8 @@ nothing_found() {
 ltr_ended || { echo "the search for LTR elements failed" >&2; exit 1; }
 rounds_ended || exit 1
 lost=$(lost_models | wc -l); [ "$lost" = 0 ] || { echo "WARNING: Refiner broke down for $lost families, which the library lacks:" >&2; lost_models | awk 'NR <= 10' >&2; }
+few_lost() { [ $((100 * lost)) -le "$1" ] || { echo "$lost families lost beside $1 in the library, more than 1 %: move the run away and repeat it with more memory" >&2; exit 1; }; }
+[ "$T" != recheck ] || few_lost "$(grep -c '^>' "$O/families.fa" || true)"
 [ "$T" != recheck ] || { echo "$O: every step ended, Refiner broke down for $lost families"; exit 0; }
 if [ -s "$F" ]; then
   # version 2.0.9 forgets the LTR families if none of them is redundant
@@ -69,6 +72,7 @@ if [ -n "${f:-}" ]; then
 fi
 # no model may get lost while they are named
 n=$(grep -c '^>' "$F" || true); [ $how = nothing_found ] || [ "$n" = "$(grep -c '^>' "$D/${f:-consensi}.fa")" ] || { echo "RepeatClassifier wrote $n of $(grep -c '^>' "$D/${f:-consensi}.fa") models" >&2; exit 1; }
+few_lost "$n"
 if [ -s "$D/consensi.fa.recon_rscout_only" ]; then
   mkdir -p nostruct; cp "$D/consensi.fa.recon_rscout_only" nostruct/n.fa
   (cd nostruct; te RepeatClassifier -consensi n.fa -threads "$T" > classify.log 2>&1; cp n.fa.classified "$O/nostruct.fa")

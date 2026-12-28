@@ -7,7 +7,7 @@ T=$1; . "$W/code/env.sh"; cd "$W/tools"
 # one that was cut off has no history yet. It is not deleted here, because jobs may be using it
 env_ready() { [ -e "mamba/envs/$1" ] || return 1; [ -s "mamba/envs/$1/conda-meta/history" ] || { echo "the environment $1 is not complete; delete $W/tools/mamba/envs/$1" >&2; exit 1; }; }
 env_ready tetools || micromamba create -y -q -n tetools --override-channels -c conda-forge -c bioconda python=3.10 repeatmodeler=2.0.9 repeatmasker=4.2.6 \
-  ltr_retriever=2.9.0 repeatafterme=0.0.7 genometools-genometools=1.6.4 ninja-nj=1.00 famdb=3.0.0 repeatscout=1.0.7 recon=1.10 cd-hit=4.8.1 trf=4.09.1 h5py pandas
+  ltr_retriever=2.9.0 repeatafterme=0.0.7 genometools-genometools=1.6.4 ninja-nj=1.00 famdb=3.0.0 repeatscout=1.0.7 recon=1.10 cd-hit=4.8.1 trf=4.09.1 mafft=7.526 h5py pandas
 env_ready score || micromamba create -y -q -n score --override-channels -c conda-forge -c bioconda python=3.12.16 numpy=2.5.5 scipy=1.18.1 pandas=3.1.2 \
   mmseqs2=20.ae60e hmmer=3.4 blast=2.17.0 samtools=1.25 bedtools=2.31.1 seqkit=2.14.0 gffread=0.12.9 gffcompare=0.12.10 compleasm=0.2.10 cd-hit=4.8.1 mafft=7.526 miniprot=0.18
 for x in tetools score; do micromamba list -n $x > $x.versions; done

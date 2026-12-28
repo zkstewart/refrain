@@ -136,7 +136,7 @@ Cost: seeds x ~20-50 cells ungapped, then survivors x L x (2w+1). Gap convention
 
 ## 3. (c) RepeatMasker scoring, statistics and engine configuration
 
-Source: installed RepeatMasker (`/home/stewarz2/anaconda3/envs/repeats/share/RepeatMasker`).
+Source: installed RepeatMasker (`ENV/share/RepeatMasker`).
 
 ### 3.1 Matrices `[V]`
 

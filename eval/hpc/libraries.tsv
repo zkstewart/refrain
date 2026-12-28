@@ -1,0 +1,11 @@
+# Published libraries that join Repbase and Dfam in the reference of a genome (references.sh). md5: of the file as fetched. The class words are put into
+# RepeatMasker's by references.py. "upload:": to be put into $W/upload by hand.
+key	url	md5	licence	what
+yeast	https://raw.githubusercontent.com/bergmanlab/yeast-transposons/b5e0d63e1c57effcfa245bad971118b6f432aabc/current/split_full_from_genome.fasta	e0639f71061fd95385bfdd87658ac1fa	CC0-1.0	Ty elements of the Bergman laboratory
+zymoseptoria	https://zenodo.org/api/records/8379981/files/ZymTri_2023.manCurTE.v1_0.fasta/content	cde41c61cd243a606f38c065d3679655	CC-BY-4.0	ZymTri_2023, curated by hand, doi:10.5281/zenodo.8379981
+blumeria	https://raw.githubusercontent.com/qjiangzhao/TransposableElement-identification-alpha/1bea54f5cec725b53150970febeca4c5d1f09322/B_hordei_TE_manually_curated_consensus_library.fasta	0cabd4e9b6754944c2c1c563b4e189b9	none given	curated by hand
+aedes	https://raw.githubusercontent.com/jdaron/aaegTElib/88287b73b8d4cb43558e2ec09bc66e30fa842d15/aaegTElib/aaegTElib.fna	36796d9f4e20d3a28098142c0d62029a	none given	aaegTElib
+maize	https://raw.githubusercontent.com/oushujun/EDTA/1863b320bd4a219ed21249fa1e7a2ed9b0446487/database/maizeTE11082026	4a0fa499efa3323e6a7295e171c43d86	CC0-1.0	Maize TE Consortium, as kept with EDTA
+arabidopsis	https://raw.githubusercontent.com/oushujun/EDTA/1863b320bd4a219ed21249fa1e7a2ed9b0446487/database/athrep.updated.nonredun.fasta	b542ecc1d29d149ddb5d8bba9710e2c6	GPL-3.0	as kept with EDTA
+rice	https://raw.githubusercontent.com/oushujun/EDTA/1863b320bd4a219ed21249fa1e7a2ed9b0446487/database/rice7.0.1.liban	7c0666f3ffc15a51df7b02513c228c93	GPL-3.0	riceTElib 7.0.1, as kept with EDTA; without its second column
+citrus	upload:ref_citrus.fa	94ef80ad355dbe92ec1b1f77deeed051	see doi:10.57745/ZVYEBU	Citrus library v1; the class of each family was added to its name, which matters for names alone

@@ -1,6 +1,6 @@
 import json,glob,collections,re,random
 D=[]
-for f in glob.glob('/tmp/claude-1000/-home-stewarz2-research-repeat-prediction/d8081c66-85c0-40a5-8458-9f7cf2ed55fb/scratchpad/dna/dfam/p_*.json'):
+for f in glob.glob('WORK/dna/dfam/p_*.json'):
     D+=json.load(open(f))['results']
 seen={}
 for r in D: seen[r['accession']]=r

@@ -27,9 +27,7 @@ fi
 [ -s lineage.tsv ] || python3 -I "$W/code/gene_db.py" lineage tax lineage.tsv
 # Swiss-Prot 2026_04; when it is no longer the current release, it lies among the previous ones
 if [ ! -s sprot.core.tsv ]; then
-  S=https://ftp.uniprot.org/pub/databases/uniprot; m=1be1a2a9a44d67f799bac78caa005a10
-  get $S/current_release/knowledgebase/complete/uniprot_sprot.fasta.gz src/sprot.gz $m || {
-    curl -sSfL --retry 5 -A genome-benchmark $S/previous_releases/release-2026_04/knowledgebase/uniprot_sprot-only2026_04.tar.gz | tar -xzO --wildcards '*uniprot_sprot.fasta.gz' > src/sprot.gz; echo "$m  src/sprot.gz" | md5sum -c; }
+  swissprot src/sprot.gz
   python3 -I "$W/code/gene_db.py" swissprot src/sprot.gz tax sprot.fa; python3 -I "$W/code/gene_db.py" core sprot.fa te.hmm sprot.core.tsv "$T"
 fi
 # relatives: OrthoDB 12 in the parts made for BRAKER, one species per genus, 200 species spread over the tree

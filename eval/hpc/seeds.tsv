@@ -1,0 +1,39 @@
+# seeds of RepeatModeler2 for each genome. Genomes of up to 600 Mb get three; larger ones one, because a run takes one to two days there. Settled by size on
+# 28 December 2026, before any run was scored; none is added afterwards.
+yeast	1 2 3
+plasmodium	1 2 3
+zymoseptoria	1 2 3
+puccinia	1 2 3
+briggsae	1 2 3
+medicago	1 2 3
+oyster	1 2 3
+hydra	1
+medaka	1
+zebrafish	1
+xenopus	1
+aedes	1
+maize	1
+mouse	1
+blumeria	1 2 3
+coluzzii	1 2 3
+nematostella	1 2 3
+sorghum	1
+chicken	1
+fly	1 2 3
+worm	1 2 3
+arabidopsis	1 2 3
+rice	1 2 3
+citrus	1 2 3
+human	1
+sim_compact_r1	1
+sim_compact_r1_null	1
+sim_compact_r2	1
+sim_compact_r2_null	1
+sim_plant_r1	1
+sim_plant_r1_null	1
+sim_plant_r2	1
+sim_plant_r2_null	1
+sim_mammal_r1	1
+sim_mammal_r1_null	1
+sim_mammal_r2	1
+sim_mammal_r2_null	1

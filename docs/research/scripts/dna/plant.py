@@ -1,8 +1,8 @@
 import re,collections,sys
-exec(open('/tmp/claude-1000/-home-stewarz2-research-repeat-prediction/d8081c66-85c0-40a5-8458-9f7cf2ed55fb/scratchpad/dna/an.py').read().split("g=collections.defaultdict")[0].split("D=[]")[0])
-src=open('/tmp/claude-1000/-home-stewarz2-research-repeat-prediction/d8081c66-85c0-40a5-8458-9f7cf2ed55fb/scratchpad/dna/an.py').read()
+exec(open('WORK/dna/an.py').read().split("g=collections.defaultdict")[0].split("D=[]")[0])
+src=open('WORK/dna/an.py').read()
 exec("import collections,re\n"+src[src.index("rc=lambda"):src.index("g=collections")]); exec(src[src.index("IU="):src.index("def rep")])
-B='/tmp/claude-1000/-home-stewarz2-research-repeat-prediction/d8081c66-85c0-40a5-8458-9f7cf2ed55fb/scratchpad/dna/src/'
+B='WORK/dna/src/'
 def fa(p):
     n=None
     for l in open(p):
