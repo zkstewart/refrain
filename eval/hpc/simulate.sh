@@ -65,7 +65,9 @@ install() {
   [ -s dl/uniprot_sprot.fasta.gz ] || { curl -sSfL -A genome-benchmark -o dl/uniprot_sprot.fasta.gz.part https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/uniprot_sprot.fasta.gz
     curl -sSfL -A genome-benchmark -o dl/sprot.reldate.txt https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/reldate.txt
     mv dl/uniprot_sprot.fasta.gz.part dl/uniprot_sprot.fasta.gz; }
-  cp "$(ls "$W"/tools/mamba/envs/tetools/share/RepeatMasker/Libraries/RepeatPeps.lib)" dl/RepeatPeps.lib
+  # RepeatMasker 4.2.6 keeps it in FamDB; the order is fixed, as in host_proteins.sh
+  te famdb.py repeat_peps | awk '/^>/ {if (h) print h "\t" s; h = $0; s = ""; next} {s = s $0} END {print h "\t" s}' | LC_ALL=C sort | tr '\t' '\n' > dl/RepeatPeps.lib
+  echo "48e3e1ff1013356f3d5ec84987f9d314  dl/RepeatPeps.lib" | md5sum -c -
   # Repbase holds the ancestors of the simulated families; it is uploaded, not fetched
   [ -d dl/RepBase ] || { mkdir -p dl/RepBase; tar -xzf "$W/upload/RepBase31.11.fasta.tar.gz" -C dl/RepBase --strip-components=1; }
   (cd dl; sha256sum uniprot_sprot.fasta.gz RepeatPeps.lib) > dl/sha256.txt      # Swiss-Prot has no address for a fixed release: keep this file

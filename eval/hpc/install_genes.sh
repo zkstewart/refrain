@@ -11,7 +11,7 @@ get() { # URL FILE MD5
 }
 # AUGUSTUS with the parameters of its species; TRF is not in "score"
 [ -x "$W/tools/mamba/envs/predict/bin/augustus" ] || micromamba create -y -q -n predict --override-channels -c conda-forge -c bioconda augustus=3.5.0 python=3.10
-[ -x "$W/tools/mamba/envs/score/bin/trf" ] || micromamba install -y -q -n score --override-channels -c conda-forge -c bioconda trf=4.09.1
+[ -e "$W/tools/mamba/envs/score/bin/trf" ] || ln -s ../../tetools/bin/trf "$W/tools/mamba/envs/score/bin/trf"
 micromamba list -n predict > "$W/tools/predict.versions"; export PATH=$W/tools/mamba/envs/score/bin:$PATH
 for x in hmmsearch mmseqs miniprot gffcompare dustmasker trf; do command -v $x > /dev/null || { echo "$x is missing in the environment score" >&2; exit 1; }; done
 # transposon profiles of TEsorter 1.5.1; none of them is in refrain
@@ -32,7 +32,21 @@ if [ ! -s sprot.core.tsv ]; then
     curl -sSfL --retry 5 -A genome-benchmark $S/previous_releases/release-2026_04/knowledgebase/uniprot_sprot-only2026_04.tar.gz | tar -xzO --wildcards '*uniprot_sprot.fasta.gz' > src/sprot.gz; echo "$m  src/sprot.gz" | md5sum -c; }
   python3 -I "$W/code/gene_db.py" swissprot src/sprot.gz tax sprot.fa; python3 -I "$W/code/gene_db.py" core sprot.fa te.hmm sprot.core.tsv "$T"
 fi
-# single-copy genes of BUSCO, OrthoDB 12
+# relatives: OrthoDB 12 in the parts made for BRAKER, one species per genus, 200 species spread over the tree
+while read -r p m; do
+  [ ! -s "$p.fa" ] || continue
+  get "https://bioinf.uni-greifswald.de/bioinf/partitioned_odb12/$p.fa.gz" "src/$p.fa.gz" "$m"
+  python3 -I "$W/code/gene_db.py" relatives "src/$p.fa.gz" tax "$p.fa.new" 200; python3 -I "$W/code/gene_db.py" core "$p.fa.new" te.hmm "$p.fa.core.tsv" "$T"
+  mv "$p.fa.new.tsv" "$p.fa.tsv"; mv "$p.fa.new" "$p.fa"; rm "src/$p.fa.gz"
+done <<'L'
+Alveolata 96eb7cbce73db770c0c6b071b4b790a4
+Arthropoda 02c9a5cc4efb9d4d5957f6bd2017a03a
+Fungi df3a892610c115dc1459bea6666809fc
+Metazoa b594d3044921ede2680eb65526dae662
+Vertebrata f91cbc7da91ce64c3c3278357e41e836
+Viridiplantae 34c1f027a1a7b10f225b69fbd5500587
+L
+# single-copy genes of BUSCO, OrthoDB 12; last, because this server is away at times and nothing above needs it
 while read -r l d m; do
   [ ! -s "$l/scores_cutoff" ] || continue
   get "https://busco-data.ezlab.org/v5/data/lineages/$l.$d.tar.gz" "src/$l.tar.gz" "$m"; tar -xzf "src/$l.tar.gz" "$l/hmms" "$l/scores_cutoff" "$l/dataset.cfg"; rm "src/$l.tar.gz"
@@ -54,19 +68,5 @@ nematoda_odb12 2026-05-22 5bd3ef38f87c4c25618aa45361145bca
 poales_odb12 2026-05-22 e01edfe5b0d702f4f7be94b590d0ab97
 saccharomycetes_odb12 2026-05-22 c38b86260df74235ea1a8f6e00266a7e
 tetrapoda_odb12 2026-05-22 d664e05b4b99153b18f8ad8b2916e1e7
-L
-# relatives: OrthoDB 12 in the parts made for BRAKER, one species per genus, 200 species spread over the tree
-while read -r p m; do
-  [ ! -s "$p.fa" ] || continue
-  get "https://bioinf.uni-greifswald.de/bioinf/partitioned_odb12/$p.fa.gz" "src/$p.fa.gz" "$m"
-  python3 -I "$W/code/gene_db.py" relatives "src/$p.fa.gz" tax "$p.fa.new" 200; python3 -I "$W/code/gene_db.py" core "$p.fa.new" te.hmm "$p.fa.core.tsv" "$T"
-  mv "$p.fa.new.tsv" "$p.fa.tsv"; mv "$p.fa.new" "$p.fa"; rm "src/$p.fa.gz"
-done <<'L'
-Alveolata 96eb7cbce73db770c0c6b071b4b790a4
-Arthropoda 02c9a5cc4efb9d4d5957f6bd2017a03a
-Fungi df3a892610c115dc1459bea6666809fc
-Metazoa b594d3044921ede2680eb65526dae662
-Vertebrata f91cbc7da91ce64c3c3278357e41e836
-Viridiplantae 34c1f027a1a7b10f225b69fbd5500587
 L
 ls -la; du -sh .; note "the gene side is ready"
