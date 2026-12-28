@@ -254,7 +254,11 @@ mod tests {
         let mut m = vec![model("three", "Unknown", revcomp(&row(&mut r, 510)), None), model("pair", "LTR/Unknown", row(&mut r, 330), None), model("one", "Unknown", row(&mut r, 170), None),
             model("part", "Unknown", [row(&mut r, 400), other.clone()].concat(), None), model("known", "DNA/hAT", row(&mut r, 510), None), model("other", "Unknown", other, None), model("sat", "Satellite", unit.clone(), Some(170))];
         m.push(Model { ev: Evidence { notes: vec!["unrolled".into()], ..Default::default() }, ..m[2].clone() });
+        // a protein, or whoever gave the library, knows better
+        let gag = Domain { name: "Gag".into(), class: "LTR/Unknown".into(), role: "GAG".into(), s: 0, e: 300, rev: false, bits: 90.0, evalue: 1e-20, cover: 0.9 };
+        m.push(Model { domains: vec![gag], ..m[0].clone() });
+        m.push(Model { ev: Evidence { notes: vec!["given library".into()], ..Default::default() }, ..m[0].clone() });
         assert_eq!(absorb(&mut m, 0.5), 3);
-        assert_eq!(m.iter().map(|m| m.class.as_str()).collect::<Vec<_>>(), ["Satellite", "Satellite", "Unknown", "Unknown", "DNA/hAT", "Unknown", "Satellite", "Satellite"]);
+        assert_eq!(m.iter().map(|m| m.class.as_str()).collect::<Vec<_>>(), ["Satellite", "Satellite", "Unknown", "Unknown", "DNA/hAT", "Unknown", "Satellite", "Satellite", "Unknown", "Unknown"]);
     }
 }

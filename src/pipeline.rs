@@ -65,14 +65,12 @@ fn part_class(was: &str, m: &Model) -> Class {
 /// Families whose consensus joins elements of several classes take the class of the part that most of
 /// their annotated bases belong to, or none if no part prevails. An LTR element known from one or two
 /// copies may also hold a common stretch without domains; what the domains of its rare part say does not
-/// apply to it, so that its class has to come from relatives. In other families such a stretch may be a
-/// solo LTR or the 3' end of a LINE, and only a known element of another class there changes the name.
-/// Returns how many changed.
+/// apply to it, so that its class has to come from relatives. Returns how many changed.
 pub fn name_composites(models: &mut [Model], annots: &[Annot], gc: f64) -> usize {
     let mut span: Vec<Vec<(u32, u32)>> = vec![vec![]; models.len()];
     for a in annots { span[a.model as usize].push((a.ms, a.me)); }
     let order = |c: &str| c.split('/').next().unwrap_or("").to_string();
-    let (mut n, mut parts, mut inner) = (0, vec![], vec![]);
+    let (mut n, mut parts) = (0, vec![]);
     let piece = |m: &Model, class: &str, iv: Iv| Model { id: m.id.clone(), class: class.into(), cons: m.cons[iv.s as usize..iv.e as usize].to_vec(), parts: vec![], domains: vec![], ev: Evidence::default(), period: None };
     for (i, (m, v)) in models.iter_mut().zip(&span).enumerate() {
         if m.class.starts_with("Satellite") { continue; }
@@ -86,42 +84,19 @@ pub fn name_composites(models: &mut [Model], annots: &[Annot], gc: f64) -> usize
             let Some(iv) = protein::unproven(&m.domains, Iv::new(ltr, m.cons.len() as u32 - ltr), m.cons.len(), v, 0.8) else { continue };
             parts.push((i, piece(m, "LTR/Unknown", iv)));
             ("LTR/Unknown".into(), format!("most of its copies match {}-{} only", iv.s, iv.e))
-        } else {
-            // without proteins it was the ends that gave the class
-            let len = m.cons.len() as u32;
-            let end = |s: u32| Domain { name: String::new(), class: m.class.clone(), role: String::new(), s, e: s + 60.min(len), rev: false, bits: 0.0, evalue: 0.0, cover: 1.0 };
-            let told = if m.domains.iter().any(|d| order(&d.class) == order(&m.class)) { m.domains.clone() } else { vec![end(0), end(len.saturating_sub(60))] };
-            if let Some(iv) = protein::unproven(&told, Iv::new(0, len), len as usize, v, 0.6) { inner.push((i, piece(m, "Unknown", iv), iv)); }
-            continue;
-        };
+        } else { continue };
         if new == m.class { continue; }
         m.ev.notes.push(format!("composite: {why}, was {}", m.class));
         m.class = new;
         n += 1;
     }
-    let named = |models: &[Model]| -> Vec<Model> { models.iter().filter(|m| !m.class.ends_with("Unknown")).cloned().collect() };
     if !parts.is_empty() {
         let (at, mut lib): (Vec<usize>, Vec<Model>) = parts.into_iter().unzip();
         let k = lib.len();
-        lib.extend(named(models));
-        relate::transfer(&mut lib[..], &[], gc);
+        lib.extend(models.iter().filter(|m| !m.class.ends_with("Unknown")).cloned());
+        relate::transfer(&mut lib[..], &[], gc, 0.0, 1);
         for (i, p) in at.into_iter().zip(lib.drain(..k)) {
             if p.class != models[i].class { models[i].ev.notes.extend(p.ev.notes); models[i].class = p.class; }
-        }
-    }
-    if !inner.is_empty() {
-        let mut lib: Vec<Model> = inner.iter().map(|x| x.1.clone()).collect();
-        let k = lib.len();
-        lib.extend(named(models));
-        let ask: Vec<bool> = (0..lib.len()).map(|i| i < k).collect();
-        let l = relate::links(&lib, &ask, &ask.iter().map(|x| !x).collect::<Vec<_>>(), gc);
-        for ((i, p, iv), mut v) in inner.into_iter().zip(l) {
-            v.retain(|x| lib[x.b].id != p.id);
-            let m = &mut models[i];
-            let Some((c, b)) = relate::element(&lib, &v).filter(|x| x.0 != m.class) else { continue };
-            m.ev.notes.push(format!("composite: most of its copies match {}-{} only, like {}, was {}", iv.s, iv.e, lib[b].id, m.class));
-            m.class = c;
-            n += 1;
         }
     }
     n
@@ -386,7 +361,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         if let Some((c, from)) = x { let why = format!("ends as {}", models[from].id); models[i].class = c; models[i].ev.notes.push(why); }
     }
     drop(copies);
-    let n = relate::transfer(&mut models, &doubt, gc);
+    let n = relate::transfer(&mut models, &doubt, gc, cfg.min_confidence, 3);
     let e = ltrclass::classify(&mut models);
     log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
     let (mut models, mut out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
@@ -487,30 +462,6 @@ mod tests {
         for _ in 0..60 { x.push(annot(4, 0, 6800)); }
         assert_eq!(name_composites(&mut v, &x, 0.5), 3);
         assert_eq!(v.iter().map(|m| m.class.as_str()).collect::<Vec<_>>(), ["LTR/Gypsy", "DNA/hAT", "LTR/Unknown", "LTR/Copia", "LTR/Copia", "LTR/Gypsy"]);
-    }
-
-    #[test]
-    fn a_common_stretch_is_named_by_its_relatives() {
-        let mut r = Rng(19);
-        let (body, common) = (r.seq(2500), r.seq(600));
-        let dom = Domain { name: "RT".into(), class: "LTR/Gypsy".into(), role: "RT".into(), s: 300, e: 1200, rev: false, bits: 200.0, evalue: 1e-40, cover: 1.0 };
-        let model = |id: &str, class: &str, cons: Vec<u8>, domains: Vec<Domain>| Model { id: id.into(), class: class.into(), cons, parts: vec![], domains, ev: Evidence::default(), period: None };
-        let annot = |model: u32, ms: u32, me: u32| Annot { iv: Iv::new(0, 1), rev: false, model, ms, me, score: 0, div: 0.0, copy: 0, nest: 0 };
-        let mut v = vec![
-            model("a", "LTR/Gypsy", [&body[..], &r.mutate(&common, 0.08, 0.0)].concat(), vec![dom.clone()]),
-            // nothing is known about the common part of this one
-            model("b", "LTR/Gypsy", r.seq(3100), vec![dom]),
-            model("c", "RC/Helitron", common, vec![]),
-        ];
-        let mut x = vec![];
-        for m in 0..2 { x.push(annot(m, 0, 3100)); for i in 0..60 { x.push(annot(m, 2500 + i, 3100)); } }
-        assert_eq!(name_composites(&mut v, &x, 0.5), 1);
-        assert_eq!(v.iter().map(|m| m.class.as_str()).collect::<Vec<_>>(), ["RC/Helitron", "LTR/Gypsy", "RC/Helitron"]);
-        // the same where the ends gave the class
-        v[0].class = "DNA/hAT".into();
-        v[0].domains.clear();
-        for a in x.iter_mut().filter(|a| a.ms > 0) { a.me -= 80; }
-        assert_eq!((name_composites(&mut v, &x, 0.5), &v[0].class[..]), (1, "RC/Helitron"));
     }
 
     #[test]

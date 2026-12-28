@@ -109,7 +109,7 @@ fn name(f: &Finder, mask: &Mask, lib: &[(String, Vec<u8>)], fams: &[Family]) {
     let start: Vec<Model> = lib.iter().map(model).collect();
     let gc = f.g.gc();
     let mut a = start.clone();
-    relate::transfer(&mut a, &[], gc);
+    relate::transfer(&mut a, &[], gc, 0.0, 3);
     let mut b = start.clone();
     let db = protein::Db::bundled();
     b.par_iter_mut().zip(fams).with_max_len(1).filter(|x| ["Unknown", "SINE/Unknown", "LINE/Unknown"].contains(&x.0.class.as_str()) && db.search(&x.0.cons, 1e-3, 1e6).is_empty())
@@ -121,7 +121,7 @@ fn name(f: &Finder, mask: &Mask, lib: &[(String, Vec<u8>)], fams: &[Family]) {
     eprintln!("pooled in {:.1}s", t.elapsed().as_secs_f64());
     for (m, x) in c.iter_mut().zip(&p) { if let Some(x) = x { m.class = x.0.clone(); } }
     let mut d = c.clone();
-    relate::transfer(&mut d, &[], gc);
+    relate::transfer(&mut d, &[], gc, 0.0, 3);
     for i in 0..start.len() { println!("{}\t{}\t{}\t{}\t{}\t{}\t{}", start[i].id, start[i].class, a[i].class, b[i].class, c[i].class, d[i].class, p[i].as_ref().map_or("-", |x| &start[x.1].id)); }
 }
 

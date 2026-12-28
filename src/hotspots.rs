@@ -272,7 +272,7 @@ mod tests {
         b.ev.notes.push("intact=12".into());
         let mut v = vec![a, b];
         overrule(&mut v, 0.5);
-        crate::relate::transfer(&mut v, &[], 0.5);
+        crate::relate::transfer(&mut v, &[], 0.5, 0.0, 1);
         assert!(v[0].cons.len() > 5000);
         assert_eq!(v[0].class, "LTR/Gypsy");
     }
