@@ -31,6 +31,9 @@ table = [l.rstrip("\n").split("\t") for l in open(f"{d}/{K}.genes.tsv")]; h = {x
 P = [(x.split("=", 1)[0], chains(x.split("=", 1)[1])) for x in a.pred]
 use = set(fa.len)
 if a.common: use = set.intersection(*({q for _, q, _ in r} for _, r in P))
+strange = {r[h["sequence"]] for r in table} - set(fa.len)
+if strange: sys.exit(f"{len(strange)} sequences of the gene table are not in the genome, for instance {min(strange)}")
+if len({n for n, _ in P}) < len(P): sys.exit("two predictions have the same name")
 ref = chains(a.genes or gene_file(W, K)); G = []                                           # (id, group, family, sequence, strand, chains)
 for r in table:
     q, s = r[h["sequence"]], r[h["strand"]]; b, e = int(r[h["start"]]), int(r[h["end"]])
