@@ -23,12 +23,14 @@ Evidence, none of it from refrain, RepeatModeler, or a library of repeats:
                  column "near_copies" counts annotated genes only (the same limits, both proteins aligned by half), and gene files leave most
                  transposons out, so such genes are looked for in the genome itself by miniprot ("genome_copies", up to 50)
 A repeat annotation is never asked. If the gene file calls a gene a transposon and no reviewed host protein disagrees, it is unclear.
-In the summary such names are counted for all groups, as a check. Pfam is not used, because refrain's profiles hold it. Writes OUT/KEY.{groups.bed, genes.tsv, tandem.bed, summary.tsv}: coding
-exons (sequence, start, end, gene, group, strand) of the longest transcript per gene, the evidence, tandem repeats in and near coding
-sequence by TRF and low complexity by dustmasker, and counts. Without --genome etc. the files are those of $W.
-The results of all searches stay in OUT/KEY.tables, compressed. --rules sorts the genes anew from these tables after a change of the rules, of
-tamed.tsv or of the names, without any search, writes the files again and tells what changed; it refuses another genome or other gene
-models. The checksum of the rules stands in the summary. mmseqs keeps to $MEM (100G); $KEEP keeps the work folder."""
+In the summary such names are counted for all groups, as a check. Pfam is not used, because refrain's profiles hold it.
+Writes OUT/KEY.{groups.bed, genes.tsv, tandem.bed, summary.tsv}: coding exons (sequence, start, end, gene, group, strand) of the longest
+transcript per gene, the evidence, tandem repeats in and near coding sequence by TRF and low complexity by dustmasker, and counts.
+Without --genome etc. the files are those of $W.
+The results of all searches stay in OUT/KEY.tables, compressed, about 2.5 KB a gene (15 MB for yeast, some 100 MB for a large genome).
+--rules sorts the genes anew from these tables after a change of the rules in this file or of tamed.tsv, without any search, writes the
+files again and tells what changed; it refuses another genome or other gene models. The checksum of the rules stands in the summary.
+mmseqs keeps to $MEM (100G); $KEEP keeps the work folder."""
 import argparse, collections, concurrent.futures, gzip, hashlib, os, re, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from gene_models import WEAK, Fasta, best_core, core_rows, gene_file, genes, check, hmmsearch, text
