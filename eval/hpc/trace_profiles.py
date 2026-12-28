@@ -20,7 +20,7 @@ def table(tax, dfam, te, members, prof, out, order=None):
     M = collections.defaultdict(list)
     for p, i in rows(members):
         i = re.sub(r"/\d+-\d+$", "", i)
-        s = sp.get(i) or sp.get(re.sub(r"\.\d+$", "", i)) or ("Citrus" if re.match(r"[A-Z]{3,6}_", i) else None)
+        s = sp.get(i) or sp.get(re.sub(r"\.\d+$", "", i)) or ("Citrus" if re.search(r"^[A-Za-z]+_.*_(D[TH][A-Z]|RL[CG]|RIX|EVE)", i) else None)
         if s is None: sys.exit(f"{p}: where does {i} come from?")
         M[p].append(s)
     T = Taxa(tax, {s for v in M.values() for s in v}); held = Held(T, T.order_named(order)) if order else None; memo = {}
