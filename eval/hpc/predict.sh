@@ -8,7 +8,6 @@ set -euo pipefail
 K=$1; N=$2; F=$3; T=$4; . "$W/code/env.sh"; H=${CODE:-$W/code}; P=${AUG:-$W/tools/mamba/envs/predict}; O=${OUT:-$W/genes/$K/predict}
 S=$(awk -F'\t' -v k="$K" '$1==k{print $6}' "$H/gene_sets.tsv"); [ -n "$S" ] && [ "$S" != - ] || { echo "AUGUSTUS has no parameters near $K" >&2; exit 1; }
 mkdir -p "$O"; C=$O/$N.work; export AUGUSTUS_CONFIG_PATH=$P/config PATH=$P/bin:$PATH LC_ALL=C
-[ ! -s "$O/$N.gtf" ] || [ -s "$O/$N.hints.gtf" ] || [ ! -s "$O/hints.gff" ] || echo "only the run with hints is missing"
 rm -rf "$C"; mkdir -p "$C"; note "$K with mask $N, parameters $S, $T threads"
 python3 -I - "$F" "$C" "$O/hints.gff" "${PIECE:-4000000}" "${OVERLAP:-1000000}" <<'PY'
 # pieces: sequences longer than PIECE are cut with an overlap, short ones gathered; hints go to the piece they lie in
