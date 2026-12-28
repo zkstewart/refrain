@@ -102,6 +102,7 @@ def main():
             for n in train: T[n].sort()
             for n, b, e in low:
                 if e - b >= 30 and sum(max(0, min(e, z) - max(b, y)) for y, z in T[n] if y < e and z > b) < .5 * (e - b): print(n, b, e, "soft", "Unknown", "+", 0, 0, 0, 1, e - b, ".", sep="\t", file=o); n_te += 1
+    if not n_te or not nt: sys.exit(f"{a.out}: {n_te} repeats and {nt} tandem repeats in the training sequences; without them the model would learn real transposons as background")
     if a.rm:
         h = collections.Counter()
         with gzip.open(a.rm, "rt") as f:

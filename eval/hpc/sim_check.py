@@ -10,7 +10,7 @@ Does a simulated genome hold what it should? Everything is measured from the fil
                 the background without transposons this must be near zero, since many simulators copy real sequence,
                 which holds repeats nobody annotated.
 Needs blastn in PATH for --self. Prints one block per check; a line beginning with "WARNING" is a failed expectation."""
-import argparse, collections, math, os, re, subprocess, sys, tempfile, zlib
+import argparse, bisect, collections, os, re, subprocess, sys, tempfile
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from references import fasta
@@ -34,7 +34,7 @@ def kmers(e, k):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("genome"); p.add_argument("--truth"); p.add_argument("--bed"); p.add_argument("--real"); p.add_argument("--lib")
-    p.add_argument("--self", action="store_true"); p.add_argument("--exclude", help="BED of places left out of the self comparison, such as the host genes, whose families really are repeated"); p.add_argument("--sample", type=float, default=5, help="Mb of the genome used in the self comparison")
+    p.add_argument("--self", action="store_true"); p.add_argument("--exclude", help="BED of places left out of the self comparison: the exons of the host genes, whose families really are repeated. Not the introns, which hold background like the rest"); p.add_argument("--sample", type=float, default=5, help="Mb of the genome used in the self comparison")
     p.add_argument("--threads", default="4"); a = p.parse_args()
     G = {n: s for n, s in fasta(a.genome)}; L = sum(map(len, G.values()))
     e = np.concatenate([code(s) for s in G.values()])
@@ -119,8 +119,10 @@ def main():
                 for l in open(a.exclude):
                     t = l.split("\t")
                     if len(t) >= 3 and t[1].isdigit(): skip[t[0]].append((int(t[1]), int(t[2])))
+            for v in skip.values(): v.sort()
+            wide = max((y - x for v in skip.values() for x, y in v), default=0)
             def hidden(q, b, e):                   # left out when more than half of the match lies in such a place
-                return sum(max(0, min(e, y) - max(b, x)) for x, y in skip.get(q, ())) > .5 * (e - b)
+                v = skip.get(q, []); return sum(max(0, min(e, y) - max(b, x)) for x, y in v[bisect.bisect_left(v, (b - wide, 0)):bisect.bisect_left(v, (e, 0))]) > .5 * (e - b)
             iv = collections.defaultdict(list); pairs = 0; left = 0
             for l in r.splitlines():
                 q, qs, qe, s, ss, se, pid, ln = l.split("\t"); qs, qe, ss, se, ln = int(qs), int(qe), int(ss), int(se), int(ln)
@@ -135,11 +137,12 @@ def main():
                     x = max(x, last)
                     if y > x:
                         u += y - x; last = max(last, y)
-                        z = part[q][x:y].encode()                 # tandem and low complexity sequence compresses well
-                        if len(zlib.compress(z, 6)) < len(z) / 2: low += y - x
+                        z = part[q][x:y]                          # tandem and low complexity sequence has few different words
+                        v_ = [len({z[i + j:i + j + 6] for j in range(195)}) for i in range(0, max(1, len(z) - 199), 200)] if len(z) >= 200 else [len({z[j:j + 6] for j in range(len(z) - 5)}) * 195 / max(1, len(z) - 5)]
+                        if sum(v_) < .85 * 195 * len(v_): low += y - x
             s = sum(map(len, part.values()))
             print(f"-- self comparison of {s / 1e6:.1f} Mb against the whole sequence: {pairs} matches of at least 100 bp at 80 %, covering {u / 1e3:.1f} kb "
-                  f"({100 * u / s:.3f}% of the sample, {100 * low / max(1, u):.0f}% of it low complexity); {left} matches left out as host genes"
+                  f"({100 * u / s:.3f}% of the sample, {100 * low / max(1, u):.0f}% of it low complexity); {left} matches left out as exons of host genes"
                   + ("" if u < .005 * s else "   WARNING: repeated sequence in what should hold none"))
 
 
