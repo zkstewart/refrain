@@ -23,7 +23,7 @@ both would otherwise count as "nothing hidden". The coding sequence must be the 
 $W/genomes/KEY/KEY.fa if it is there): a mask of another assembly or strand would give a plausible number."""
 import argparse, collections, itertools, os, sys, zlib
 import numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import Fasta, annotation, fasta, op
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import Fasta, annotation, fasta, op; from lock import guard
 VIEWS = ("every", "named", "outside"); GROUPS = [("1", "1 universal single-copy"), ("2", "2 large families"), ("3", "3 other with relatives"), ("123", "1-3 host genes"), ("4", "4 unclear"), ("1234", "1-4 all but transposon genes"), ("5", "5 transposon genes")]
 p = argparse.ArgumentParser(); p.add_argument("groups"); p.add_argument("out"); p.add_argument("masks", nargs="+"); p.add_argument("--tandem"); p.add_argument("--common", action="store_true"); p.add_argument("--genes"); p.add_argument("--genome"); p.add_argument("--boot", type=int, default=2000); p.add_argument("--role", choices=("sealed", "open", "control", "seen"))
 a = p.parse_args(); key = os.path.basename(a.groups).split(".")[0]
@@ -46,6 +46,7 @@ tan = collections.defaultdict(list)
 if a.tandem:
     for l in open(a.tandem): q, b, e = l.split("\t")[:3]; tan[q].append((int(b), int(e)))
 M = [(m.split("=", 1)[0], *(m.split("=", 1)[1].split(",") + [None])[:2]) for m in a.masks]
+guard([x for m in M for x in m[1:]], key, [m[0] for m in M])
 if len({m[0] for m in M}) < len(M): sys.exit("two masks have the same name")
 if not gene: sys.exit(a.groups + " holds no genes")
 E = [(q, b, e, i) for q in ex for b, e, i in ex[q]]; at = collections.defaultdict(list)

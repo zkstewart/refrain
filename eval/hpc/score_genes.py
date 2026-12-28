@@ -29,7 +29,7 @@ A prediction of predict.sh that carries another name here than its mask, or that
 import argparse, collections, itertools, os, re, shutil, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from gene_models import Fasta, Gene, core_domains, gene_file, match, over_blocks, transcripts
+from gene_models import Fasta, Gene, core_domains, gene_file, match, over_blocks, transcripts; from lock import guard
 p = argparse.ArgumentParser(); p.add_argument("key"); p.add_argument("out"); p.add_argument("pred", nargs="*"); p.add_argument("--qualify", nargs="?", const=""); [p.add_argument("--" + x) for x in ("genome", "genes", "groups", "hmm")]; p.add_argument("--threads", type=int, default=4); p.add_argument("--common", action="store_true"); p.add_argument("--boot", type=int, default=2000)
 a = p.parse_args(); W = os.environ.get("W", "."); K = a.key
 if a.qualify is not None:
@@ -39,6 +39,7 @@ if a.qualify is not None:
         l = open(x.split("=", 1)[1]).readline()
         if not l.startswith(f"# {K} none ") or " 0.00 % in lower case" not in l: sys.exit(f"{x}: not made by predict.sh from the unmasked genome: {l.strip()}")
 if not a.pred: sys.exit("no predictions")
+guard([x.split("=", 1)[1] for x in a.pred], K, [x.split("=", 1)[0] for x in a.pred])
 if os.path.exists(a.out + ".scores.tsv"): sys.exit(a.out + ".scores.tsv is there already")
 os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 fa = Fasta(a.genome or f"{W}/genomes/{K}/{K}.fa"); kinds = set()

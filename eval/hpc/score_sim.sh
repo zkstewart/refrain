@@ -16,11 +16,11 @@ set -euo pipefail
 N=$1; T=$2; TAG=${3:-}; . "$W/code/env.sh"; . "$W/code/arms.sh"; export PATH=$W/tools/mamba/envs/score/bin:$PATH LC_ALL=C TMPDIR=${TMPDIR:-$W/tmp}
 P="python3 $W/code"; O=$W/score/$N${TAG:+.$TAG}; K=$W/score/cache/$N; D=$W/genomes/$N; G=$D/$N.fa; REF=truth; [[ $N != *_null ]] || REF=none
 [[ $ROLE == sim_* ]] || { echo "$N is not simulated: score.sh" >&2; exit 1; }
-[ ! -s "$O/done" ] || { echo "$O is finished already"; exit 0; }
+alone "$K"; finished "$O"       # one job per genome, whatever its TAG: they share the cache
 [ -s "$D/source.tsv" ] || { echo "simulate.sh has not finished $N" >&2; exit 1; }      # written last
 [ -e "$D/t.arrays.bed" ] || { echo "no $D/t.arrays.bed: run simulate.sh for this genome again, which adds it" >&2; exit 1; }
 HOSTS=$D/t.hosts.tsv; [ -s "$HOSTS" ] || { HOSTS=${N#sim_}; HOSTS=$W/sim/gen/${HOSTS%_null}; HOSTS=${HOSTS/_r/.r}.genes.tsv; }
-rm -rf "$O.part"; mkdir -p "$O.part" "$K/families" "$K/quality"; cd "$O.part"; list_arms > arms.tsv; [ "$(wc -l < arms.tsv)" -gt 1 ] || { echo "no arm of $N is finished" >&2; exit 1; }
+rm -rf "$O.part"; mkdir -p "$O.part" "$K/families" "$K/quality"; cd "$O.part"; list_arms > arms.tsv; right_libraries arms.tsv; [ "$(wc -l < arms.tsv)" -gt 1 ] || { echo "no arm of $N is finished" >&2; exit 1; }
 note "$N: $(($(wc -l < arms.tsv) - 1)) arms, $T threads on $(hostname)"; cat arms.tsv; $P/score_sim.py inputs "$N" "$HOSTS" .
 if [ $REF = none ]; then echo "none: a genome without transposons" > reference.txt
 else echo "truth: $(wc -l < truth.out) copies of $(grep -c '>' "$D/t.lib.fasta") families" > reference.txt; printf 'truth\tmask\ttruth.out\t-\t-\t-\n' >> arms.tsv; fi

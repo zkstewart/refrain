@@ -13,7 +13,7 @@
 set -euo pipefail
 L=$(realpath "$1"); N=$2; O=$3; T=$4; HOW=${5:-repaired}; . "$W/code/env.sh"; B=$W/tools/mamba/envs/score/bin; P=$W/tools/proteins
 [[ $HOW = repaired || $HOW = published ]] || { echo "published, or nothing" >&2; exit 1; }
-mkdir -p "$(dirname "$O")"; O=$(realpath "$O"); alone "$O"
+without_refrain "$N" rm2.s1.clean "$L"; mkdir -p "$(dirname "$O")"; O=$(realpath "$O"); alone "$O"
 if [ -e "$O.tsv" ]; then
   [ "$(column protexcluder "$O.tsv")" = "$HOW" ] && [ "$(column library_md5 "$O.tsv")" = "$(md5sum < "$L" | cut -d' ' -f1)" ] || { echo "$O was made from another library or with the other ProtExcluder" >&2; exit 1; }
   echo "$O is finished already"; exit 0

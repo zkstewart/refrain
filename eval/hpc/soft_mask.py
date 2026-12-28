@@ -3,8 +3,8 @@
 without simple, low-complexity and tandem repeats (--all: with them). RepeatMasker hides microsatellites whatever its library
 is, and gene finders heed that as much as transposons; with these masks the libraries can be compared without it."""
 import gzip, os, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import annotation, fasta
-g, an, out = sys.argv[1:4]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import annotation, fasta; from lock import guard
+g, an, out = sys.argv[1:4]; guard([g, an])
 if os.path.exists(out): sys.exit(out + " is there already")
 R = annotation(an, "--all" in sys.argv); n = low = 0
 if not R: sys.exit("no rows")

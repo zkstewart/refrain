@@ -9,10 +9,9 @@
 # These runs are the arms of the plan and take no options of refrain; for trials with options choose another TAG.
 # A genome without any repeat is a result, too: library.fa is empty then.
 # --disturb runs on the genome with its sequences in another order and strand (disturb.py) and brings the results back.
-# A sealed genome is refused unless $W/code/frozen names the same commit: it is written when everything is fixed.
+# A sealed genome is refused unless $W/code/frozen names the same commit: it is written when everything is fixed. Then, too, it gets no runs but those of the plan.
 set -euo pipefail
 N=$1; . "$W/code/env.sh"
-word() { [ ! -e "$1" ] || awk '!/^#/ && NF {print $1; exit}' "$1"; }
 V=$(word "$W/code/refrain.version"); [[ $V =~ ^[0-9a-f]{40}$ ]] || { echo "$W/code/refrain.version must give a whole commit of 40 digits" >&2; exit 1; }
 BIN=$W/tools/refrain-$V/refrain; PY=$W/tools/mamba/envs/score/bin/python3
 build() (   # in a shell of its own, which gives the lock back however it ends
@@ -40,8 +39,9 @@ if [ $SET != shipped ]; then
   [ -n "$Q" ] && [ -s "$H" ] && [ -s "$H.tsv" ] || { echo "no profiles \"$SET\" for $N: $H" >&2; exit 1; }
   M=$(md5sum < "$H" | cut -d' ' -f1); set -- --profiles "$H" "$@"; [ $SET = none ] || SET=holdout:$Q
 fi
-ROLE=$(awk -F'\t' -v k="$N" '$1 == k {print $2}' "$W/code/genomes.tsv"); [ -n "$ROLE" ] || { echo "$N is not in genomes.tsv" >&2; exit 1; }
-if [[ $ROLE == *sealed ]] && [ "$(word "$W/code/frozen")" != "$V" ]; then echo "$N is sealed, and $W/code/frozen does not name $V: refused" >&2; exit 1; fi
+ROLE=$(role "$N"); [ -n "$ROLE" ] || { echo "$N is not in genomes.tsv" >&2; exit 1; }
+if locked "$N"; then echo "$N is sealed, and $W/code/frozen does not name $V: refused" >&2; exit 1; fi
+[[ $ROLE != *sealed ]] || [[ $K =~ ^(holdout|none|shipped)(\.d[0-9]+)?$ ]] || { echo "$N is sealed: only the runs of the plan are made on it, not $K" >&2; exit 1; }
 O=$W/refrain/$N/$K; alone "$O"
 if [ -s "$O/run.tsv" ]; then
   [ "$(tail -1 "$O/run.tsv" | cut -f3,5,6,7)" = "$V"$'\t'"${X:--}"$'\t'"${*:--}"$'\t'"$M" ] || { echo "$O was made by another version or with other options" >&2; exit 1; }

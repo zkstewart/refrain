@@ -7,7 +7,7 @@
 # (-noint, made for this, joins simple repeats that overlap in another way: 238 of 145,629 masked bases differ in yeast.)
 set -euo pipefail
 N=$1; L=$2; K=$3; T=$4; X=${5:-}; . "$W/code/env.sh"
-G=$W/genomes/$N/$N.fa; O=$W/mask/$N/$K; alone "$O"
+without_refrain "$N" "$K" "$L"; G=$W/genomes/$N/$N.fa; O=$W/mask/$N/$K; alone "$O"
 if [ -s "$O/$N.fa.out.gz" ]; then cmp "$L" "$O/lib.fa" >&2 || { echo "$O was made with another library" >&2; exit 1; }; echo "$O is finished already"; exit 0; fi
 [ -s "$G" ] || { echo "no genome $N" >&2; exit 1; }; Q=lib.fa; if empty_library "$L"; then Q=none.fa; fi
 rm -rf "$O.part"; mkdir -p "$O.part"; cp "$L" "$O.part/lib.fa"; cd "$O.part"; watch_memory "$PWD/memory.txt"

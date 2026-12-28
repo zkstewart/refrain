@@ -6,7 +6,7 @@
 # Works on the libraries of both tools; an empty one stays empty. Even "none" can change a name now and then: RepeatModeler turns some models round after naming them, and RepeatClassifier does not judge both strands alike.
 set -euo pipefail
 L=$(realpath "$1"); G=$2; O=$3; T=$4; . "$W/code/env.sh"; P=$W/tools/proteins; B=$W/tools/mamba/envs/score/bin; M=$W/tools/mamba/envs/tetools
-mkdir -p "$(dirname "$O")"; O=$(realpath "$O"); alone "$O"; [ ! -e "$O" ] || { echo "$O is finished already"; exit 0; }
+"$B/python3" "$W/code/lock.py" "$L"; mkdir -p "$(dirname "$O")"; O=$(realpath "$O"); alone "$O"; [ ! -e "$O" ] || { echo "$O is finished already"; exit 0; }
 if empty_library "$L"; then : > "$O"; note "$L is empty: nothing to name"; exit 0; fi
 Q=$(awk -F'\t' -v k="$G" '$1 == k {print $2}' "$W/code/orders.tsv"); Q=${Q:-$G}; C=$W/tools/classifier/$Q
 # RepeatClassifier takes the libraries beside itself before any other

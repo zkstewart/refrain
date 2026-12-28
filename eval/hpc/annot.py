@@ -5,8 +5,10 @@ end-exclusive. A row is "interspersed" if a model of the library made it, and "s
 simple repeats, low complexity or single tandem arrays did. That rule looks at who made the row and not at the class
 written on it, so it is the same for every arm. Rows overlap; at each base the row with the best score counts, among
 interspersed rows first. The class plays no part in that either."""
-import gzip, os, re
+import gzip, os, re, sys
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lock import guard
 
 GROUPS = ["none", "LTR/Copia", "LTR/Gypsy", "LTR/other", "Pararetrovirus", "LINE", "PLE", "SINE", "DNA/hAT", "DNA/MULE", "DNA/CACTA", "DNA/PIF",
           "DNA/TcMar", "DNA/other", "Helitron", "Satellite", "Unknown", "RNA", "Simple"]
@@ -57,7 +59,7 @@ def fasta(p):
 
 def library(p):
     """name without class -> (class, sequence)"""
-    L = {}
+    L = {}; guard([p])
     for n, _, s in fasta(p):
         a, _, c = n.partition("#")
         if a in L: raise SystemExit(f"{p}: {a} is there twice")
@@ -93,7 +95,7 @@ class Genome:
 class Rows:
     """annotation of one arm, sorted by position"""
     def __init__(self, path, G, lib=None, cmap=None):
-        gff = ".gff" in os.path.basename(path); R = []; ni, ci = {}, {}; self.skipped = 0; own = set(lib) if lib else None; strange = 0
+        guard([path]); gff = ".gff" in os.path.basename(path); R = []; ni, ci = {}, {}; self.skipped = 0; own = set(lib) if lib else None; strange = 0
         with op(path) as f:
             for l in f:
                 if gff:

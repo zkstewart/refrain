@@ -2,7 +2,7 @@
 """test_genes.py [TE.hmm]: hidden_genes.py, score_genes.py and their intervals on made-up genomes whose answer is known. Takes a few seconds; wants
 numpy, and for the transposon genes hmmsearch and the profiles of install_genes.sh ($W/genes/db/te.hmm). Ends with an error if
 anything differs. gene_groups.py is not tested here: it needs real proteins."""
-import os, random, subprocess, sys, tempfile
+import os, random, shutil, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); from gene_models import over_blocks
 R = random.Random(11); bad = []; hmm = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None; rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
@@ -49,7 +49,7 @@ def hidden(S, G):
     same("main row of a control", {(z["group"], z["view"], z["main"]) for z in r + table("h.pairs.tsv") if z["main"] != "-"}, {("1-4 all but transposon genes", "outside", "main"), ("1-3 host genes", "outside", "beside")})
     with open("turned.fa", "w") as o: o.writelines(l if l[0] == ">" else l.rstrip("\n").translate(str.maketrans("ACGTacgt", "TGCAtgca"))[::-1] + "\n" for l in open("y.fa"))
     run("hidden_genes.py", a[0], "h3", "x=turned.fa", *a[4:], ok=False)
-    os.makedirs("o", exist_ok=True); os.replace("grp/yeast.groups.bed", "o/unknown.groups.bed"); b = ("o/unknown.groups.bed", "h2", *a[2:]); run("hidden_genes.py", *b, ok=False); run("hidden_genes.py", *b, "--role", "sealed")
+    os.makedirs("o", exist_ok=True); shutil.copy("grp/yeast.groups.bed", "o/unknown.groups.bed"); b = ("o/unknown.groups.bed", "h2", *a[2:]); run("hidden_genes.py", *b, ok=False); run("hidden_genes.py", *b, "--role", "sealed")
     same("main row of the others", {(z["group"], z["main"]) for z in table("h2.summary.tsv") if z["main"] != "-"}, {("1-3 host genes", "main"), ("1-4 all but transposon genes", "beside")})
 
 def scores(S, G):

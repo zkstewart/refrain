@@ -12,26 +12,27 @@
 # refrain's own annotation and against RepeatMasker with refrain's library, both from the hold-out run. pairs.txt keeps them.
 # A genome without a curated library (arms.sh lists them; REFERENCE=none for another) gets what needs none: masked bases, library
 # quality, time, and the judging of what only one arm or both report. reference.txt says in its first word whether there was one.
-# Simulated genomes have a truth of their own: score_sim.sh. Wants install_score.sh, and gene_groups.py for coding sequence as control.
+# Simulated genomes have a truth of their own: score_sim.sh. Wants install_score.sh, and gene_groups.py for coding sequence as control (GENES=FILE, or GENES=- for none).
 set -euo pipefail
 N=$1; T=$2; TAG=${3:-}; LOCI=${4:-200}; . "$W/code/env.sh"; . "$W/code/arms.sh"; export PATH=$W/tools/mamba/envs/score/bin:$PATH LC_ALL=C TMPDIR=${TMPDIR:-$W/tmp}
 P="python3 $W/code"; O=$W/score/$N${TAG:+.$TAG}; K=$W/score/cache/$N; EV=$W/tools/evidence; G=$W/genomes/$N/$N.fa
 [[ $ROLE != sim_* ]] || { echo "$N is simulated: score_sim.sh" >&2; exit 1; }
-[ ! -s "$O/done" ] || { echo "$O is finished already"; exit 0; }
+alone "$K"; finished "$O"       # one job per genome, whatever its TAG: they share the cache
 [ -s "$EV/host.dmnd" ] || { echo "install_score.sh has not run" >&2; exit 1; }
+# the judge asks for coding sequence, so its answers would change without a word if the gene groups were missing
+GENES=${GENES:-$W/genes/$N/$N.groups.bed}; [ "$GENES" = - ] || [ -s "$GENES" ] || { echo "no $GENES: gene_groups.py has not finished (GENES=FILE for other coding sequence, GENES=- for none)" >&2; exit 1; }
 REF=curated
 if [ ! -s "$M/curated/$N.fa.out.gz" ]; then
   [ "${REFERENCE:-}" = none ] || [[ $NOREF == *" $N "* ]] || { echo "no reference mask in $M/curated; if none can exist, say REFERENCE=none" >&2; exit 1; }
   REF=none
 fi
-rm -rf "$O.part"; mkdir -p "$O.part" "$K"; cd "$O.part"; list_arms > arms.tsv; [ "$(wc -l < arms.tsv)" -gt 1 ] || { echo "no arm of $N is finished" >&2; exit 1; }
+rm -rf "$O.part"; mkdir -p "$O.part" "$K"; cd "$O.part"; list_arms > arms.tsv; right_libraries arms.tsv; [ "$(wc -l < arms.tsv)" -gt 1 ] || { echo "no arm of $N is finished" >&2; exit 1; }
 if [ $REF = none ]; then echo "none: no curated library of $N exists. No sensitivity, no precision against a reference, no families, no names." > reference.txt
 else echo "curated: $(grep -c '>' "$M/curated/lib.fa") models, $(grep -v '>' "$M/curated/lib.fa" | tr -d '\n' | wc -c) bases" > reference.txt; fi
 note "$N: $(($(wc -l < arms.tsv) - 1)) arms, $T threads on $(hostname)"; cat arms.tsv
 [ -s "$K/tandem.bed" ] || $P/tandem.py "$G" "$K" "$K/tandem.bed" "$T"
 note bases; $P/bases.py "$G" "$K" arms.tsv "$K/tandem.bed" bases "$T" --reference $REF
 
-GENES=$W/genes/$N/$N.groups.bed; [ -s "$GENES" ] || GENES=$W/genomes/$N/genes.gz; [ -s "$GENES" ] || GENES=-
 PAIRS=${PAIRS:-$(default_pairs arms.tsv)}; echo "$PAIRS" > pairs.txt
 if [ -n "$PAIRS" ]; then
   note "disputed sequence: $PAIRS, coding sequence from $GENES"
@@ -44,7 +45,7 @@ fi
 tail -n +2 arms.tsv | while IFS=$'\t' read -r n kind ann lib _ _; do
   [ "$lib" != - ] || { echo "library of $n is empty"; printf '%s\tmodels\t0\n' "$n" >> quality.long; continue; }
   if [ "$kind" = refrain ]; then
-    twin=; for d in "$M"/*/; do [ ! -s "$d/$N.fa.out.gz" ] || ! cmp -s "$d/lib.fa" "$lib" || twin=$(basename "$d"); done
+    twin=; while IFS=$'\t' read -r m k _ l _ _; do [ "$k" != mask ] || [ "$l" = - ] || ! cmp -s "$l" "$lib" || twin=${twin:-$m}; done < arms.tsv      # an arm that is in the tables, not any mask
     [ -z "$twin" ] || { echo "library of $n is measured as $twin"; continue; }
   fi
   # kept results count only for the same input and the same programs

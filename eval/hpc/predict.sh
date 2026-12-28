@@ -5,11 +5,14 @@
 # GALBA. The hints (protein_hints.sh) are made once from the unmasked genome and serve all masks. NAME "none" with the genome
 # itself shows what happens without any mask; a genome with lower case is refused under that name, and one without under any other.
 # Without hints.gff it stops, as the run with hints would be missing without a word; HINTS=no goes on without them.
+# The first line of each result names the mask by its md5: a result made from another file of the same name is refused, here and by gene_scores.sh.
 # Long sequences are cut into overlapping pieces and joined by AUGUSTUS' own script. The work folder NAME.work holds 1.5 times the
 # genome while it runs; masks of one genome can run side by side, one job per NAME.
 set -euo pipefail
 K=$1; N=$2; F=$3; T=$4; . "$W/code/env.sh"; H=${CODE:-$W/code}; P=${AUG:-$W/tools/mamba/envs/predict}; O=${OUT:-$W/genes/$K/predict}
 S=$(awk -F'\t' -v k="$K" '$1==k{print $6}' "$H/gene_sets.tsv"); [ -n "$S" ] && [ "$S" != - ] || { echo "AUGUSTUS has no parameters near $K" >&2; exit 1; }
+without_refrain "$K" "$N" "$F"; [ -s "$F" ] || { echo "no $F" >&2; exit 1; }; Q=$(md5sum < "$F" | cut -c1-32)
+from_mask "$O/$N.gtf" "$Q"; from_mask "$O/$N.hints.gtf" "$Q"
 mkdir -p "$O"; C=$O/$N.work; [ "${HINTS:-}" = no ] || [ -s "$O/hints.gff" ] || { echo "no $O/hints.gff: protein_hints.sh comes first" >&2; exit 1; }
 [ ! -s "$O/$N.gtf" ] || { [ ! -s "$O/$N.hints.gtf" ] && [ "${HINTS:-}" != no ]; } || { echo "$O/$N.gtf is there already"; exit 0; }
 export AUGUSTUS_CONFIG_PATH=$P/config PATH=$P/bin:$PATH LC_ALL=C
@@ -69,6 +72,6 @@ for h in ab hints; do
   /usr/bin/time -v -o "$C/time" xargs -P "$T" -L 1 bash -c 'set -euo pipefail; one "$0" "$1" '$h < "$C/jobs" || { echo "AUGUSTUS failed" >&2; exit 1; }
   while read -r x _; do cat "$C/$x.$h.gff"; done < "$C/jobs" | join_aug_pred.pl | { grep -v '^#' || true; } > "$C/all.gtf"
   n=$(awk -F'\t' '$3=="gene"' "$C/all.gtf" | wc -l); [ "$n" -gt 0 ] || { echo "no genes" >&2; exit 1; }
-  { echo "# $K $N $h, AUGUSTUS $(augustus --version 2>&1 | grep -oE '[0-9]+\.[0-9.]+[0-9]' | head -1), species $S, $(cat "$C/what"), $(grep Elapsed "$C/time" | sed 's/.*: //') with $T threads"; cat "$C/all.gtf"; } > "$C/r"; mv "$C/r" "$R"; note "$R: $n genes"
+  { echo "# $K $N $h, AUGUSTUS $(augustus --version 2>&1 | grep -oE '[0-9]+\.[0-9.]+[0-9]' | head -1), species $S, $(cat "$C/what"), mask $Q, $(grep Elapsed "$C/time" | sed 's/.*: //') with $T threads"; cat "$C/all.gtf"; } > "$C/r"; mv "$C/r" "$R"; note "$R: $n genes"
 done
 rm -rf "$C"

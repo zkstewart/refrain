@@ -14,6 +14,23 @@ te() { "${TE[@]}" "$@"; }
 note() { echo "[$(date -Is)] $*"; }
 # alone RESULT: two jobs that make the same result would delete each other's files, so the second one stops
 alone() { exec 8> "$W/tmp/locks/$(printf %s "${1#"$W"/}" | tr / _).lock"; flock -n 8 || { [ $? = 1 ] && echo "another job is at work on $1" >&2 || echo "no lock for $1: does this file system know flock?" >&2; exit 1; }; }
+# Sealed genomes: before $W/code/frozen names the commit of $W/code/refrain.version, nothing that refrain made of them is made or read (lock.py: the same
+# for the scoring programs). word FILE: its first word, comments left out. role KEY. locked KEY: true as long as that holds for this genome.
+word() { [ ! -e "$1" ] || awk '!/^#/ && NF {print $1; exit}' "$1"; }
+role() { awk -F'\t' -v k="$1" '$1 == k {print $2}' "$W/code/genomes.tsv"; }
+locked() { local f; [[ $(role "$1") == *sealed ]] || return 1; f=$(word "$W/code/frozen"); [ -z "$f" ] || [ "$f" != "$(word "$W/code/refrain.version")" ]; }
+# without_refrain KEY NAME FILE...: ends the script if KEY is locked and NAME is no arm made without refrain, or FILE lies elsewhere than the genome,
+# the references, the runs of RepeatModeler2 and what was made of these
+without_refrain() {
+  local k=$1 n=$2 f w; shift 2; locked "$k" || return 0; w=$(realpath "$W")
+  [[ $n =~ ^(none|curated|rm2\.s[0-9]+(\.clean)?)$ ]] || { echo "$k is sealed and refrain is not frozen: $n is refused" >&2; exit 1; }
+  for f; do f=$(realpath -m "$f"); case ${f#"$w"/} in genomes/"$k"/*|refs/*|upload/*|rm2/"$k".s*|clean/"$k".rm2.*|mask/"$k"/curated/*|mask/"$k"/rm2.*) ;;
+    *) echo "$k is sealed and refrain is not frozen: $f is refused" >&2; exit 1;; esac; done; }
+# from_mask PREDICTION.gtf MD5: ends the script if the first line of a prediction names another mask than this one; files of before 29 December name none
+from_mask() {
+  local x; [ -s "$1" ] || return 0; x=$(sed -n '1{s/.*, mask \([0-9a-f]\{32\}\), .*/\1/p;q}' "$1")
+  [ -n "$x" ] || { echo "note: $1 does not say from which mask it was made" >&2; return 0; }
+  [ "$x" = "$2" ] || { echo "$1 was made from another mask than the one that is there now: move it away and predict again" >&2; exit 1; }; }
 # column NAME TABLE: its value in the first row
 column() { [ ! -s "$2" ] || awk -F'\t' -v c="$1" 'NR == 1 {for (i = 1; i <= NF; i++) if ($i == c) k = i} NR == 2 && k {print $k}' "$2"; }
 # empty_library FILE: true if it is empty and the run that made it says that there was nothing to find (families in run.tsv of
