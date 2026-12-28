@@ -139,7 +139,7 @@ fn single_loci_are_kept_when_dead_and_sure_enough() {
 }
 
 /// Profiles given with --profiles take the place of the built-in ones: the same set gives the same result, a
-/// set without retroelements does not see the reverse transcriptase, and one without a description is refused.
+/// set without retroelements does not see the reverse transcriptase, and one without a description, or with fewer profiles than described, is refused.
 #[test]
 fn profiles_can_be_replaced() {
     let code = b"KNKNTTTTRSRSIIMIQHQHPPPPRRRRLLLLEDEDAAAAGGGGVVVV*Y*YSSSS*CWCLFLF";
@@ -166,6 +166,9 @@ fn profiles_can_be_replaced() {
     let r = go("none", Some(&same));
     assert!(!r.status.success() && String::from_utf8_lossy(&r.stderr).contains("same.hmm.gz.tsv"));
     for p in [&same, &less] { std::fs::write(format!("{}.tsv", p.display()), &tsv).unwrap(); }
+    let r = go("short", Some(&less));
+    assert!(!r.status.success() && String::from_utf8_lossy(&r.stderr).contains(&format!("holds {} of the", host.len())), "a file that lacks profiles");
+    std::fs::write(format!("{}.tsv", less.display()), tsv.split_inclusive('\n').filter(|l| l.split('\t').nth(1) == Some("host")).collect::<String>()).unwrap();
     for (o, p) in [("plain", None), ("same", Some(&same)), ("less", Some(&less))] { let r = go(o, p); assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr)); }
     for s in ["gff3", "library.fasta", "families.tsv", "masked.fasta"] { assert_eq!(text(d.join(format!("plain.{s}"))), text(d.join(format!("same.{s}"))), "{s}"); }
     assert!(text(d.join("plain.library.fasta")).contains("#LTR/Copia") && !text(d.join("less.library.fasta")).contains("LTR"));
