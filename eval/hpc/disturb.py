@@ -49,7 +49,8 @@ def back(tab, src, out):
         elif kind == "out":
             for l in op(src):
                 f = l.split()
-                if len(f) < 14 or not f[0].isdigit(): head.append((-1, l)); continue
+                if not rows and (len(f) < 14 or f[0] in ("SW", "score")): head.append((-1, l)); continue
+                if len(f) < 14 or not re.fullmatch(r"-?[0-9]+", f[0]): sys.exit(f"{src}: no row of a table: {l}")     # never past in silence
                 k, r = M[f[4]]; a, b = int(f[5]), int(f[6])
                 if not 1 <= a <= b <= k or f[7] != f"({k - b})": sys.exit(f"{src}: beyond the sequence: {l}")
                 if r: a, b = k - b + 1, k - a + 1; f[5:8] = str(a), str(b), f"({k - b})"; f[8] = {"+": "C", "C": "+"}[f[8]]; f[11], f[13] = f[13], f[11]
