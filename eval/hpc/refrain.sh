@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# refrain.sh GENOME TAG THREADS [--disturb SEED] [--holdout] [options of refrain]: one run of the published version named in
+# refrain.sh GENOME TAG THREADS [--disturb SEED] [--holdout|--none|--shipped] [options of refrain]: one run of the published version named in
 # $W/code/refrain.version, checked, in $W/refrain/GENOME/TAG: GENOME.gff3.gz, GENOME.fa.out.gz, GENOME.fa.masked.gz,
 # library.fa (for mask.sh), families.tsv, rejected.fa.gz, summary.txt, run.log and run.tsv.
 # refrain.sh build: only build the program (needs the network; do this once before many jobs start).
-# --holdout takes the profiles made without the order of this genome (holdout_profiles.sh), so that no job can get the set of
-# another one. A genome without any repeat is a result, too: library.fa is empty then.
+# The set of protein profiles is given by name, so that no job can get that of another genome: --holdout is the one made without the
+# order of this genome (the main result), --none the one made again with nothing left out (holdout_profiles.sh), --shipped, also
+# without any of them, the one built in. A TAG that begins with one of these names has to have that set; run.tsv names it.
+# A genome without any repeat is a result, too: library.fa is empty then.
 # --disturb runs on the genome with its sequences in another order and strand (disturb.py) and brings the results back.
 # A sealed genome is refused unless $W/code/frozen names the same commit: it is written when everything is fixed.
 set -euo pipefail
@@ -24,24 +26,32 @@ build() (   # in a shell of its own, which gives the lock back however it ends
   cp "$d/target/release/refrain" "$BIN.part"; "$BIN.part" --version; mv "$BIN.part" "$BIN"; rm -rf "$d/target"
 )
 if [ "$N" = build ]; then build; echo "$BIN"; exit 0; fi
-K=$2; T=$3; shift 3; X=; [ "${1:-}" != --disturb ] || { X=$2; shift 2; }
-if [ "${1:-}" = --holdout ]; then
-  Q=$(awk -F'\t' -v k="$N" '$1 == k {print $2}' "$W/code/orders.tsv"); H=$W/profiles/$Q/profiles.hmm.gz; shift; set -- --profiles "$H" "$@"
-  [ -n "$Q" ] && [ -s "$H" ] || { echo "no profiles without the order of $N: $H" >&2; exit 1; }
+K=$2; T=$3; shift 3; X=; SET=shipped; M=-; [ "${1:-}" != --disturb ] || { X=$2; [[ $X =~ ^[0-9]+$ ]] || { echo "--disturb wants a number" >&2; exit 1; }; shift 2; }
+for x in "$@"; do [[ $x != --profiles* ]] || { echo "the profiles are named by --holdout, --none or --shipped" >&2; exit 1; }; done
+case ${1:-} in --holdout|--none|--shipped) SET=${1#--}; shift;; esac
+for x in "$@"; do [[ ! $x =~ ^--(disturb|holdout|none|shipped)$ ]] || { echo "$x has to stand before the options of refrain, and only one set can be taken" >&2; exit 1; }; done
+[[ ! ${K%%.*} =~ ^(holdout|none|shipped)$ ]] || [ "${K%%.*}" = $SET ] || { echo "a run called $K must not take the profiles \"$SET\"" >&2; exit 1; }
+[[ ! $K =~ \.d([0-9]+)$ ]] || [ "$X" = "${BASH_REMATCH[1]}" ] || { echo "a run called $K wants --disturb ${BASH_REMATCH[1]}" >&2; exit 1; }
+[[ $K =~ \.d[0-9]+$ ]] || [ -z "$X" ] || { echo "a disturbed run is called $K.d$X" >&2; exit 1; }
+if [ $SET != shipped ]; then
+  Q=none; [ $SET = none ] || Q=$(awk -F'\t' -v k="$N" '$1 == k {print $2}' "$W/code/orders.tsv"); H=$W/profiles/$Q/profiles.hmm.gz
+  [ -n "$Q" ] && [ -s "$H" ] && [ -s "$H.tsv" ] || { echo "no profiles \"$SET\" for $N: $H" >&2; exit 1; }
+  M=$(md5sum < "$H" | cut -d' ' -f1); set -- --profiles "$H" "$@"; [ $SET = none ] || SET=holdout:$Q
 fi
-M=-; for ((i = 1; i < $#; i++)); do [ "${!i}" != --profiles ] || { j=$((i + 1)); M=$(md5sum < "${!j}" | cut -d' ' -f1); }; done
 ROLE=$(awk -F'\t' -v k="$N" '$1 == k {print $2}' "$W/code/genomes.tsv"); [ -n "$ROLE" ] || { echo "$N is not in genomes.tsv" >&2; exit 1; }
-if [ "$ROLE" = sealed ] && [ "$(word "$W/code/frozen")" != "$V" ]; then echo "$N is sealed, and $W/code/frozen does not name $V: refused" >&2; exit 1; fi
-O=$W/refrain/$N/$K
+if [[ $ROLE == *sealed ]] && [ "$(word "$W/code/frozen")" != "$V" ]; then echo "$N is sealed, and $W/code/frozen does not name $V: refused" >&2; exit 1; fi
+O=$W/refrain/$N/$K; alone "$O"
 if [ -s "$O/run.tsv" ]; then
   [ "$(tail -1 "$O/run.tsv" | cut -f3,5,6,7)" = "$V"$'\t'"${X:--}"$'\t'"${*:--}"$'\t'"$M" ] || { echo "$O was made by another version or with other options" >&2; exit 1; }
   echo "$O is finished already"; exit 0
 fi
 build
-rm -rf "$O.part"; mkdir -p "$O.part"; cd "$O.part"; G=$W/genomes/$N/$N.fa; F=$G
+rm -rf "$O.part"; mkdir -p "$O.part"; cd "$O.part"; G=$W/genomes/$N/$N.fa; F=$G; [ -s "$G" ] || { echo "no genome $N" >&2; exit 1; }
 if [ -n "$X" ]; then F=$O.part/disturbed.fa; "$PY" "$W/code/disturb.py" make "$G" "$X" "$F" disturbed.tsv; fi
-note "$N as $K, refrain $V, $T threads, disturbed: ${X:-no}, options: ${*:-none}, on $(hostname), $(lscpu | sed -n 's/^Model name: *//p')"
+note "$N as $K, refrain $V, $T threads, disturbed: ${X:-no}, profiles: $SET, options: ${*:-none}, on $(hostname), $(lscpu | sed -n 's/^Model name: *//p')"
+watch_memory "$PWD/memory.txt"
 /usr/bin/time -v -o time.txt "$BIN" -g "$F" -o r -t "$T" "$@" > run.log 2>&1 || { tail -20 run.log >&2; exit 1; }
+MEM=$(job_memory); rm -f memory.txt
 for f in gff3 out families.tsv masked.fasta; do [ -s "r.$f" ] || { echo "no r.$f" >&2; tail run.log >&2; exit 1; }; done
 [ "$(grep -c '>' r.library.fasta || true)" = "$(($(wc -l < r.families.tsv) - 1))" ] || { echo "library and table of families differ" >&2; exit 1; }
 if [ -n "$X" ]; then for f in gff3 out masked.fasta; do "$PY" "$W/code/disturb.py" back disturbed.tsv "r.$f" "b.$f"; mv "b.$f" "r.$f"; done; rm "$F"; fi
@@ -51,6 +61,6 @@ if [ -n "$X" ]; then for f in gff3 out masked.fasta; do "$PY" "$W/code/disturb.p
 low=$(grep -v '^>' r.masked.fasta | tr -cd acgtn | wc -c)
 mv r.gff3 "$N.gff3"; mv r.out "$N.fa.out"; mv r.masked.fasta "$N.fa.masked"; mv r.library.fasta library.fa; mv r.families.tsv families.tsv; mv r.rejected.fasta rejected.fa; mv r.summary.txt summary.txt
 gzip -nf "$N.gff3" "$N.fa.out" "$N.fa.masked" rejected.fa
-printf 'genome\ttag\tcommit\tthreads\tdisturbed\toptions\tprofiles_md5\tfamilies\tmasked_bases\twall\tcpu_s\tpeak_kB\n%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$N" "$K" "$V" "$T" "${X:--}" "${*:--}" "$M" "$(grep -c '>' library.fa)" "$low" \
-  "$(sed -n 's/.*Elapsed.*): //p' time.txt)" "$(awk -F': ' '/User time/{u=$2}/System time/{s=$2}END{print u+s}' time.txt)" "$(sed -n 's/.*Maximum resident.*: //p' time.txt)" > run.tsv
+printf 'genome\ttag\tcommit\tthreads\tdisturbed\toptions\tprofiles_md5\tfamilies\tmasked_bases\twall\tcpu_s\tpeak_kB\tjob_kB\tjob_cache_kB\tprofiles\n%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$N" "$K" "$V" "$T" "${X:--}" "${*:--}" "$M" "$(grep -c '>' library.fa || true)" "$low" \
+  "$(sed -n 's/.*Elapsed.*): //p' time.txt)" "$(awk -F': ' '/User time/{u=$2}/System time/{s=$2}END{print u+s}' time.txt)" "$(sed -n 's/.*Maximum resident.*: //p' time.txt)" "$MEM" $SET > run.tsv
 rm -rf "$O"; cd ..; mv "$O.part" "$O"; cat "$O/run.tsv"; note finished

@@ -19,7 +19,7 @@ get() { # URL MD5 FILE
   echo "$2  $S/$3.part" | md5sum -c - || { rm -f "$S/$3.part"; exit 1; }; mv "$S/$3.part" "$S/$3"; }
 
 if [ "$G" = sources ]; then
-  mkdir -p "$S"
+  alone "$S"; [ ! -e "$S/ready" ] || { echo "the sources are ready already"; exit 0; }; mkdir -p "$S"
   get https://www.dfam.org/releases/Dfam_4.0/families/Dfam-curated_only-1.embl.gz bdb4c9d69c9f287c32c1a219d75c5c12 dfam.embl.gz
   get https://www.dfam.org/repbase_archive/RepBase31.11/RepBase31.11.fasta.tar.gz 457420e35b6de340ccaa6e6488f3644e repbase.tar.gz
   get http://ftp.ebi.ac.uk/pub/databases/Pfam/releases/Pfam38.0/Pfam-A.hmm.gz a7a33bf0ba5e17a0aea4cf9841cf45d1 pfam.hmm.gz
@@ -47,7 +47,7 @@ if [ "$G" = sources ]; then
 fi
 
 [ -e "$S/ready" ] || { echo "run 'holdout_profiles.sh sources' first" >&2; exit 1; }
-O=$(awk -F'\t' -v k="$G" '$1 == k {print $2}' "$W/code/orders.tsv"); O=${O:-$G}; D=$A/$O
+O=$(awk -F'\t' -v k="$G" '$1 == k {print $2}' "$W/code/orders.tsv"); O=${O:-$G}; D=$A/$O; alone "$D"        # several genomes share an order
 [ ! -s "$D/profiles.hmm.gz" ] || { echo "$D is finished already"; exit 0; }
 mkdir -p "$D.part/in"; cd "$D.part"; note "profiles without $O, $T threads"
 todo() { [ ! -e "ok.$1" ] || return 1; note "$1"; }        # a run that was cut off goes on where it stopped
