@@ -164,7 +164,17 @@ def simulated():
     same("simulated genome", {k: V.get(k) for k in want}, want)
 
 
+def arrays():
+    """repeats of a background, after a transposon went into one, another moved to the other strand, and the end was taken away"""
+    a, b, c = mut(rs(12) * 80, .1), mut(rs(9) * 6, .1), rs(20) * 5; x, y, z = rs(5000), rs(4000), rs(3000); B = x + a + y + b + z; T = rs(700)
+    write("bg.fa", ">c\n" + B + c + "\n"); write("bg.bed", "".join(f"c\t{i}\t{i + len(s)}\tx\n" for i, s in ((5000, a), (9000 + len(a), b)))); left = x + a[:430] + T; g = left + a[430:] + rc(y + b + z); write("g5.fa", ">c\n" + g + "\n")
+    run("sim_arrays.py", "bg.fa", "bg.bed", "g5.fa", "arr5.bed"); e = len(left) + len(a) - 430 + len(z); got = [tuple(map(int, l.split("\t")[1:])) for l in open("arr5.bed")]; want = [(5000, 5430), (len(left), len(left) + len(a) - 430), (e, e + len(b))]
+    # a letter that happens to go on like the repeat may be counted, too
+    same("repeats of the background", len(got) == 3 and all(abs(p - q) <= 4 for v, w in zip(got, want) for p, q in zip(v, w)), True); write("other.fa", ">c\n" + rs(12000) + "\n")
+    same("repeats of another background are refused", subprocess.run([sys.executable, HERE + "/sim_arrays.py", "bg.fa", "bg.bed", "other.fa", "no.bed"], capture_output=True).returncode, 1)
+
+
 ev = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
 with tempfile.TemporaryDirectory() as d:
-    os.chdir(d); names(); bases(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); os.chdir("/")
+    os.chdir(d); names(); bases(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); arrays(); os.chdir("/")
 sys.exit(f"{len(bad)} wrong: {', '.join(bad)}" if bad else 0)
