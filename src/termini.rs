@@ -1148,7 +1148,9 @@ pub fn pool(f: &Finder, models: &[Model], copies: &[&[Copy]], mask: &Mask, log: 
     // only the tail is an end; where it starts depends on the copies
     let whole = |m: &Model| m.ev.ltr_len > 0 || m.ev.notes.iter().any(|n| n.starts_with("intact="));
     let tail = |e: &End| { let t: Vec<u8> = e.s[EOUT - 4..].iter().map(|&c| comp(c)).collect(); (0..8).any(|i| tail_run(&t[i..], None, &[0.3, 0.2, 0.2, 0.3]).0 > 5.0) };
-    let witness = |e: &End| match names[e.model] { "host" => false, c if c.ends_with("Unknown") => false, c if c.starts_with("LTR") => whole(&models[e.model]), c if c.starts_with("LINE") => tail(e), _ => true };
+    // a piece cut out of another family ends where it was cut, unless its own ends show more
+    let cut = |m: &Model| m.ev.tir_len == 0 && m.ev.tsd_len == 0 && m.ev.notes.iter().any(|n| n.starts_with("part of ") || n.starts_with("from inside "));
+    let witness = |e: &End| match names[e.model] { "host" => false, c if c.ends_with("Unknown") => false, c if c.starts_with("LTR") => whole(&models[e.model]), c if c.starts_with("LINE") => tail(e), c if c.starts_with("DNA") => !cut(&models[e.model]), _ => true };
     let mut known: Vec<End> = own.iter().filter(|e| witness(e)).cloned().collect();
     // an end that resembles those of another class belongs to an element inside or next to this one
     for _ in 0..4 {
@@ -1420,6 +1422,13 @@ mod tests {
         let v = pool(&f, &m, &c, &Mask::new(g.span()), &|_| ());
         let names: Vec<Option<&str>> = v.iter().map(|x| x.as_ref().map(|x| x.0.as_str())).collect();
         assert_eq!(names, [None, None, Some("DNA/hAT"), Some("DNA/MULE-MuDR"), Some("DNA/hAT"), None, None, None]);
+        // cut out of something else, the first has no ends to show, except with an inverted repeat of its own
+        let mut m = m;
+        m[0].ev.notes.push("part of x:1-756".into());
+        for (tir, found) in [(0, None), (28, Some("DNA/hAT"))] {
+            m[0].ev.tir_len = tir;
+            assert_eq!(pool(&f, &m, &c, &Mask::new(g.span()), &|_| ())[2].as_ref().map(|x| x.0.as_str()), found);
+        }
     }
 
     #[test]
