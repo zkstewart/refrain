@@ -2,7 +2,7 @@
 """test_score.py [EVIDENCE]: the scoring programs on made-up genomes and libraries whose answer is known, and the names of the arms in
 arms.sh and summary.py. Takes a minute; wants blastn, cd-hit-est and numpy, and for the judge also hmmsearch, diamond and the folder that install_score.sh fills. Ends with
 an error if anything differs."""
-import gzip, os, random, subprocess, sys, tempfile
+import gzip, os, random, shutil, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); R = random.Random(3); bad = []
 rs = lambda n: "".join(R.choices("ACGT", k=n)); rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
@@ -156,6 +156,34 @@ def names():
     same("summary, reference", {r["genome"]: r["reference"] for r in table("s.values.tsv")}, {"fly": "curated", "worm": "curated", "chicken": "none", "sim_plant_r1": "truth", "sim_plant_r1_null": "none"})
 
 
+def claim():
+    """the claim of the plan on twelve made-up genomes: what is needed, ties, the margin, genomes without a result, runs joined, the order of the tests"""
+    os.makedirs("C/code"); W = os.path.abspath("C"); [os.symlink(f"{HERE}/{f}", f"C/code/{f}") for f in ("genomes.tsv", "orders.tsv")]; S = [l.split("\t")[0] for l in open(HERE + "/genomes.tsv") if l.split("\t")[1:2] == ["sealed"]]
+    same("claim, sealed genomes", len(S), 12); A = ("rm2.s1", "rm2.s2", "rm2.s3", "rm2.s1.clean", "refrain.holdout", "holdout.own", "holdout.d1.own", "holdout.d2.own", "shipped.own")
+    def ask(change={}, gone=(), extra=()):
+        """change: {genome: {arm: (hidden, sensitivity)}}; gone: genomes, or (genome, arm)"""
+        for d in ("C/score", "C/scores"): shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+        for g in S:
+            if g in gone: continue
+            v = {a: (2.0, .8) for a in A} | {"rm2.s1": (9.0, .1), "rm2.s3": (1.9, .81), "rm2.s1.clean": (1.5, .79), "refrain.holdout": (.5, .8), "holdout.own": (.4, .79), "holdout.d1.own": (.3, .78), "holdout.d2.own": (9.0, .99), "shipped.own": (0.0, 1.0)} | change.get(g, {}); v = {a: x for a, x in v.items() if (g, a.split(".")[0]) not in gone}
+            os.makedirs(f"C/score/{g}/bases"); write(f"C/score/{g}/done", "x"); write(f"C/score/{g}/reference.txt", "curated: x\n"); write(f"C/score/{g}/bases/bases.tsv", "view\tarm\tmasked_bp\tsensitivity\tprecision\tF1\n" + "".join(f"{w}\t{a}\t5\t{x if w == 'main' else 0}\t.9\t.9\n" for a, (_, x) in v.items() for w in ("main", "hidden")))
+            write(f"C/scores/{g}.hidden.summary.tsv", "genome\trole\tmain\tgroup\tview\tmask\thidden_pct\thalf_pct\n" + "".join(f"{g}\tsealed\t{m}\t{k}\t{w}\t{a}\t{y}\t0\n" for a, (x, _) in v.items() for m, k, w, y in (("main", "1-3 host genes", "outside", x), ("beside", "1-4 all but transposon genes", "outside", x), ("-", "1-3 host genes", "every", 0))))
+        r = subprocess.run([sys.executable, HERE + "/summary.py", "c", "--claim", *extra], env={"PATH": os.environ["PATH"], "W": W}, capture_output=True, text=True); text = open("c.claim.txt").read() if not r.returncode else sys.exit(r.stderr); L = text.split("\n")
+        return [l.split(": ", 1)[1] for l in L if "VERDICT" in l], [int(l.split(" of 12 genomes, p")[0].split()[-1]) for l in L if " of 12 genomes, p" in l], text
+    ok, only = "the claim HOLDS", ". This only describes, because a comparison before it did not hold"; no = lambda x: "the claim DOES NOT HOLD: " + x; low = "the loss of sensitivity is within the margin in the median genome, but chance is not excluded"
+    v, k, t = ask(); same("claim, holds everywhere", (v, k), ([ok] * 3, [12] * 6)); same("claim, medians of the runs", [[r[x] for x in ("hidden_1_3_a", "hidden_1_3_b", "less_hidden_1_3", "sensitivity_a_minus_b", "runs_a", "runs_b", "missing")] for r in table("c.claim.tsv")][:13:12], [["0.4", "2", "1.6", "-0.01", "3", "3", "-"], ["0.4", "1.5", "1.1", "0", "3", "1", "-"]])
+    bad_ = {"holdout.own": (2.0, .77), "holdout.d1.own": (2.0, .77)}       # a tie in what is hidden, and just at the margin in sensitivity
+    v, k, _ = ask({g: bad_ for g in S[:2]}); same("claim, two ties", (v, k[:2]), ([ok] * 3, [10, 12]))
+    v, k, _ = ask({g: {"rm2.s1.clean": (.3, .79)} for g in S[:3]}); same("claim, the clean-up step does as well", (v, k), ([ok, no("hiding less is not shown"), ok + only], [12, 12, 9, 12, 12, 12]))
+    v, k, _ = ask({g: bad_ for g in S[:3]}); same("claim, three ties", (v[0], k[:2]), (no("hiding less is not shown"), [9, 12]))
+    lost = {"holdout.own": (.4, .7699), "holdout.d1.own": (.4, .7699)}; v, k, t = ask({g: lost for g in S[:3]}); same("claim, sensitivity too low in three", (v[0], k[:2], "not in: " + ", ".join(S[:3]) in t), (no(low), [12, 9], True))
+    v, k, _ = ask({g: lost for g in S[:7]}); same("claim, sensitivity too low in most", (v[0], k[:2]), (no("the loss of sensitivity is beyond the margin in the median genome"), [12, 5]))
+    v, k, t = ask({}, [S[0], (S[1], "holdout")]); same("claim, two genomes missing", (v, k, f"{S[0]} (not scored), {S[1]} (holdout.own has no coding sequence; holdout.own has no sensitivity)" in t), ([ok] * 3, [10, 10, 10, 10, 11, 11], True))
+    v, k, t = ask({}, [S[0], S[1], (S[2], "rm2")]); same("claim, three genomes missing", (v[0], k[:2], t.count("NOT FINAL")), (no("hiding less is not shown and " + low + " (with 3 genomes without a result counted against it)"), [9, 9], 3))
+    v, k, t = ask({g: {a: (1.95, .78) for a in A if "holdout" in a} for g in S}); same("claim, a mask that is only thinner", (v[0], "alone would bring, in 0 of 12 genomes; coding bases hidden are 0.975 times" in t), (ok, True))
+    v, k, _ = ask({}, (), S[:4]); same("claim, only some genomes asked for", k[0], 4)
+
+
 def simulated():
     """a truth of six copies, one of them cut in two, against an arm that finds the whole ones and hides a gene and a satellite"""
     g = np.frombuffer(rs(200_000).encode(), np.uint8).copy(); D = "S/genomes/sim_compact_r1"; os.makedirs(D); L = 1000
@@ -188,5 +216,5 @@ def arrays():
 
 ev = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
 with tempfile.TemporaryDirectory() as d:
-    os.chdir(d); names(); bases(); nothing(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); arrays(); os.chdir("/")
+    os.chdir(d); names(); claim(); bases(); nothing(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); arrays(); os.chdir("/")
 sys.exit(f"{len(bad)} wrong: {', '.join(bad)}" if bad else 0)
