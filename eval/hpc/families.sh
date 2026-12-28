@@ -12,7 +12,9 @@ S=$W/tools/rm2paper/get_family_summary_paper.sh; rm -rf "$O.part"; mkdir -p "$O.
 one() { # NAME: test.NAME.fa against curated.NAME.fa
   te RepeatMasker -lib "$PWD/curated.$1.fa" -nolow -no_is -pa $(((T + 3) / 4)) -dir "$PWD/$1.rm" "$PWD/test.$1.fa" > "$1.log" 2>&1 || { tail "$1.log" >&2; exit 1; }
   local f=$1.rm/test.$1.fa.out; [ -s "$f" ] || { echo "RepeatMasker gave no $f" >&2; exit 1; }
+  command -v less > /dev/null || { less() { cat "$@"; }; export -f less; }      # the script uses it as cat; without it every family would be absent
   mkdir "$1.sum"; (cd "$1.sum"; bash "$S" "../$f") > "$1.txt" 2> "$1.err" || true
+  [ -z "$(comm -23 "$1.sum/perfect.families" "$1.sum/present.all.families")" ] || { echo "perfect families that are not present: the script failed" >&2; tail "$1.err" >&2; exit 1; }
   for x in perfect good present.all; do [ -e "$1.sum/$x.families" ] || { echo "the script gave no $x.families" >&2; tail "$1.err" >&2; exit 1; }; done; }
 python3 "$W/code/families.py" split "$L" test.apart.fa test.apart.tsv t "$T"; python3 "$W/code/families.py" split "$C" curated.apart.fa curated.apart.tsv c "$T"; one apart
 python3 - "$W/code" "$L" "$C" <<'Y'

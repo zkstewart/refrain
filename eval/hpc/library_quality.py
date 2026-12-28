@@ -15,7 +15,8 @@ ends         too far: at least 50 bp at an end that hardly any copy has (under a
              Not counted if another model takes over there (LTR and inner part kept apart) or for tandem units.
              A model that stops early can have the same cause as one split in two: 'continued' gives the number of ends where another model takes over.
 use          bases of the genome that each model explains, and how many models make 80 % of them
-Models under 11 bp (units of simple satellites) are counted, but cannot be compared by blastn. Without an annotation only the
+Units under 50 bp are too short for blastn and are compared by the number of changes between them (any phase and strand). Models under 11 bp
+are counted, but not compared. Without an annotation only the
 first two and host are done. Best give RepeatMasker output for all libraries.
 Writes quality.tsv (figures), models.tsv (one line per model), same_unit.tsv, contained.tsv, joined.tsv."""
 import argparse, collections, multiprocessing, os, re, shutil, subprocess, sys, tempfile
@@ -45,7 +46,23 @@ def period(s):
         for o in range(K): hit[z + o] = True
         h = hit[:L - p]; part = np.array_split(h, 5); score[p] = 0 if min(x.mean() for x in part) < .15 else h.mean()
     m = max(score.values(), default=0)
-    return 0 if m < .3 else min(p for p, x in score.items() if x >= .7 * m)
+    if m < .3: return 0
+    # neighbouring shifts score alike, because the test allows for insertions; the exact unit is where most words repeat
+    p = min(p for p, x in score.items() if x >= .7 * m); d = max(2, int(.03 * p)); return max(range(max(5, p - d), min(top, p + d) + 1), key=lambda x: (w[x], -x))
+
+
+def edits(q, s):
+    """fewest changes that turn q into a piece of s"""
+    s = np.frombuffer(s.encode(), np.uint8); k = np.arange(len(s) + 1); d = np.zeros(len(s) + 1, int)
+    for c in q.encode():
+        n = np.r_[d[0] + 1, np.minimum(d[:-1] + (s != c), d[1:] + 1)]; d = np.minimum.accumulate(n - k) + k
+    return int(d.min())
+
+
+def alike(a, b):
+    """are two short models one unit, whatever the phase, strand and number of copies? At most 20 % changes, 10 % under 30 bp"""
+    most = lambda x: len(x) * (.2 if min(len(a), len(b)) >= 30 else .1); times = lambda x, y: x * (2 + len(y) // len(x) + 1)
+    return any(edits(a, times(y, a)) <= most(a) and edits(y, times(a, y)) <= most(b) for y in (b, b.translate(RC)[::-1]))
 
 
 def cover(iv):
@@ -91,7 +108,7 @@ def redundancy(names, seqs, T, out):
             pl = [min(y[1] - y[0], y[3] - y[2]) for y in h if y[3] <= ln]; c = cover([y[:2] for y in h]) / N[q]
             if c > best[0]: best = (c, max(x, key=lambda y: (y[1] - y[0], -y[2])) if x else None, max(pl, default=0))
         return best
-    par = list(range(n)); link = {}
+    par = list(range(n))
     def find(i):
         while par[i] != i: par[i] = par[par[i]]; i = par[i]
         return i
@@ -101,7 +118,12 @@ def redundancy(names, seqs, T, out):
         x, y = seam(a, b), seam(b, a)
         if x[0] < .9 or y[0] < .9 or not (x[1] or y[1]): continue
         if min(x[2], y[2]) >= .9 * max(N[a], N[b]): continue                     # an ordinary duplicate, counted below
-        link[a, b] = (x, y); par[find(b)] = find(a)
+        par[find(b)] = find(a)
+    # units under 50 bp give too low a score for blastn, however well they fit
+    tiny = [i for i in range(n) if N[i] < 50 or 0 < per[i] < 50 and N[i] <= 1000]
+    for k, a in enumerate(tiny):
+        for b in tiny[k + 1:]:
+            if min(per[a] or N[a], per[b] or N[b]) < 50 and find(a) != find(b) and alike(seqs[a], seqs[b]): par[find(b)] = find(a)
     G_ = collections.defaultdict(list)
     for i in range(n): G_[find(i)].append(i)
     groups = sorted((v for v in G_.values() if len(v) > 1), key=lambda v: (-len(v), v[0])); info = {}
@@ -112,7 +134,7 @@ def redundancy(names, seqs, T, out):
             v = sorted(v, key=lambda i: (N[i], i)); r = v[0]; arr = any(per[i] for i in v); info |= {i: g + 1 for i in v}
             for i in v:
                 h = [x for x in H.get((i, r), []) if x[5] >= .7]; h = [x for x in h if x[3] > N[r] > x[2]] or h; z = max(h, key=lambda x: (x[1] - x[0]) * x[5]) if h else None
-                print(g + 1, names[i], N[i], unit(i), f"{N[i] / unit(r):.2f}", "-" if i == r or not z else "minus" if z[4] else "plus", "-" if i == r or not z else ((z[3] + z[0]) if z[4] else (z[2] - z[0])) % N[r], "1" if i == r or not z else f"{z[5]:.3f}", "yes" if arr else "not seen in the models",
+                print(g + 1, names[i], N[i], unit(i), f"{N[i] / unit(r):.2f}", "-" if i == r or not z else "minus" if z[4] else "plus", "-" if i == r or not z else ((z[3] + z[0]) if z[4] else (z[2] - z[0])) % N[r], "1" if i == r else "-" if not z else f"{z[5]:.3f}", "yes" if arr else "not seen in the models",
                       "-" if cd is None or i == r else "yes" if cd.get(i) == cd.get(r) else "no", sep="\t", file=o)
     con = {}
     with open(out + "/contained.tsv", "w") as o:
