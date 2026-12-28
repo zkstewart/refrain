@@ -9,8 +9,9 @@
 # Genomes named *_null hold no transposon: counted are the families that mask something outside arrays, the bases masked and the genes hidden.
 # The background holds about 1 % simple and tandem repeats of a real genome. They are no transposons and no error of a tool that reports them, so
 # they are left out on both sides: those that simulate.sh put in (t.arrays.bed) and what Tandem Repeats Finder calls an array,
-# as for real genomes. Tandem Repeats Finder alone sees 70 % of the former and would charge a tool for finding the rest. The names
-# that a tool gives do not decide: whatever it calls a satellite, host genes in rows for instance, would then be excused.
+# as for real genomes. Tandem Repeats Finder alone sees 70 % of the former and would charge a tool for finding the rest; for the genomes
+# without transposons its count is given, too. The names that a library gives do not decide: whatever it calls a satellite, host genes in
+# rows for instance, would then be excused. Rows of the annotator's own search for simple repeats are not interspersed for any arm; they count in "all".
 set -euo pipefail
 N=$1; T=$2; TAG=${3:-}; . "$W/code/env.sh"; . "$W/code/arms.sh"; export PATH=$W/tools/mamba/envs/score/bin:$PATH LC_ALL=C TMPDIR=${TMPDIR:-$W/tmp}
 P="python3 $W/code"; O=$W/score/$N${TAG:+.$TAG}; K=$W/score/cache/$N; D=$W/genomes/$N; G=$D/$N.fa; REF=truth; [[ $N != *_null ]] || REF=none
@@ -23,9 +24,12 @@ rm -rf "$O.part"; mkdir -p "$O.part" "$K/families" "$K/quality"; cd "$O.part"; l
 note "$N: $(($(wc -l < arms.tsv) - 1)) arms, $T threads on $(hostname)"; cat arms.tsv; $P/score_sim.py inputs "$N" "$HOSTS" .
 if [ $REF = none ]; then echo "none: a genome without transposons" > reference.txt
 else echo "truth: $(wc -l < truth.out) copies of $(grep -c '>' "$D/t.lib.fasta") families" > reference.txt; printf 'truth\tmask\ttruth.out\t-\t-\t-\n' >> arms.tsv; fi
+PAIRS=${PAIRS:-$(default_pairs arms.tsv)}; echo "$PAIRS" > pairs.txt
+for x in ${PAIRS//[;,]/ }; do cut -f1 arms.tsv | grep -qxF "$x" || { echo "PAIRS: there is no arm $x" >&2; exit 1; }; done
 [ -s "$K/tandem.bed" ] || $P/tandem.py "$G" "$K" "$K/tandem.bed" "$T"
 cut -f1-3 "$K/tandem.bed" "$D/t.arrays.bed" | sort -k1,1 -k2,2n > arrays.bed
 note bases; $P/bases.py "$G" "$K" arms.tsv arrays.bed bases "$T" --reference $REF
+[ $REF != none ] || $P/bases.py "$G" "$K" arms.tsv "$K/tandem.bed" bases_trf "$T" --reference none      # the harder count, given beside the other
 note "coding sequence"; mapfile -t H < <(awk -F'\t' 'NR > 1 && $1 != "truth" {print $1 "=" $5 "," $3}' arms.tsv)
 $P/hidden_genes.py "$N.groups.bed" hidden "${H[@]}" --tandem arrays.bed --genes hosts.tsv > hidden.log || { tail -3 hidden.log >&2; exit 1; }
 sum() { cat "$@" | sha256sum | cut -c1-12; }
@@ -43,7 +47,6 @@ while IFS=$'\t' read -r n _ ann lib _ _ <&3; do
   fi
 done 3< <(tail -n +2 arms.tsv)
 [ $REF = none ] || empty_libraries
-PAIRS=${PAIRS:-$(default_pairs arms.tsv)}; echo "$PAIRS" > pairs.txt
 $P/score_sim.py result .
 [ $REF = none ] || awk -F'\t' -v p="$PAIRS" 'BEGIN {n = split(p, a, ";"); for (i = 1; i <= n; i++) {split(a[i], b, ","); k[b[1], b[2]]}} NR == 1 || ($2, $3) in k' bases/differences.tsv > pairs.tsv
 date -Is > "done"; rm -rf "$O"; cd ..; mv "$O.part" "$O"; cat "$O/reference.txt" "$O/result.tsv"; note finished

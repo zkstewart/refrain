@@ -89,9 +89,11 @@ copies, 13 % and 18 % of the genome, their age distribution taken from NCBI's ow
 with the same background and the same genes and **no transposon at all**: every family of transposons found there is false.
 Tandem repeats found there are not: about 1 % of the background are simple and tandem repeats of up to 50 bases per unit, taken
 from the real genome. They are left out on both sides when bases are counted, and so is what Tandem Repeats Finder calls an array. The names
-that a tool gives play no part, since host genes called satellites would then be excused. Tandem Repeats Finder alone would not do: it sees
+that a library gives play no part, since host genes called satellites would then be excused; rows of an annotator's own search for simple
+repeats are not counted as interspersed for any tool, and appear in the counts of all lower case letters. Tandem Repeats Finder alone would not do: it sees
 70 % of the bases of these repeats, and in the first genome without transposons half of what refrain rightly reports as
-satellites would have been charged. On a genome with transposons all three ways give the same precision to 0.0002.
+satellites would have been charged. This rule was made after that result had been seen, and it favours refrain there (132 instead of 15,558 bases); so the count
+with Tandem Repeats Finder alone is given beside it. On a genome with transposons all three ways give the same precision to 0.0002.
 
 `score_sim.sh` gives for every arm sensitivity, precision and F1 by bases; sensitivity by age and by completeness of the copy; coding
 bases hidden, all lower case, interspersed repeats only, and outside of arrays (no transposon was put into coding sequence, so each is an error); and families. For

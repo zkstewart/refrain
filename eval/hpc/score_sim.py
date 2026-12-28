@@ -41,12 +41,14 @@ def result(out):
     def put(m, a, v):
         if a in arms: T.setdefault(m, {})[a] = v
     pc = lambda x: f"{100 * float(x):.2f}" if x != "-" else "-"
-    B = {(r["view"], r["arm"]): r for r in table(out + "/bases/bases.tsv")}; H = [r for r in table(out + "/hidden.summary.tsv")]
+    B = {(r["view"], r["arm"]): r for r in table(out + "/bases/bases.tsv")}; H = table(out + "/hidden.summary.tsv")
     if null:
+        F = {r["arm"]: r["masked_bp"] for r in table(out + "/bases_trf/bases.tsv") if r["view"] == "main"}
         for a in arms:
             M = table(f"{out}/models.{a}.tsv"); on = [r for r in M if int(r["genome_bp"])]; put("models in the library, from 11 bases on", a, len(M)); put("of these without a base in the genome", a, len(M) - len(on))
             k = sum(float(r["in_arrays"]) < .5 for r in on); put("of these mostly in tandem arrays, which are there", a, len(on) - k); put("false families", a, k)
             for v, n in (("main", "bases masked as interspersed outside arrays, all false"), ("hidden", "all bases masked, simple repeats included")): put(n, a, B[v, a]["masked_bp"])
+            put("bases masked as interspersed outside arrays of Tandem Repeats Finder alone", a, F[a])
     else:
         for a in arms:
             r = B["main", a]; put("masked bases", a, r["masked_bp"]); [put(m, a, r[m]) for m in ("sensitivity", "precision", "F1")]

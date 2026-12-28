@@ -42,7 +42,7 @@ default_pairs() {  # ARMS.tsv: the first run of RepeatModeler2 against refrain's
 }
 
 empty_libraries() {  # an arm that found nothing misses every family; without these lines it would be left out of the comparison
-  local n f; awk -F'\t' 'NR > 1 && $4 == "-" {print $1}' arms.tsv | while read -r n; do
+  local n f; awk -F'\t' 'NR > 1 && $4 == "-" && $1 != "truth" {print $1}' arms.tsv | while read -r n; do
     for f in families.tsv families_whole.tsv; do
       [ ! -s $f ] || { awk -F'\t' -v OFS='\t' -v n="$n" 'NR == 2 {a = $1} NR > 1 && $1 == a {print n, $2, $3, 0, 0, 0, $3, $2 == "all" ? 0 : "-"}' $f > $f.add; cat $f.add >> $f; rm $f.add; }
     done

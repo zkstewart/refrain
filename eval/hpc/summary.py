@@ -17,6 +17,8 @@ tag = "." + os.environ["TAG"] if os.environ.get("TAG") else ""; key = lambda g: 
 done = sorted(d for d in os.listdir(W + "/score") if key(d) in role and os.path.exists(f"{W}/score/{d}/done")); names = sys.argv[4:] or [d for d in done if d == key(d) + tag]; V = collections.defaultdict(list)
 if set(map(key, done)) - set(map(key, names)) or not sys.argv[4:] and len(done) > len(names): print("not taken:", *sorted(set(done) - set(names)))
 if len(set(map(key, names))) < len(names) or not names: sys.exit(f"no genome, or one genome twice: {' '.join(names)}")
+lack = [k for k in role if k != "key" and k not in {key(g) for g in names}]
+if lack: print("without a result:", *(f"{k} ({role[k]})" for k in lack))
 def table(p):
     if not os.path.exists(p): return []
     r = [l.rstrip("\n").split("\t") for l in open(p)]; h = [x if r[0].index(x) == i else f"{x}{i}" for i, x in enumerate(r[0])]; return [dict(zip(h, x)) for x in r[1:]]
