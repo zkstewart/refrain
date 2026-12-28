@@ -19,6 +19,7 @@ refrain -g genome.fasta -o results/genome
 | `-t`, `--threads` | threads (default: all) |
 | `-l`, `--library` | a library you already trust (names as `id#class`). It is used as it is, and only what it does not describe is discovered. One exception: entries without a class (`Unknown`) do not mask arrays that read as protein, because libraries often hold gene families that way |
 | `--hmm` | extra HMMER3 profiles for classification, such as REXdb |
+| `--profiles` | HMMER3 profiles to use in place of the built-in ones. `FILE.tsv` beside them gives class and role as in `assets/profiles.tsv` |
 | `--min-confidence` | leave out families less likely than this to be real (default 0.8) |
 | `--no-masked` | do not write the masked genome |
 | `--force` | replace earlier results |

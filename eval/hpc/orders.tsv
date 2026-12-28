@@ -1,0 +1,26 @@
+# order (NCBI taxonomy) of each genome, left out of the profiles that refrain uses for it
+yeast	Saccharomycetales
+plasmodium	Haemosporida
+zymoseptoria	Mycosphaerellales
+puccinia	Pucciniales
+briggsae	Rhabditida
+medicago	Fabales
+oyster	Ostreida
+hydra	Anthoathecata
+medaka	Beloniformes
+zebrafish	Cypriniformes
+xenopus	Anura
+aedes	Diptera
+maize	Poales
+mouse	Rodentia
+blumeria	Helotiales
+coluzzii	Diptera
+nematostella	Actiniaria
+sorghum	Poales
+chicken	Galliformes
+fly	Diptera
+worm	Rhabditida
+arabidopsis	Brassicales
+rice	Poales
+citrus	Sapindales
+human	Primates

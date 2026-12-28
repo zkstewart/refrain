@@ -533,6 +533,16 @@ impl Db {
         Db::parse(&t, &std::fs::read_to_string(format!("{path}.tsv")).unwrap_or_default()).map_err(|e| format!("{path}: {e}"))
     }
 
+    /// Like `load`, but every profile must be described in `<path>.tsv`: guessed classes will do for
+    /// additions, not for a whole set, whose host genes would pass for transposons. A file cut short is
+    /// refused, too: fewer profiles would go unnoticed.
+    pub fn load_described(path: &str) -> Result<Db, String> {
+        let tsv = std::fs::read_to_string(format!("{path}.tsv")).map_err(|e| format!("cannot open {path}.tsv: {e}"))?;
+        let known: std::collections::HashSet<&str> = tsv.lines().filter(|l| !l.starts_with('#') && l.split('\t').count() > 2).filter_map(|l| l.split('\t').next()).collect();
+        let d = Db::load(path)?;
+        match d.prof.iter().find(|p| !known.contains(p.name.as_str())) { Some(p) => Err(format!("{path}.tsv does not describe profile {}", p.name)), None if d.len() != known.len() => Err(format!("{path} holds {} of the {} profiles that {path}.tsv describes", d.len(), known.len())), None => Ok(d) }
+    }
+
     fn parse(text: &str, tsv: &str) -> Result<Db, String> {
         let side: HashMap<&str, (&str, &str, bool)> = tsv.lines().filter(|l| !l.starts_with('#')).filter_map(|l| {
             let mut f = l.split('\t');

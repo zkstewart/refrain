@@ -138,6 +138,42 @@ fn single_loci_are_kept_when_dead_and_sure_enough() {
     assert_eq!(none, (false, true, false, true, 0));
 }
 
+/// Profiles given with --profiles take the place of the built-in ones: the same set gives the same result, a
+/// set without retroelements does not see the reverse transcriptase, and one without a description, or with fewer profiles than described, is refused.
+#[test]
+fn profiles_can_be_replaced() {
+    let code = b"KNKNTTTTRSRSIIMIQHQHPPPPRRRRLLLLEDEDAAAAGGGGVVVV*Y*YSSSS*CWCLFLF";
+    let mut r = Rng(77);
+    let mut dead: Vec<u8> = RT.iter().flat_map(|a| { let c: Vec<usize> = (0..64).filter(|&c| code[c] == *a).collect(); let c = c[r.below(c.len())]; [(c >> 4) as u8, (c >> 2 & 3) as u8, (c & 3) as u8] }).collect();
+    dead.splice(390..393, [3, 0, 0]);
+    let s = [r.seq(40_000), dead, r.seq(40_000)].concat();
+    let d = dir("profiles");
+    let g = d.join("g.fa"); std::fs::write(&g, format!(">one\n{}\n", decode(&s))).unwrap();
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let tsv = text(assets.join("profiles.tsv"));
+    let (same, less) = (d.join("same.hmm.gz"), d.join("less.hmm"));
+    std::fs::copy(assets.join("profiles.hmm.gz"), &same).unwrap();
+    let mut all = String::new();
+    std::io::Read::read_to_string(&mut flate2::read::MultiGzDecoder::new(std::fs::File::open(&same).unwrap()), &mut all).unwrap();
+    let host: std::collections::HashSet<&str> = tsv.lines().filter(|l| l.split('\t').nth(1) == Some("host")).map(|l| l.split('\t').next().unwrap()).collect();
+    let name = |x: &str| x.lines().find_map(|l| l.strip_prefix("NAME ")).unwrap_or("").trim().to_string();
+    std::fs::write(&less, all.split_inclusive("\n//\n").filter(|x| host.contains(name(x).as_str())).collect::<String>()).unwrap();
+    let go = |o: &str, p: Option<&PathBuf>| {
+        let o = d.join(o); let mut v = vec!["-g", g.to_str().unwrap(), "-o", o.to_str().unwrap(), "-t", "4"];
+        if let Some(p) = p { v.extend(["--profiles", p.to_str().unwrap()]); }
+        run(&v)
+    };
+    let r = go("none", Some(&same));
+    assert!(!r.status.success() && String::from_utf8_lossy(&r.stderr).contains("same.hmm.gz.tsv"));
+    for p in [&same, &less] { std::fs::write(format!("{}.tsv", p.display()), &tsv).unwrap(); }
+    let r = go("short", Some(&less));
+    assert!(!r.status.success() && String::from_utf8_lossy(&r.stderr).contains(&format!("holds {} of the", host.len())), "a file that lacks profiles");
+    std::fs::write(format!("{}.tsv", less.display()), tsv.split_inclusive('\n').filter(|l| l.split('\t').nth(1) == Some("host")).collect::<String>()).unwrap();
+    for (o, p) in [("plain", None), ("same", Some(&same)), ("less", Some(&less))] { let r = go(o, p); assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr)); }
+    for s in ["gff3", "library.fasta", "families.tsv", "masked.fasta"] { assert_eq!(text(d.join(format!("plain.{s}"))), text(d.join(format!("same.{s}"))), "{s}"); }
+    assert!(text(d.join("plain.library.fasta")).contains("#LTR/Copia") && !text(d.join("less.library.fasta")).contains("LTR"));
+}
+
 #[test]
 fn odd_input() {
     let d = dir("odd");

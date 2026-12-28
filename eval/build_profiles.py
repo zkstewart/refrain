@@ -9,13 +9,13 @@ within a class, aligned and turned into one profile per cluster. A second round 
 another class explains much better (mislabelled consensi). With "holdout", Drosophila families and every
 second citrus consensus are left out, so that they can serve as test data; with "holdout-all" everything
 from the genera of the test genomes.
-Needs hmmer, mafft, mmseqs and cd-hit on PATH."""
+Needs hmmer, mafft, mmseqs and cd-hit on PATH. THREADS in the environment (default 4) does not change the result."""
 import os, re, subprocess as sp, sys, zlib
 from collections import defaultdict, Counter
 from concurrent.futures import ThreadPoolExecutor
 
 dfam, citrus, ctsv, pfam, out = sys.argv[1:6]
-holdout = len(sys.argv) > 6; strict = sys.argv[6:] == ['holdout-all']
+holdout = len(sys.argv) > 6; strict = sys.argv[6:] == ['holdout-all']; TH = os.environ.get('THREADS', '4')
 TEST = re.compile(r'Oryza|Drosophila|Citrus|Arabidopsis|Caenorhabditis|Homo sapiens')
 os.makedirs(out, exist_ok=True)
 B = 'TCAG'; T = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG'
@@ -74,7 +74,7 @@ print(len(O), 'ORFs', Counter(cls.values()).most_common())
 ROLE = {'RVT_1': ('RT', 25, 45), 'RVT_2': ('RT', 10, 10), 'rve': ('INT', 60, 60), 'Retrotrans_gag': ('GAG', 30, 30), 'Retrotran_gag_2': ('GAG', 30, 20),
     'RT_RNaseH': ('RH', 5, 15), 'RT_RNaseH_2': ('RH', 5, 40), 'RNase_H': ('RH', 5, 5), 'RVT_3': ('RH', 10, 5), 'MP': ('MP', 20, 20), 'Exo_endo_phos_2': ('EN', 100, 10),
     'Exo_endo_phos': ('EN', 5, 5), 'Peptidase_A17': ('RT-RH', 0, 0), 'DUF1759': ('GAG', 10, 10), 'Phage_integrase': ('YR', 20, 20), 'Transposase_22': ('ORF1', 0, 0)}
-if not os.path.exists(f'{out}/orf.dom'): run('hmmsearch', '--cpu', '4', '-E', '1e-2', '--domE', '1e-2', '--domtblout', f'{out}/orf.dom', pfam, f'{out}/orf.fa')
+if not os.path.exists(f'{out}/orf.dom'): run('hmmsearch', '--cpu', TH, '-E', '1e-2', '--domE', '1e-2', '--domtblout', f'{out}/orf.dom', pfam, f'{out}/orf.fa')
 hits = defaultdict(list)
 for l in open(f'{out}/orf.dom'):
     if l[0] != '#':
@@ -160,14 +160,14 @@ def rnd(seg, tagdir):
         rare = len(g) and sum(map(len, g)) < 12
         g = [v for v in g if len(v) >= (1 if rare else 3)][:KEEP.get(role, 4)]
         return [(key, len(v), *b) for i, v in enumerate(g) if (b := build(tag, d, i, v, S))]
-    with ThreadPoolExecutor(4) as ex:
+    with ThreadPoolExecutor(int(TH)) as ex:
         for r in ex.map(one, sorted(seg)): R += r
     with open(f'{out}/{tagdir}.hmm', 'w') as f:
         for r in R: f.write(open(r[3]).read())
     return R
 R = rnd({k: v for k, v in seg.items() if k[0] != 'LINE'}, 'r1')
 def scan(hmm, fa, tab):
-    run('hmmsearch', '--cpu', '4', '-E', '1e-10', '--tblout', tab, hmm, fa)
+    run('hmmsearch', '--cpu', TH, '-E', '1e-10', '--tblout', tab, hmm, fa)
     best = defaultdict(dict)
     for l in open(tab):
         if l[0] != '#':

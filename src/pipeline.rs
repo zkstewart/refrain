@@ -11,6 +11,8 @@ pub struct Config {
     pub prefix: String,
     /// extra profile database (HMMER3 text), used in addition to the built-in one
     pub hmm: Option<String>,
+    /// profile database that takes the place of the built-in one
+    pub profiles: Option<String>,
     /// annotate with this library as well as what is discovered
     pub library: Option<String>,
     pub masked: bool,
@@ -157,7 +159,14 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let k = if g.span() < 60_000_000 { 11 } else if g.span() < 1_500_000_000 { 12 } else { 13 };
     let ix = KmerIndex::build(g, k, None);
     let f = Finder { g, ix: &ix, sc: sc.clone() };
-    let mut db = protein::Db::bundled();
+    let mut db = match &cfg.profiles {
+        None => protein::Db::bundled(),
+        Some(p) => {
+            let d = protein::Db::load_described(p)?;
+            log.say(format!("{} profiles of {p} in place of the built-in ones", d.len()));
+            d
+        }
+    };
     if let Some(p) = &cfg.hmm {
         let more = protein::Db::load(p)?;
         log.say(format!("{} additional profiles", more.len()));

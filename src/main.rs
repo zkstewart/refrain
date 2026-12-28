@@ -22,6 +22,10 @@ struct Args {
     /// additional profile database for classification (HMMER3 text format, e.g. REXdb)
     #[arg(long)]
     hmm: Option<String>,
+    /// use this profile database in place of the built-in one (HMMER3 text format, with FILE.tsv giving the
+    /// class and role of each profile, as in assets/profiles.tsv)
+    #[arg(long, value_name = "FILE")]
+    profiles: Option<String>,
     /// leave out families less likely than this to be genuine repeats (0-1)
     #[arg(long, default_value_t = 0.8)]
     min_confidence: f32,
@@ -48,5 +52,5 @@ fn go(a: Args) -> Result<(), String> {
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).stack_size(256 << 20).build_global().map_err(|e| e.to_string())?;
     let log = Log::new();
     let g = Genome::read(&a.genome)?;
-    run(&g, &Config { genome: a.genome, prefix: a.output, hmm: a.hmm, library: a.library, masked: !a.no_masked, min_confidence: a.min_confidence }, &log)
+    run(&g, &Config { genome: a.genome, prefix: a.output, hmm: a.hmm, profiles: a.profiles, library: a.library, masked: !a.no_masked, min_confidence: a.min_confidence }, &log)
 }
