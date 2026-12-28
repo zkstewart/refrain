@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gene_db.py relatives PARTITION.fa.gz TAXDUMP_DIR OUT.fa [N=200]    proteins of N species spread over the tree
 gene_db.py swissprot uniprot_sprot.fasta.gz TAXDUMP_DIR OUT.fa          reviewed proteins of eukaryotes and retroviruses
-gene_db.py te OUT.hmm FILE.hmm...                                      core domains of transposons, one file (see gene_groups.py)
+gene_db.py te OUT.hmm FILE.hmm...                                      core domains of transposons; WEAK.hmm beside it (see gene_groups.py)
 gene_db.py lineage TAXDUMP_DIR OUT.tsv                                order, class and phylum of the genomes in gene_sets.tsv
 gene_db.py core PROTEINS.fa TE.hmm OUT.tsv THREADS                     which of these proteins have a core domain of a transposon
 
@@ -75,17 +75,18 @@ def swissprot(src, tax, out):
     os.replace(out + ".part", out); print(out, dict(n))
 
 def te(out, *files):
-    from gene_models import CORE
-    n = collections.Counter(); seen = set()
-    with open(out + ".part", "w") as o:
+    from gene_models import CORE, WEAK
+    n = collections.Counter(); seen = set(); weak = os.path.dirname(os.path.abspath(out)) + "/weak.hmm"
+    with open(out + ".part", "w") as core, open(weak, "w") as rest:
         for f in files:
             for r in open(f).read().split("//\n"):
                 if not r.strip(): continue
                 m = re.search(r"^NAME +(.*)$", r, re.M)[1].strip(); src = os.path.basename(f).split("_")[0].split(".")[0]; w = word(m.replace("/", ".").replace(":", "."))
                 w = f"{src}.{w}"; k = w
                 while k in seen: k += "x"
-                if not CORE.search(k): continue                                  # domains that hosts have, too, are never asked for
-                seen.add(k); o.write(re.sub(r"^NAME .*$", "NAME  " + k, r, flags=re.M) + "//\n"); n[src] += 1
+                o = core if CORE.search(k) else rest if WEAK.search(k) else None         # what hosts have as well is not asked for
+                if o is None: continue
+                seen.add(k); o.write(re.sub(r"^NAME .*$", "NAME  " + k, r, flags=re.M) + "//\n"); n[src, "core" if o is core else "weak"] += 1
     os.replace(out + ".part", out); print(out, dict(n))
 def lineage(d, out):
     here = os.path.dirname(os.path.abspath(__file__)); own = [l.split("\t")[:2] for l in open(here + "/gene_sets.tsv") if l[0] != "#"][1:]; need = {f for _, f in own}; L = {}

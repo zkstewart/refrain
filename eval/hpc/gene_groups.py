@@ -3,33 +3,35 @@
 
 Sorts the coding genes of one genome into the groups of docs/BENCHMARK.md, before any mask is looked at:
   1  universal single-copy gene (BUSCO profile of the lineage, at most four copies)
-  2  gene family with five or more members and relatives in at least two other genera
-  3  other gene with relatives in at least two other genera
+  2  gene family with five or more members, and relatives in at least two other genera and two taxonomic families
+  3  other gene with such relatives
   4  unclear: no relatives, or the evidence is in conflict (column "why")
   5  transposon gene: a core domain of a transposon, and nothing that speaks for the host
 Evidence, none of it from refrain, RepeatModeler, or a library of repeats:
   core domains   reverse transcriptase, integrase, transposase, GAG, tyrosine recombinase, envelope and Helitron helicase of REXdb,
                  GyDB and the profiles of Kapitonov and of Yuan & Wessler (as in TEsorter), E <= 1e-5 over 40 % of the profile.
-                 Chromodomains, RNase H, proteases, endonucleases, dUTPases and PIF1-like helicases count for nothing: hosts have them, too.
+                 Chromodomains, RNase H, proteases, endonucleases, dUTPases and PIF1-like helicases are no evidence: hosts have them, too.
+                 RNase H, endonuclease or PIF1-like helicase without a reviewed host protein like it makes a gene unclear.
   relatives      proteins of OrthoDB 12, one species per genus, both proteins aligned by half at E <= 1e-5; the own genus is left
                  out, and so are relatives that have such a core domain themselves
   Swiss-Prot     reviewed proteins of other genera, parted by the same profiles and by their names into transposon proteins, tamed
                  transposons and other host proteins
   tamed.tsv      host genes known to descend from transposons
-A repeat annotation is never asked; also what the gene file says about a gene ("retrotransposon protein") is only counted, to check
-the groups. Pfam is not used, because refrain's profiles hold it. Writes OUT/KEY.{groups.bed, genes.tsv, tandem.bed, summary.tsv}: coding
+A repeat annotation is never asked. If the gene file calls a gene a transposon and no reviewed host protein disagrees, it is unclear.
+In the summary such names are counted for all groups, as a check. Pfam is not used, because refrain's profiles hold it. Writes OUT/KEY.{groups.bed, genes.tsv, tandem.bed, summary.tsv}: coding
 exons (sequence, start, end, gene, group, strand) of the longest transcript per gene, the evidence, tandem repeats in and near coding
-sequence by TRF and low complexity by dustmasker, and counts. Without --genome etc. the files are those of $W."""
+sequence by TRF and low complexity by dustmasker, and counts. Without --genome etc. the files are those of $W.
+mmseqs keeps to $MEM (100G); $KEEP keeps the work folder."""
 import argparse, collections, os, re, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from gene_models import Fasta, core_domains, genes, check
+from gene_models import WEAK, Fasta, core_domains, gene_file, genes, check
 p = argparse.ArgumentParser(); p.add_argument("key"); p.add_argument("threads", type=int); [p.add_argument("--" + x) for x in ("genome", "genes", "relatives", "busco", "out", "db")]
 a = p.parse_args(); W = os.environ.get("W", "."); K = a.key
 R = [l.rstrip("\n").split("\t") for l in open(HERE + "/gene_sets.tsv") if l[0] != "#"]; C = {r[0]: dict(zip(R[0], r)) for r in R[1:]}[K]
-db = a.db or f"{W}/genes/db"; gfa = a.genome or f"{W}/genomes/{K}/{K}.fa"; gff = a.genes or f"{W}/genomes/{K}/genes.gz"; rel = a.relatives or f"{db}/{C['partition']}.fa"; busco = a.busco or f"{db}/{C['busco']}"; out = a.out or f"{W}/genes/{K}"
+db = a.db or f"{W}/genes/db"; gfa = a.genome or f"{W}/genomes/{K}/{K}.fa"; gff = a.genes or gene_file(W, K); rel = a.relatives or f"{db}/{C['partition']}.fa"; busco = a.busco or f"{db}/{C['busco']}"; out = a.out or f"{W}/genes/{K}"
 os.makedirs(out, exist_ok=True); O = f"{out}/{K}"
 if os.path.exists(O + ".summary.tsv"): print(O, "is done already"); sys.exit()
-MANY, GENERA, COPIES = 5, 2, 4             # members of a large family; genera that must have a relative; copies of a "single-copy" gene
+MANY, GENERA, FAMILIES, COPIES = 5, 2, 2, 4     # members of a large family; genera, and taxonomic families, that must have a relative; copies of a "single-copy" gene
 without = set(C["without"].split(";"))
 def run(to, *c, out=None):
     """run a program unless its result is there from an earlier attempt; "{out}" in the command stands for the file it writes"""
@@ -46,7 +48,7 @@ def fasta(f):
         else: v.append(l.rstrip("\n"))
     if n: yield n, "".join(v)
 def search(q, t, tmp, extra=()):
-    o = run(f"{tmp}/{os.path.basename(t)}.m8", "mmseqs", "easy-search", q, t, "{out}", tmp + "/mm", "-e", "1e-5", "-s", "5.7", "--max-seqs", 300, "--threads", a.threads, "-v", 1, "--format-output", "query,target,pident,bits,qcov,tcov", *extra)
+    o = run(f"{tmp}/{os.path.basename(t)}.m8", "mmseqs", "easy-search", q, t, "{out}", tmp + "/mm", "-e", "1e-5", "-s", "5.7", "--max-seqs", 300, "--split-memory-limit", os.environ.get("MEM", "100G"), "--threads", a.threads, "-v", 1, "--format-output", "query,target,pident,bits,qcov,tcov", *extra)
     for l in open(o): w = l.rstrip("\n").split("\t"); yield int(w[0]), w[1], float(w[2]), float(w[3]), float(w[4]), float(w[5])
 TENAME = re.compile(r"transposon|transposable element(?!-derived)|transposase|retrovir\w*-related|retrotranspos|retroelement|mobile element|gag-?(pro-?)?pol|pol polyprotein|gag polyprotein|endogenous retrovirus|^copia protein|LINE-1 reverse|ORF2 protein-like", re.I)
 TAMED = re.compile(r"-derived|gag-like|homolog", re.I)
@@ -73,7 +75,7 @@ for l in open(tmp + "/busco.tbl"):
 nb = collections.Counter(b for _, b in bb.values()); print(len(cut), "BUSCO profiles,", len(nb), "found", flush=True)
 if not nb: sys.exit("no BUSCO at all")
 # transposon domains, families within the genome, Swiss-Prot, relatives
-te = {int(k): v for k, v in core_domains(q, db + "/te.hmm", a.threads, tmp).items()}
+te = {int(k): v for k, v in core_domains(q, db + "/te.hmm", a.threads, tmp).items()}; weak = {int(k) for k in core_domains(q, db + "/weak.hmm", a.threads, tmp, WEAK)}
 fam, near = list(range(len(G))), collections.Counter()
 for tag, idy in (("f", .3), ("n", .5)):
     run(f"{tmp}/{tag}.ok", "bash", "-c", '"$@" && touch {out}', "-", "mmseqs", "easy-cluster", q, f"{tmp}/{tag}", tmp + "/mm", "--min-seq-id", idy, "-c", .5, "--cov-mode", 0, "-e", "1e-5", "-s", 6, "--cluster-reassign", 1, "--threads", a.threads, "-v", 1)
@@ -124,8 +126,9 @@ for i, g in enumerate(G):
     s = sp.get(i, {}); S = {k: s.get(k, (0, 0, 0, 0, "-")) for k in ("host", "tamed", "te")}; b = bb.get(i); d = te.get(i)
     known = bool(tamed.fullmatch(g.name) or tamed.fullmatch(g.id.split("@")[0])) or S["tamed"][1] >= 50 and S["tamed"][3] >= .7 and S["tamed"][2] >= .7
     is_te = d is not None or S["te"][0] > max(S["host"][0], S["tamed"][0])
-    host = S["host"][0] > 1.5 * max(d[0] if d else 0, S["te"][0]) and S["host"][3] >= .5
-    wide = len(gen) >= GENERA; usual = "2" if size[fam[i]] >= MANY else "3"
+    backed = S["host"][3] >= .5              # a reviewed host protein, both aligned by half
+    host = backed and S["host"][0] > 1.5 * max(d[0] if d else 0, S["te"][0])
+    wide = len(gen) >= GENERA and len(fams) >= FAMILIES; usual = "2" if size[fam[i]] >= MANY else "3"
     if b and nb[b[1]] <= COPIES: k, why = "1", "single-copy" if not is_te else "single-copy, tamed"
     elif is_te and known: k, why = usual, "tamed"
     elif is_te and not host:
@@ -134,8 +137,10 @@ for i, g in enumerate(G):
     elif known and not wide: k, why = usual, "tamed"
     elif tef[fam[i]] >= max(2, size[fam[i]] / 3): k, why = "4", "family with transposon genes"
     elif bad > len(good): k, why = "4", "relatives are transposon genes"
+    elif i in weak and not backed: k, why = "4", "doubtful domain"
+    elif TENAME.search(g.note) and not TAMED.search(g.note) and not backed: k, why = "4", "called a transposon by the gene file"
     elif wide: k, why = usual, "relatives"
-    else: k, why = "4", "one genus" if gen else "no relatives"
+    else: k, why = "4", "no relatives" if not gen else "one genus" if len(gen) < GENERA else "one family"
     L = g.size; N[k] += 1; B[k] += L; Y[k, why] += 1; A[k] += bool(TENAME.search(g.note + " " + g.name) and not TAMED.search(g.note))
     rows.append([g.id, g.name, g.seq, g.cds[0][0], g.cds[-1][1], g.strand, g.tx, len(g.cds), L, k, why, G[fam[i]].id, size[fam[i]], near[i], b[1] if b else "-", nb[b[1]] if b else 0, len(gen), len(fams), len(good), bad, max((d for _, d in good), default=0),
                  d[1] if d else "-", round(d[0], 1) if d else 0, round(d[2], 2) if d else 0, *(x for t in ("host", "tamed", "te") for x in (S[t][4], S[t][0], S[t][1])), re.sub(r"\s+", " ", g.note)[:120]])
@@ -150,4 +155,4 @@ with open(O + ".summary.tsv.part", "w") as o:
     for k in "12345": print(K, "group " + k, N[k], B[k], A[k], sep="\t", file=o)
     for (k, w), c in sorted(Y.items()): print(K, f"group {k}: {w}", c, "", "", sep="\t", file=o)
     for w, c in list(n.items()) + list(sound.items()): print(K, w, c, "", "", sep="\t", file=o)
-os.replace(O + ".summary.tsv.part", O + ".summary.tsv"); shutil.rmtree(tmp); print(open(O + ".summary.tsv").read())
+os.replace(O + ".summary.tsv.part", O + ".summary.tsv"); os.environ.get("KEEP") or shutil.rmtree(tmp); print(open(O + ".summary.tsv").read())

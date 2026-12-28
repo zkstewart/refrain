@@ -14,6 +14,15 @@ RC = str.maketrans("ACGTN", "TGCAN")
 def text(p):
     return gzip.open(p, "rt", errors="replace") if open(p, "rb").read(2) == b"\x1f\x8b" else open(p, errors="replace")
 
+def gene_file(W, key):
+    """the gene file of a genome: fetched by prepare.py, or uploaded under the name in gene_sets.tsv"""
+    p = f"{W}/genomes/{key}/genes.gz"
+    if os.path.exists(p): return p
+    for l in open(os.path.dirname(os.path.abspath(__file__)) + "/gene_sets.tsv"):
+        t = l.rstrip("\n").split("\t")
+        if t[0] == key and t[7].startswith("upload:"): return f"{W}/upload/{t[7][7:]}"
+    sys.exit(f"no gene file for {key}")
+
 class Fasta:
     """pieces of an indexed genome, upper case, without reading all of it"""
     def __init__(s, p):
@@ -153,16 +162,46 @@ def check(gs, fa):
         p = g.protein(fa); s = g.spliced(fa); n["genes"] += 1; n["starts with ATG"] += s[:3] == "ATG"; n["ends with a stop"] += p[-1:] == "*"; n["stop inside"] += "*" in p[:-1]; n["length not a multiple of 3"] += (len(s) - g.phase) % 3 != 0
     return n
 
+TANDEM = re.compile(r"^(simple|low_complexity|tandem_repeat|tandem$|microsat|ssr)", re.I)
+def op(f): return gzip.open(f, "rb") if open(f, "rb").read(2) == b"\x1f\x8b" else open(f, "rb")
+def fasta(f):
+    n, v = None, []
+    for l in op(f):
+        if l[:1] == b">":
+            if n: yield n, b"".join(v)
+            n, v = l[1:].split()[0].decode(), []
+        else: v.append(l.rstrip())
+    if n: yield n, b"".join(v)
+def annotation(f, all=False):
+    """rows of an .out or GFF3 file that are no simple or tandem repeats (or all of them): {sequence: [(start, end)]}"""
+    R = collections.defaultdict(list)
+    for l in op(f):
+        l = l.decode(errors="replace")
+        if l[0] == "#" or not l.strip(): continue
+        t = l.rstrip("\n").split("\t")
+        if len(t) >= 9 and t[3].isdigit():
+            at = dict(x.split("=", 1) for x in t[8].split(";") if "=" in x)
+            if at.get("Parent") or at.get("Coding") == "yes": continue         # parts of a row; rows that are listed but not masked
+            c = at.get("Classification") or at.get("classification") or at.get("class") or t[2]; q, b, e = t[0], int(t[3]) - 1, int(t[4])
+        else:
+            w = l.split()
+            if len(w) < 11 or not w[0].isdigit(): continue
+            q, b, e, c = w[4], int(w[5]) - 1, int(w[6]), w[10]
+        if all or not TANDEM.match(c): R[q].append((b, e))
+    return R
+
 # core domains of transposons in the profiles of gene_db.py; the others occur in host proteins, too (see gene_groups.py)
 CORE = re.compile(r"(-(RT|INT|TPase|GAG|YR)x*|Helitron-HEL1)$|^GyDB2\.(RT|INT|GAG|ENV)_")
-def core_domains(faa, hmm, threads, tmp):
+# these speak for a transposon only if no known host protein explains them
+WEAK = re.compile(r"^REXdb.*(-a?RH|LINE-ENDO|Helitron-HEL2)x*$")
+def core_domains(faa, hmm, threads, tmp, want=CORE):
     """{protein: (bits, profile, share of the protein)}: best core domain"""
     t = f"{tmp}/{os.path.basename(faa)}.dom"; subprocess.run(["hmmsearch", "--cpu", str(threads), "--noali", "-E", "1e-4", "-Z", "50000", "--domtblout", t, hmm, faa], check=True, stdout=subprocess.DEVNULL); best = {}
     span = collections.defaultdict(list)
     for l in open(t):
         if l[0] == "#": continue
         w = l.split(); m = w[3]
-        if CORE.search(m) and float(w[12]) <= 1e-3 and float(w[6]) <= 1e-5: span[w[0], m].append((int(w[15]), int(w[16]), int(w[5]), float(w[7]), int(w[18]) - int(w[17]) + 1, int(w[2])))
+        if want.search(m) and float(w[12]) <= 1e-3 and float(w[6]) <= 1e-5: span[w[0], m].append((int(w[15]), int(w[16]), int(w[5]), float(w[7]), int(w[18]) - int(w[17]) + 1, int(w[2])))
     for (q, m), v in span.items():         # pieces of one domain count together
         v.sort(); n = 0; end = 0
         for s, e, *_ in v: n += max(0, e - max(end, s - 1)); end = max(end, e)

@@ -3,7 +3,7 @@
 # $W/genes/KEY/predict/hints.gff: introns that proteins of two species share, and the coding parts between them. The unmasked genome is
 # used, so that no mask has a say. The proteins are complete sets, transposon proteins included, as anyone would use them.
 set -euo pipefail
-K=$1; T=$2; M=${3:-8}; . "$W/code/env.sh"; H=${CODE:-$W/code}; D=${DB:-$W/genes/db}; O=${OUT:-$W/genes/$K/predict}; G=${GENOME:-$W/genomes/$K/$K.fa}; [ -n "${AUG:-}" ] || export PATH=$W/tools/mamba/envs/score/bin:$PATH
+K=$1; T=$2; M=${3:-8}; . "$W/code/env.sh"; H=${CODE:-$W/code}; D=${DB:-$W/genes/db}; O=${OUT:-$W/genes/$K/predict}; G=${GENOME:-$W/genomes/$K/$K.fa}; export PATH=${TOOLS:-$W/tools/mamba/envs/score/bin}:$PATH
 [ ! -s "$O/hints.gff" ] || { echo "$O/hints.gff is there already"; exit 0; }
 mkdir -p "$O/hints.work"; cd "$O/hints.work"; note "$K: protein hints, $T threads"
 python3 -I - "$K" "$H/gene_sets.tsv" "$D" "$M" <<'PY'
@@ -20,7 +20,7 @@ with open("p.fa", "w") as o:
         if l[0] == ">": keep = l[1:l.index("|")] in want
         if keep: o.write(l)
 PY
-miniprot -t "$T" --gff -I --outs=0.8 -N 100 "$G" p.fa > aln.gff 2> miniprot.log || { tail miniprot.log; exit 1; }
+miniprot -t "$T" --gff -I --outs=0.8 "$G" p.fa > aln.gff 2> miniprot.log || { tail miniprot.log; exit 1; }
 python3 -I - "$O/hints.gff" <<'PY'
 import collections, os, sys
 intron, part = collections.defaultdict(set), collections.defaultdict(set); cds = []; who = None

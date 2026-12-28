@@ -1,7 +1,7 @@
 # What gene_groups.py and predict.sh need to know of each genome of genomes.tsv. family: its relatives are kept in the protein set in any case.
 # without: genera whose proteins may not testify (its own, under all names in use). partition: part of OrthoDB 12 as cut by the authors of BRAKER.
 # busco: set of universal single-copy genes. augustus: parameters shipped with AUGUSTUS 3.5.0, with how near they are: own species, genus, family
-# or order; "-" where nothing related is shipped. genes: gene file, if genomes.tsv names none (brought to $W/genomes/KEY/genes.gz).
+# or order; "-" where nothing related is shipped. genes: gene file, if genomes.tsv names none (looked for in $W/upload).
 key	family	without	partition	busco	augustus	nearness	genes
 yeast	Saccharomycetaceae	Saccharomyces	Fungi	saccharomycetes_odb12	saccharomyces_cerevisiae_S288C	species	-
 plasmodium	Plasmodiidae	Plasmodium	Alveolata	aconoidasida_odb12	pfalciparum	species	-

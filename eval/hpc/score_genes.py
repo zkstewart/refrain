@@ -9,13 +9,13 @@ Sensitivity is over the genes of groups 1 to 3. Precision is over the prediction
 with a gene of group 4, whose models are doubtful, and none with one of group 5, unless they are right for a gene of groups 1 to 3.
 Two kinds of wrong genes are counted: "transposon", predictions outside groups 1 to 3 whose protein has a core domain of a transposon
 (profiles of gene_db.py) or that lie on a gene of group 5, and "other", which match no reference gene at all and may be real.
-Transposons count as wrong in "precision_all". Differences between two predictions are paired over reference genes, with
+Transposons count as wrong in "precision_all" and "f1_all", which are the figures to compare masks by. Differences between two predictions are paired over reference genes, with
 bootstrap intervals over gene families. Writes OUT.scores.tsv, OUT.pairs.tsv, OUT.genes.tsv, and OUT.NAME.stats by gffcompare as a
 check, on the same genes with CDS taken for exons. --common: only the sequences that carry predictions in all files (partial runs)."""
 import argparse, collections, itertools, os, shutil, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from gene_models import Fasta, Gene, core_domains, match, transcripts
+from gene_models import Fasta, Gene, core_domains, gene_file, match, transcripts
 p = argparse.ArgumentParser(); p.add_argument("key"); p.add_argument("out"); p.add_argument("pred", nargs="+"); [p.add_argument("--" + x) for x in ("genome", "genes", "groups", "hmm")]; p.add_argument("--threads", type=int, default=4); p.add_argument("--common", action="store_true"); p.add_argument("--boot", type=int, default=2000)
 a = p.parse_args(); W = os.environ.get("W", "."); K = a.key
 if os.path.exists(a.out + ".scores.tsv"): sys.exit(a.out + ".scores.tsv is there already")
@@ -31,9 +31,9 @@ table = [l.rstrip("\n").split("\t") for l in open(f"{d}/{K}.genes.tsv")]; h = {x
 P = [(x.split("=", 1)[0], chains(x.split("=", 1)[1])) for x in a.pred]
 use = set(fa.len)
 if a.common: use = set.intersection(*({q for _, q, _ in r} for _, r in P))
-ref = chains(a.genes or f"{W}/genomes/{K}/genes.gz"); G = []                                           # (id, group, family, sequence, strand, chains)
+ref = chains(a.genes or gene_file(W, K)); G = []                                           # (id, group, family, sequence, strand, chains)
 for r in table:
-    q, s = r[h["seq"]], r[h["strand"]]; b, e = int(r[h["start"]]), int(r[h["end"]])
+    q, s = r[h["sequence"]], r[h["strand"]]; b, e = int(r[h["start"]]), int(r[h["end"]])
     c = {x for x in ref.get((r[h["gene"]].split("@")[0], q, s), ref.get((r[h["gene"]], q, s), ())) if x[0][0] < e and x[-1][1] > b}
     if q in use: G.append((r[h["gene"]], r[h["group"]], r[h["family"]], q, s, c))
 host = [g for g in G if g[1] in "123"]; print(f"{K}: {len(host)} genes of groups 1 to 3 on {len({g[3] for g in host})} sequences")
@@ -50,7 +50,7 @@ for i, (g, k, f, q, s, cs) in enumerate(G):
         if k in "123": hc[q, s, c].append(i); hx.update((q, s, *x) for x in c)
 gi = {i: j for j, i in enumerate(i for i, g in enumerate(G) if g[1] in "123")}; found = np.zeros((len(P), len(host)), bool); rows, tmp = [], tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(a.out)))
 def f1(s, p): return 2 * s * p / (s + p) if s + p else 0.0
-extra = np.zeros((len(P), 3)); L = [["genome", "mask", "group", "genes", "gene_sn", "gene_pr", "gene_f1", "precision_all", "exon_sn", "exon_pr", "exon_f1", "base_sn", "base_pr", "predicted", "judged", "right", "transposon", "other", "single_exon_other"]]
+extra = np.zeros((len(P), 3)); L = [["genome", "mask", "group", "genes", "gene_sn", "gene_pr", "gene_f1", "precision_all", "f1_all", "exon_sn", "exon_pr", "exon_f1", "base_sn", "base_pr", "predicted", "judged", "right", "transposon", "other", "single_exon_other"]]
 def gtf(path, sets):
     with open(path, "w") as o:
         for n, (q, s, cs) in enumerate(sets):
@@ -88,8 +88,8 @@ try:
             sel = np.array([g[1] in grp for g in host]); n = int(sel.sum()); sn = found[m, sel].mean() if n else 0
             r = [K, name, grp, n, f"{100 * sn:.2f}"]
             if grp == "123":
-                pr = right / max(1, judged); pa = right / max(1, judged + te); xs, xp = len(px & hx) / len(hx), len(px & hx) / max(1, len(px)); r += [f"{100 * v:.2f}" for v in (pr, f1(sn, pr), pa, xs, xp, f1(xs, xp), both / nr, both / max(1, np_))] + [len(R), judged, right, te, other, single]
-            else: r += ["-"] * 14
+                pr = right / max(1, judged); pa = right / max(1, judged + te); xs, xp = len(px & hx) / len(hx), len(px & hx) / max(1, len(px)); r += [f"{100 * v:.2f}" for v in (pr, f1(sn, pr), pa, f1(sn, pa), xs, xp, f1(xs, xp), both / nr, both / max(1, np_))] + [len(R), judged, right, te, other, single]
+            else: r += ["-"] * 15
             L.append(r)
         extra[m] = judged, te, right
         gtf(tmp + "/q.gtf", [(k[1], k[2], cs) for k, cs in sorted(R.items())])

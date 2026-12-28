@@ -11,40 +11,14 @@ matters. GROUPS.bed, the table of genes and TANDEM.bed come from gene_groups.py.
 Writes OUT.genes.tsv (bases hidden per gene), OUT.summary.tsv, OUT.pairs.tsv (differences between masks over the same genes)
 and prints both. Intervals are 95 % bootstrap intervals over gene families, because the members of a family are hidden
 together; families are those of gene_groups.py. --common: only sequences that all masks have, for partial runs."""
-import argparse, collections, gzip, itertools, os, re, sys
+import argparse, collections, itertools, os, sys
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import annotation, fasta, op
 VIEWS = ("every", "named", "outside"); GROUPS = [("1", "1 universal single-copy"), ("2", "2 large families"), ("3", "3 other with relatives"), ("123", "1-3 host genes"), ("4", "4 unclear"), ("5", "5 transposon genes")]
-TANDEM = re.compile(r"^(simple|low_complexity|tandem_repeat|tandem$|microsat|ssr)", re.I)
 p = argparse.ArgumentParser(); p.add_argument("groups"); p.add_argument("out"); p.add_argument("masks", nargs="+"); p.add_argument("--tandem"); p.add_argument("--common", action="store_true"); p.add_argument("--genes"); p.add_argument("--boot", type=int, default=2000)
 a = p.parse_args()
 for x in ("genes", "summary", "pairs"):
     if os.path.exists(f"{a.out}.{x}.tsv"): sys.exit(f"{a.out}.{x}.tsv is there already")
-def op(f): return gzip.open(f, "rb") if open(f, "rb").read(2) == b"\x1f\x8b" else open(f, "rb")
-def fasta(f):
-    n, v = None, []
-    for l in op(f):
-        if l[:1] == b">":
-            if n: yield n, b"".join(v)
-            n, v = l[1:].split()[0].decode(), []
-        else: v.append(l.rstrip())
-    if n: yield n, b"".join(v)
-def annotation(f):
-    """rows that are no simple or tandem repeats: {sequence: [(start, end)]}"""
-    R = collections.defaultdict(list)
-    for l in op(f):
-        l = l.decode(errors="replace")
-        if l[0] == "#" or not l.strip(): continue
-        t = l.rstrip("\n").split("\t")
-        if len(t) >= 9 and t[3].isdigit():
-            at = dict(x.split("=", 1) for x in t[8].split(";") if "=" in x)
-            if at.get("Parent") or at.get("Coding") == "yes": continue         # parts of a row; rows that are listed but not masked
-            c = at.get("Classification") or at.get("classification") or at.get("class") or t[2]; q, b, e = t[0], int(t[3]) - 1, int(t[4])
-        else:
-            w = l.split()
-            if len(w) < 11 or not w[0].isdigit(): continue
-            q, b, e, c = w[4], int(w[5]) - 1, int(w[6]), w[10]
-        if not TANDEM.match(c): R[q].append((b, e))
-    return R
 gene = collections.OrderedDict(); ex = collections.defaultdict(list)
 for l in open(a.groups):
     q, b, e, g, k, s = l.rstrip("\n").split("\t"); i = gene.setdefault(g, [len(gene), k])[0]; ex[q].append((int(b), int(e), i))
