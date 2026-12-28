@@ -6,7 +6,7 @@ AUGUSTUS and Blumeria, and the GTF of UCSC. A gene is what the parents of its CD
 with the longest coding sequence counts. Left out: pseudogenes, sequences that are not in the genome (organelles),
 transcripts spliced from both strands. If a gene file names its sequences in its own way (Blumeria), they are matched to
 the genome by what the gene models themselves demand: introns GT-AG, a start and a stop."""
-import collections, gzip, mmap, os, re, subprocess, sys
+import collections, concurrent.futures, gzip, mmap, os, re, subprocess, sys
 from urllib.parse import unquote
 AA = dict(zip([a + b + c for a in "TCAG" for b in "TCAG" for c in "TCAG"], "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"))
 RC = str.maketrans("ACGTN", "TGCAN")
@@ -196,16 +196,20 @@ CORE = re.compile(r"(-(RT|INT|TPase|GAG|YR)x*|Helitron-HEL1)$|^GyDB2\.(RT|INT|GA
 WEAK = re.compile(r"^REXdb.*(-a?RH|LINE-ENDO|Helitron-HEL2)x*$")
 def core_domains(faa, hmm, threads, tmp, want=CORE):
     """{protein: (bits, profile, share of the protein)}: best core domain"""
-    t = f"{tmp}/{os.path.basename(faa)}.dom"; subprocess.run(["hmmsearch", "--cpu", str(threads), "--noali", "-E", "1e-4", "-Z", "50000", "--domtblout", t, hmm, faa], check=True, stdout=subprocess.DEVNULL); best = {}
-    span = collections.defaultdict(list)
-    for l in open(t):
+    # hmmsearch gains little from more than two threads, so the profiles are dealt out to several of them; with -Z the result is the same
+    k = max(1, int(threads) // 2); H = [x + "//\n" for x in open(hmm).read().split("//\n") if x.strip()]; f = [f"{tmp}/{os.path.basename(faa)}.{i}" for i in range(min(k, len(H)))]
+    for i, x in enumerate(f): open(x + ".hmm", "w").write("".join(H[i::len(f)]))
+    def one(x): subprocess.run(["hmmsearch", "--cpu", str(min(2, int(threads))), "--noali", "-E", "1e-4", "-Z", "50000", "--domtblout", x + ".dom", x + ".hmm", faa], check=True, stdout=subprocess.DEVNULL)
+    with concurrent.futures.ThreadPoolExecutor(len(f)) as ex: list(ex.map(one, f))
+    best = {}; span = collections.defaultdict(list)
+    for l in (l for x in f for l in open(x + ".dom")):
         if l[0] == "#": continue
         w = l.split(); m = w[3]
         if want.search(m) and float(w[12]) <= 1e-3 and float(w[6]) <= 1e-5: span[w[0], m].append((int(w[15]), int(w[16]), int(w[5]), float(w[7]), int(w[18]) - int(w[17]) + 1, int(w[2])))
     for (q, m), v in span.items():         # pieces of one domain count together
         v.sort(); n = 0; end = 0
         for s, e, *_ in v: n += max(0, e - max(end, s - 1)); end = max(end, e)
-        if n >= .4 * v[0][2] and n >= 50 and (q not in best or best[q][0] < v[0][3]): best[q] = (v[0][3], m, sum(x[4] for x in v) / v[0][5])
+        if n >= .4 * v[0][2] and n >= 50 and (v[0][3], m) > best.get(q, (0,))[:2]: best[q] = (v[0][3], m, sum(x[4] for x in v) / v[0][5])
     return best
 
 if __name__ == "__main__":
