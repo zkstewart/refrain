@@ -40,13 +40,15 @@ def hidden(S, G):
         for q in S:
             for _ in range(n): b = R.randrange(len(S[q]) - 500); M[m][q].update(range(b, b + R.randint(20, 500)))
         with open(m + ".fa", "w") as o: o.writelines(f">{q}\n{''.join(c.lower() if i in M[m][q] else c for i, c in enumerate(s))}\n" for q, s in S.items())
-    a = ("grp/yeast.groups.bed", "h", "x=x.fa", "y=y.fa", "--tandem", "t.bed", "--genes", "grp/yeast.genes.tsv", "--boot", 200); run("hidden_genes.py", *a); r = table("h.summary.tsv")
+    a = ("grp/yeast.groups.bed", "h", "x=x.fa", "y=y.fa", "--tandem", "t.bed", "--genes", "grp/yeast.genes.tsv", "--boot", 200, "--genome", "g.fa"); run("hidden_genes.py", *a); r = table("h.summary.tsv")
     B = {(q, i): k for _, k, q, _, ex in G for a, b in ex for i in range(a, b)}; V = {"every": lambda q, i: True, "outside": lambda q, i: i not in T[q]}
     for name, ks in (("1-3 host genes", "123"), ("4 unclear", "4"), ("1-4 all but transposon genes", "1234")):
         for v, f in V.items():
             all_ = sum(f(q, i) for q, i in B); n = sum(k in ks and f(*x) for x, k in B.items())
             for m in "xy": w = sum(k in ks and f(*x) and x[1] in M[m][x[0]] for x, k in B.items()); same(f"hidden, {name}, {v}, {m}", [(z["coding_bases"], z["hidden_bases"], z["hidden_pct"], z["all_pct"]) for z in r if (z["group"], z["view"], z["mask"]) == (name, v, m)], [(str(n), str(w), f"{100 * w / n:.4f}", f"{100 * n / all_:.2f}")])
     same("main row of a control", {(z["group"], z["view"], z["main"]) for z in r + table("h.pairs.tsv") if z["main"] != "-"}, {("1-4 all but transposon genes", "outside", "main"), ("1-3 host genes", "outside", "beside")})
+    with open("turned.fa", "w") as o: o.writelines(l if l[0] == ">" else l.rstrip("\n").translate(str.maketrans("ACGTacgt", "TGCAtgca"))[::-1] + "\n" for l in open("y.fa"))
+    run("hidden_genes.py", a[0], "h3", "x=turned.fa", *a[4:], ok=False)
     os.makedirs("o", exist_ok=True); os.replace("grp/yeast.groups.bed", "o/unknown.groups.bed"); b = ("o/unknown.groups.bed", "h2", *a[2:]); run("hidden_genes.py", *b, ok=False); run("hidden_genes.py", *b, "--role", "sealed")
     same("main row of the others", {(z["group"], z["main"]) for z in table("h2.summary.tsv") if z["main"] != "-"}, {("1-3 host genes", "main"), ("1-4 all but transposon genes", "beside")})
 
@@ -55,15 +57,18 @@ def scores(S, G):
     def gtf(f, P, head=""):
         with open(f, "w") as o: o.write(head); o.writelines(f'{q}\tA\tCDS\t{a + 1}\t{b}\t1\t{d}\t0\ttranscript_id "g{n}.t1"; gene_id "g{n}";\n' for n, (q, d, ex) in enumerate(P) for a, b in ex)
     H = [g for g in G if g[1] in "123"]; N = [(q, d, ex) for i, (_, _, q, d, ex) in enumerate(H) if i % 5]; B = [(q, d, ex if i % 3 else [(ex[0][0] + 3, ex[0][1]), *ex[1:]]) for i, (_, _, q, d, ex) in enumerate(H)] + [("c2", "+", [(197000 + 90 * i, 197060 + 90 * i)]) for i in range(20)]
-    os.makedirs("p", exist_ok=True); gtf("p/none.gtf", N, "# yeast none ab, x, 0.00 % in lower case, x\n"); gtf("b.gtf", B); a = ("--genome", "g.fa", "--genes", "g.gff", "--groups", "grp", "--hmm", hmm, "--boot", 400)
+    os.makedirs("p", exist_ok=True); gtf("p/none.gtf", N, "# yeast none ab, x, 600000 bases, 0.00 % in lower case, x\n"); gtf("b.gtf", B); a = ("--genome", "g.fa", "--genes", "g.gff", "--groups", "grp", "--hmm", hmm, "--boot", 400)
     run("score_genes.py", "yeast", "s", "none=p/none.gtf", "b=b.gtf", *a); r = {z["mask"]: z for z in table("s.scores.tsv") if z["group"] == "123"}; n = len(H); rn, rb = len(N), n - (n + 2) // 3; f = lambda s, p: 2 * s * p / (s + p)
     want = {"none": (rn / n, 1, f(rn / n, 1)), "b": (rb / n, rb / (n + 20), f(rb / n, rb / (n + 20)))}
     for m, (s, p, h) in want.items(): same(f"scores of {m}", [r[m][x] for x in ("gene_sn", "precision_all", "f1_all", "transposon")], [f"{100 * s:.2f}", f"{100 * p:.2f}", f"{100 * h:.2f}", "0"])
     q = [z for z in table("s.pairs.tsv") if z["resampled"].startswith("blocks")]; same("differences over blocks", [(z["measure"], z["a_minus_b"]) for z in q], [(w, f"{100 * (x - y):.3f}") for w, x, y in zip(("gene_sn", "precision_all", "f1_all"), want["none"], want["b"])])
     same("the difference lies in its interval", all(float(z["lo"]) < float(z["a_minus_b"]) < float(z["hi"]) for z in q), True)
     run("score_genes.py", "yeast", "u", "--qualify", "p", *a); E = {(q, d, x) for q, d, ex in N for x in ex}; A = {(g[2], g[3], x) for g in H for x in g[4]}; same("a genome that qualifies", [(z["exon_sn_without_hints"], z["qualifies"]) for z in table("u.qualifies.tsv")], [(f"{100 * len(E) / len(A):.2f}", "yes")])
-    gtf("p/none.gtf", N[::3], "# yeast none ab, x, 0.00 % in lower case, x\n"); run("score_genes.py", "yeast", "v", "--qualify", "p", *a); same("a genome that does not", [z["qualifies"] for z in table("v.qualifies.tsv")], ["no"])
-    gtf("p/none.gtf", N, "# yeast rm2.s1 ab, x, 9.00 % in lower case, x\n"); run("score_genes.py", "yeast", "w", "--qualify", "p", *a, ok=False)
+    gtf("p/none.gtf", N[::3], "# yeast none ab, x, 600000 bases, 0.00 % in lower case, x\n"); run("score_genes.py", "yeast", "v", "--qualify", "p", *a); same("a genome that does not", [z["qualifies"] for z in table("v.qualifies.tsv")], ["no"])
+    gtf("p/none.gtf", N, "# yeast rm2.s1 ab, x, 600000 bases, 9.00 % in lower case, x\n"); run("score_genes.py", "yeast", "w", "--qualify", "p", *a, ok=False)
+    for h in ("none ab, x, 600000", "rm2.s1 ab, x, 500000", "rm2.s1 hints, x, 600000"):         # another mask, a part of the genome, hints beside none
+        gtf("n.gtf", N, "# yeast none ab, x, 600000 bases, 0.00 % in lower case, x\n"); gtf("c.gtf", N, f"# yeast {h} bases, 9.00 % in lower case, x\n"); run("score_genes.py", "yeast", "x", "none=n.gtf", "rm2.s1=c.gtf", *a, ok=False)
+    gtf("p/none.gtf", N, "# yeast none ab, x, 500000 bases, 0.00 % in lower case, x\n"); run("score_genes.py", "yeast", "y", "--qualify", "p", *a, ok=False)
 
 def intervals(n=400):
     """how often the interval over blocks holds the true difference, when windows of 100 kb share density, difficulty and what a mask hurts"""

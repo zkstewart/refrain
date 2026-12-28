@@ -14,8 +14,8 @@ and "other", which match no reference gene at all and may be real.
 Transposons count as wrong in "precision_all" and "f1_all", which are the figures to compare masks by. Differences between two predictions
 are paired: gene sensitivity over reference genes, with 95 % bootstrap intervals over gene families, because a family is hidden together;
 and gene sensitivity, precision_all and f1_all over blocks of the genome, because a wrong gene has no family, and neighbours share their
-fate. Blocks are 1 Mb long, or a fiftieth of a genome below 50 Mb, and hold the genes whose middle lies in them; a right prediction
-goes with its reference gene.
+fate. Blocks are 1 Mb long in small genomes, too: shorter ones cut tandem arrays, whose genes are hidden together, and the intervals get
+too narrow. They hold the genes whose middle lies in them; a right prediction goes with its reference gene.
 
 --qualify tells whether a genome is fit for this measure at all, from the predictions "none" on the unmasked genome (default folder
 $W/genes/KEY/predict) and from nothing else: it qualifies if none.gtf, made without hints, has at least half of the coding exons of groups 1 to 3
@@ -23,8 +23,9 @@ exactly. Without hints, because the question is whether the borrowed parameters 
 parameters that do not, and what the mask does would then be measured on the hints. A genome that passes without them can be scored
 both ways; the figure with hints is printed beside it. OUT.qualifies.tsv keeps the answer.
 
-Writes OUT.scores.tsv, OUT.pairs.tsv, OUT.genes.tsv, and OUT.NAME.stats by gffcompare as a check, on the same genes with CDS taken for exons. --common: only the sequences that carry predictions in all files (partial runs)."""
-import argparse, collections, itertools, os, shutil, subprocess, sys, tempfile
+Writes OUT.scores.tsv, OUT.pairs.tsv, OUT.genes.tsv, and OUT.NAME.stats by gffcompare as a check, on the same genes with CDS taken for exons. --common: only the sequences that carry predictions in all files (partial runs).
+A prediction of predict.sh that carries another name here than its mask, or that was made from a part of the genome, is refused."""
+import argparse, collections, itertools, os, re, shutil, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from gene_models import Fasta, Gene, core_domains, gene_file, match, over_blocks, transcripts
@@ -33,13 +34,22 @@ a = p.parse_args(); W = os.environ.get("W", "."); K = a.key
 if a.qualify is not None:
     if a.pred: sys.exit("--qualify looks at the unmasked genome only")
     n = a.qualify or f"{W}/genes/{K}/predict"; a.pred = [f"{x}={n}/{x}.gtf" for x in ("none", "none.hints") if x == "none" or os.path.exists(f"{n}/{x}.gtf")]
-    for x in a.pred:                      # predict.sh writes what it saw into the first line
+    for x in a.pred:
         l = open(x.split("=", 1)[1]).readline()
         if not l.startswith(f"# {K} none ") or " 0.00 % in lower case" not in l: sys.exit(f"{x}: not made by predict.sh from the unmasked genome: {l.strip()}")
 if not a.pred: sys.exit("no predictions")
 if os.path.exists(a.out + ".scores.tsv"): sys.exit(a.out + ".scores.tsv is there already")
 os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-fa = Fasta(a.genome or f"{W}/genomes/{K}/{K}.fa"); d = a.groups or f"{W}/genes/{K}"; hmm = a.hmm or f"{W}/genes/db/te.hmm"
+fa = Fasta(a.genome or f"{W}/genomes/{K}/{K}.fa"); kinds = set()
+for x in a.pred:                          # predict.sh writes what it saw into the first line; files of another origin have none
+    x, f = x.split("=", 1); m = re.match(r"# (\S+) (\S+) (ab|hints), .*? (\d+) bases, ", open(f).readline())
+    if not m and a.qualify is not None: sys.exit(f"{f} does not say of how many bases it was made")
+    if not m: print(f"# {f} does not say what it was made from"); continue
+    if m[1] != K or x not in (m[2], f"{m[2]}.{m[3]}"): sys.exit(f"{f} is called {x} here, but was made from {m[1]} with mask {m[2]} ({m[3]})")
+    if not a.common and int(m[4]) != sum(fa.len.values()): sys.exit(f"{f} was made from {m[4]} of {sum(fa.len.values())} bases: --common for a part of the genome")
+    kinds.add(m[3])
+if len(kinds) > 1 and a.qualify is None: sys.exit("predictions with and without hints must not be mixed")
+d = a.groups or f"{W}/genes/{K}"; hmm = a.hmm or f"{W}/genes/db/te.hmm"
 def chains(path):
     """{gene: (sequence, strand, {coding structure})}"""
     tx, _ = transcripts(path); new, _ = match(tx, fa); R = {}
@@ -71,7 +81,7 @@ for i, (g, k, f, q, s, cs) in enumerate(G):
     for c in cs:
         paint(B, q, s, c, MARK.get(k, 1) | 16 * (g in TAMED))
         if k in "123": hc[q, s, c].append(i); hx.update((q, s, *x) for x in c)
-size = max(1, min(10 ** 6, sum(fa.len[q] for q in {g[3] for g in G}) // 50)); block = {}                          # blocks of the genome
+size = max(1, min(10 ** 6, sum(fa.len[q] for q in {g[3] for g in G}) // 10)); block = {}                          # blocks of the genome
 def at(q, b, e): return block.setdefault((q, (b + (e - b) // 2) // size), len(block))
 home = [at(g[3], min(c[0][0] for c in g[5]), max(c[-1][1] for c in g[5])) for g in host]; where = []                  # block, judged, transposon, right: per mask
 gi = {i: j for j, i in enumerate(i for i, g in enumerate(G) if g[1] in "123")}; found = np.zeros((len(P), len(host)), bool); rows, tmp = [], tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(a.out)))
