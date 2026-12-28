@@ -69,7 +69,10 @@ fn attached(copies: &[Copy], n: usize) -> Option<(usize, usize)> {
         let near = |p: usize| ends[p.saturating_sub(NEAR)..(p + NEAR + 1).min(n + 1)].iter().sum::<usize>();
         let Some(p) = (60..n - 60).max_by_key(|&p| (near(p), std::cmp::Reverse(p))) else { continue };
         let (hot, cold) = if start { (depth(p - 30), depth((p + 30).min(n - 1))) } else { (depth((p + 30).min(n - 1)), depth(p - 30)) };
-        if hot >= 20 && hot >= FOLD * cold.max(1) && near(p) * 2 >= hot - cold && best.is_none_or(|x| hot > x.0) {
+        if hot < 20 || hot < 3 * cold || near(p) * 2 < hot - cold || best.is_some_and(|x| hot <= x.0) { continue; }
+        // where the edge is a run of A, many copies go on a little beyond it, so the rest counts as well
+        let rest = || { let mut d: Vec<usize> = (if start { p..n } else { 0..p }).step_by(10).map(depth).collect(); d.sort_unstable(); d[d.len() / 2] };
+        if hot >= FOLD * cold.max(1) || hot >= FOLD * rest().max(1) {
             // median of the ends near the edge
             let mut v: Vec<usize> = copies.iter().map(|c| if start { c.qe } else { c.qs } as usize).filter(|x| x.abs_diff(p) <= NEAR).collect();
             v.sort_unstable();
@@ -269,7 +272,7 @@ mod tests {
         b.ev.notes.push("intact=12".into());
         let mut v = vec![a, b];
         overrule(&mut v, 0.5);
-        crate::relate::transfer(&mut v, &[], 0.5, 3);
+        crate::relate::transfer(&mut v, &[], 0.5);
         assert!(v[0].cons.len() > 5000);
         assert_eq!(v[0].class, "LTR/Gypsy");
     }
@@ -319,5 +322,26 @@ mod tests {
         v[0].parts.clear();
         assert_eq!(excise(&f, &mut v, &mask), 1);
         assert!(v[0].cons.len().abs_diff(800) <= 6 && v[1].cons.len().abs_diff(600) <= 6, "{} {}", v[0].cons.len(), v[1].cons.len());
+    }
+
+    #[test]
+    fn a_common_element_with_a_tail_is_found_attached() {
+        let mut r = Rng(23);
+        let (host, guest) = (r.seq(1500), r.seq(300));
+        let tail = |n: usize| vec![0u8; n];
+        // one tail in six is long enough to cover what lies beside the edge
+        let mut s = r.seq(2000);
+        for i in 0..92 {
+            let e = if i < 2 { [&host[..], &tail(60), &guest].concat() } else { [tail(if i % 6 == 0 { 60 } else { r.below(12) }), guest.clone()].concat() };
+            s.extend(r.mutate(&e, 0.05, 0.0));
+            let k = 500 + r.below(500);
+            s.extend(r.seq(k));
+        }
+        let g = Genome::from_seqs(&[("t".into(), s)]);
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let mut v = vec![Model { id: "a".into(), class: "LINE/L1".into(), cons: [&host[..], &tail(60), &guest].concat(), parts: vec![], domains: vec![], ev: Evidence::default(), period: None }];
+        assert_eq!(excise(&f, &mut v, &Mask::new(g.span())), 1);
+        assert!(v[0].cons.len().abs_diff(1560) <= 20, "{}", v[0].cons.len());
     }
 }

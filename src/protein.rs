@@ -1123,8 +1123,8 @@ pub fn prevailing(domains: &[Domain], len: usize, copies: &[(u32, u32)]) -> Opti
 }
 
 /// The stretch within `inner` where copies are at least five times as many as at any domain, if it holds
-/// 80 % of all their bases: the domains then say nothing about most of the family.
-pub fn unproven(domains: &[Domain], inner: Iv, len: usize, copies: &[(u32, u32)]) -> Option<Iv> {
+/// the share `most` of all their bases: the domains then say nothing about most of the family.
+pub fn unproven(domains: &[Domain], inner: Iv, len: usize, copies: &[(u32, u32)], most: f64) -> Option<Iv> {
     let mut depth = vec![0i64; len + 1];
     for &(s, e) in copies { depth[(s as usize).min(len)] += 1; depth[(e as usize).min(len)] -= 1; }
     for i in 1..=len { depth[i] += depth[i - 1]; }
@@ -1136,7 +1136,7 @@ pub fn unproven(domains: &[Domain], inner: Iv, len: usize, copies: &[(u32, u32)]
     let hot = |p: &usize| depth[*p] > 5 * known.max(1);
     let (s, e) = (inner.s as usize, (inner.e as usize).min(len));
     let bases: i64 = (s..e).filter(hot).map(|p| depth[p]).sum();
-    if bases * 5 < depth[..len].iter().sum::<i64>() * 4 { return None; }
+    if (bases as f64) < depth[..len].iter().sum::<i64>() as f64 * most { return None; }
     Some(Iv::new((s..e).find(hot)? as u32, (s..e).rev().find(hot)? as u32 + 1))
 }
 
@@ -1362,8 +1362,8 @@ pub(crate) mod tests {
         // fragments of the transposon do not outweigh a common host
         let host: Vec<(u32, u32)> = (0..50).map(|_| (0, 8000)).chain([(1400, 1800); 20]).collect();
         assert_eq!(prevailing(&v, 8000, &host).unwrap().0, "LTR/Copia");
-        let hot = unproven(&v[1..], Iv::new(300, 7700), 8000, &copies).unwrap();
-        assert!(hot.s < 500 && hot.e == 3000 && unproven(&v, Iv::new(300, 7700), 8000, &copies).is_none(), "{hot:?}");
+        let hot = unproven(&v[1..], Iv::new(300, 7700), 8000, &copies, 0.8).unwrap();
+        assert!(hot.s < 500 && hot.e == 3000 && unproven(&v, Iv::new(300, 7700), 8000, &copies, 0.8).is_none(), "{hot:?}");
         assert!(prevailing(&v[1..], 8000, &copies).is_none() && prevailing(&[d("LINE", 0, 500), d("LINE/L1", 900, 1500)], 2000, &[(0, 2000)]).is_none());
     }
     #[test]
