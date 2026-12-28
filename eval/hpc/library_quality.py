@@ -218,7 +218,7 @@ if __name__ == "__main__":
         # joined families, seen by two other models of the library
         on = collections.defaultdict(list); like = lambda a, b: max(cover([x[:2] for x in H.get((a, b), [])]) / N[a], cover([x[:2] for x in H.get((b, a), [])]) / N[b])
         for (a, m), h in H.items():
-            if N[a] < 80 or N[m] < 1.2 * N[a] or isarr[m]: continue
+            if N[a] < 80 or N[m] < N[a] + 80 or isarr[m]: continue
             for mn in (False, True):
                 x = [y for y in h if y[4] == mn and y[3] <= N[m] and y[5] >= .8]
                 if not x: continue

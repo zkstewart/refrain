@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """How much sequence outside the reference does a second, independent tool also call a repeat?
-independent.py GENOME TRUTH PRED OTHER.out SEQ [CLASS_MAP]"""
+independent.py GENOME TRUTH PRED OTHER.out SEQ [CLASS_MAP]
+One-sided: the other tool confirms the prediction, never the reverse. Do not compare tools with it; for that there is
+hpc/disputed.py with hpc/judge.py, which draws equal samples from both and judges them blind."""
 import sys; sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from evaluate import *
 g, tr, pr, ot, s = sys.argv[1:6]; cm = {l.split("\t")[0]: l.rstrip("\n").split("\t")[1] for l in open(sys.argv[6])} if len(sys.argv) > 6 else {}
