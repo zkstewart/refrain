@@ -131,7 +131,7 @@ one() {                                          # STYLE REP [null|tegs]
   if [ "$what" = null ]; then                    # the same sequence and genes, no transposon: every family found is false
     finish "$key" "$g.fa"
     for x in genes.bed bodies.bed cds.bed; do cp "$g.$x" "$W/genomes/$key/t.$x"; done; : > "$W/genomes/$key/t.truth.bed"
-    sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --real "$S/source/$src/train.fa" --self --exclude "$g.cds.bed" \
+    sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --real "$S/source/$src/train.fa" --self --exclude "$g.cds.bed" --genes "$g.cds.bed" "$g.genes.tsv" "$S/source/$src/genes.tsv" \
         --threads "${THREADS:-4}" | tee "$W/genomes/$key/check.txt"
     { echo -e "made\t$(date -I)\tno transposons"; echo -e "style\t$(style "$st")"; echo -e "seed\t$seed"; cat "$S/src/versions.tsv"; } > "$W/genomes/$key/source.tsv"
     note "$key is ready (no transposons)"; return
@@ -167,7 +167,7 @@ one() {                                          # STYLE REP [null|tegs]
   fi
   cp "$f.tsv" "$W/genomes/$key/families.tsv"; [ "$what" = tegs ] || cp "$l.copies.tsv" "$W/genomes/$key/copies.tsv"
   sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --truth "$W/genomes/$key/t.truth.bed" \
-      $([ "$what" = tegs ] || echo --bed "$r/gen${gens}_final.bed") --real "$S/source/$src/train.fa" \
+      $([ "$what" = tegs ] || echo --bed "$r/gen${gens}_final.bed" --genes "$W/genomes/$key/t.cds.bed" "$g.genes.tsv" "$S/source/$src/genes.tsv") --real "$S/source/$src/train.fa" \
       --threads "${THREADS:-4}" | tee "$W/genomes/$key/check.txt"
   { echo -e "made\t$(date -I)\t$what"; echo -e "source\t$src\t$(sed -n 's/^sha256\tgenomic.fna.gz\t//p' "$S/source/$src/source.tsv")";
     echo -e "style\t$(style "$st")"; echo -e "seed\t$seed"; cat "$S/src/versions.tsv"; } > "$W/genomes/$key/source.tsv"

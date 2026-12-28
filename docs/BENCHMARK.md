@@ -65,35 +65,48 @@ Scripts are in [`eval/hpc`](../eval/hpc); `W` is the folder that everything is w
 | Gene prediction | to be written | only for its own masks |
 
 ### Simulated genomes
-`eval/hpc/simulate.sh` makes them; every step is a program written by other people, and the truth is measured from the
-finished sequence, not taken from what was asked for. Genomes land in `$W/genomes/sim_STYLE_rN/` beside their truth, so
+`eval/hpc/simulate.sh` makes them. Background, evolution of families and copies, and planting are done by programs written
+by other people; choosing the families, planting host genes and keeping the truth are ours. Age and completeness of the
+copies are measured from the finished sequence. Genomes land in `$W/genomes/sim_STYLE_rN/` beside their truth, so
 `rm2.sh`, `mask.sh` and the scoring read them like any other genome.
 
 | Step | Program | What it does |
 |---|---|---|
 | background | `rusted-garlic` 0.3.1 (Dfam's port of GARLIC, Caballero et al. 2014) | a model of a real genome's GC isochores and 4-mer composition with its repeats, tandem repeats and genes masked out, then sequence from that model: realistic DNA holding no repeat |
-| host genes | `sim_genes.py` (ours) | real genes of that genome, with their exons, splice sites, introns filled with background, their real families and tandem arrays. No simulator plants genes, and hiding them is the question |
-| families | `sim_families.py` (ours) + AliSim (IQ-TREE 3.1.4) | Repbase elements of species absent from the benchmark, evolved along a long branch until no published library matches them, then split into subfamilies. Codons evolve under purifying selection, residues that relatives share are held fixed, and ends, terminal inverted repeats and LTRs are kept |
-| copies | `sim_lib.py` (ours) + AliSim | one record per planted copy, aged by its own branch; copy numbers follow a power law |
+| host genes | `sim_genes.py` (ours) | real genes of that genome, with their exons, splice sites, introns filled with background (moved there, not copied), half of them from the largest families and half from families at random; a quarter goes into tandem arrays, 1 to 10 kb apart. No simulator plants genes, and hiding them is the question |
+| families | `sim_families.py` (ours) + AliSim (IQ-TREE 3.1.4) | Repbase elements of species absent from the benchmark (for the mammal style also elements that all mammals share), evolved along a long branch until no published library matches them, then split into subfamilies. Codons evolve under purifying selection, residues that relatives share hardly change, and ends, terminal inverted repeats and LTRs are kept |
+| copies | `sim_lib.py`, `sim_copies.py` (ours) + AliSim | copies aged each by its own branch; copy numbers follow a power law. PrinTE draws them with replacement, so after its first phase every repeated draw is exchanged for an unused copy of the family |
 | planting | PrinTE 1.0.4 (Benson et al. 2026, the successor of TEgenomeSimulator) | places whole and fragmented copies with the target site duplication of their superfamily, then nests, cuts, deletes them and leaves solo LTRs |
 | truth | `sim_truth.py` (ours) | every copy aligned to its family: the files `evaluate.py`, `errors.py`, `library_eval.py` and `cds.py` read |
 | checks | `sim_check.py` (ours) | composition against the real genome, repeat share, age distribution, target site duplications really present, divergence between the two LTRs, and a self comparison of the genome without repeats |
 
 Three styles with two replicates each: compact animal (*Daphnia pulex* as the source, 100 Mb, 17 % repeats), plant
 (*Solanum lycopersicum*, 200 Mb, LTR elements half of it) and mammal-like (*Bos taurus*, 250 Mb, old SINE and LINE
-copies, their age distribution taken from NCBI's own RepeatMasker table of that genome). Each style also has a genome
-with the same background and the same genes and **no transposon at all**: every family found there is false.
+copies, 13 % and 18 % of the genome, their age distribution taken from NCBI's own RepeatMasker table of that genome). Each style also has a genome
+with the same background and the same genes and **no transposon at all**: every family of transposons found there is false.
+Tandem repeats found there are not: about 1 % of the background are simple and tandem repeats of up to 50 bases per unit, taken
+from the real genome. They are not in the truth, so rows that a tool calls satellite or tandem repeat are to be left out
+on both sides when simulated genomes are scored; host gene families that a tool reports there are errors.
+
+Families are scored with `library_eval.py --curated t.parts.fasta`, where LTR and internal part are two entries, as in the output of
+RepeatModeler2, and without `--whole`. Against whole elements a perfect library in two parts would lose a quarter of its
+families, and only refrain writes whole elements. Families with fewer than three pieces in the genome are left out.
 
 *Fairness.* refrain's profiles hold Dfam, Repbase and Citrus proteins, and RepeatModeler2 names families with curated
 Dfam and RepeatPeps. The families are therefore new as DNA to both (`simulate.sh novelty` measures it: on the first
 replicates 0 to 2 of 86 to 179 families have any match of 80 % over 80 bp to Dfam, Repbase or the Citrus library) while
-their proteins stay recognisable to both (every coding family has a RepeatPeps match, median identity 45 to 52 %). That
+their proteins stay recognisable to both (226 of 231 coding families have a RepeatPeps match, median identity 45 to 52 %). refrain's profiles were made from
+Repbase, too, and the residues held fixed are those that Repbase relatives share, which could have favoured profiles over
+single proteins; it did not: on the first replicates both find 226 of the 231, and name the superfamily of 221 and 223 correctly. That
 is the handicap a genuinely new species gives both tools. The source genomes belong to no species of the benchmark, so
 no reference library comes from them. refrain's own simulator (`eval/simulate.py`) plays no part.
 
-*Known limits, before any result is read:* PrinTE's second phase inserts copies that are young, so a sixth of the whole
-elements have identical LTRs (as a recent insertion does); solo LTRs are fewer than in a real plant genome; the target
-site duplication of a few superfamilies PrinTE does not know (P, piggyBac, Transib) is drawn from its general range of
-2 to 10 bp; and gene bodies hold no transposon until the second phase inserts one, so introns are emptier than real ones.
+*Known limits, before any result is read:* many of the LTR elements that PrinTE's second phase inserts have identical LTRs
+(as a recent insertion does); solo LTRs are fewer than in a real plant genome; the target site duplication of a few
+superfamilies PrinTE does not know (P, piggyBac, Transib) is drawn from its general range of 2 to 10 bp; gene bodies hold no
+transposon until the second phase inserts one, so introns are emptier than real ones; fragments keep one end of an element
+and 10 to 50 % of it; copies do not lose CpG by methylation, so in the mammal style they have more CpG than real old copies (observed/expected about 1.0,
+in the cow genome 0.2). In the mammal style about 5 % of the pieces are so short or old that blastn does not find their own family again; they stay in the truth
+and lower the sensitivity of every tool alike.
 
 `rm2.sh` checks each run, because RepeatModeler2 reports success even if its last steps failed, and version 2.0.9 can lose the LTR families it found. A run cut off by a time limit is not resumed: the program would then sample another amount of sequence.

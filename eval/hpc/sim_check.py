@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""sim_check.py GENOME.fa --truth TRUTH.bed [--bed PRINTE.bed] [--real REAL.fa] [--self] [--lib LIB.fa] [--threads N]
+"""sim_check.py GENOME.fa --truth TRUTH.bed [--bed PRINTE.bed] [--real REAL.fa] [--self] [--genes T.cds.bed PLANTED.tsv SOURCE.tsv] [--threads N]
 Does a simulated genome hold what it should? Everything is measured from the files, nothing is taken on trust.
 
   composition   1- to 5-mer frequencies and dinucleotide odds ratios against a real genome (--real), GC in 1 kb windows
   repeats       bases and copies per class from the truth, and the age distribution
   structure     target site duplications really present at the ends (--bed), and the divergence between the two LTRs of
                 every whole LTR element against the divergence of the copy from its family
+  coding        the coding sequence at the places that the truth names is that of the source gene (--genes)
   no families   a self comparison with blastn (--self): bases of the sequence covered by a match to another place. For
                 the background without transposons this must be near zero, since many simulators copy real sequence,
                 which holds repeats nobody annotated.
@@ -14,6 +15,7 @@ import argparse, bisect, collections, os, re, subprocess, sys, tempfile
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from references import fasta
+from sim_families import rc
 LUT = np.full(256, 4, np.uint8)
 for i, c in enumerate("ACGT"): LUT[ord(c)] = i; LUT[ord(c.lower())] = i
 
@@ -33,7 +35,7 @@ def kmers(e, k):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("genome"); p.add_argument("--truth"); p.add_argument("--bed"); p.add_argument("--real"); p.add_argument("--lib")
+    p.add_argument("genome"); p.add_argument("--truth"); p.add_argument("--bed"); p.add_argument("--real"); p.add_argument("--genes", nargs=3)
     p.add_argument("--self", action="store_true"); p.add_argument("--exclude", help="BED of places left out of the self comparison: the exons of the host genes, whose families really are repeated. Not the introns, which hold background like the rest"); p.add_argument("--sample", type=float, default=5, help="Mb of the genome used in the self comparison")
     p.add_argument("--threads", default="4"); a = p.parse_args()
     G = {n: s for n, s in fasta(a.genome)}; L = sum(map(len, G.values()))
@@ -99,6 +101,15 @@ def main():
             z = np.array([best[x[0]][1] for x in ltr if x[0] in best])
             print(f"   divergence between the two LTRs of {len(z)} of {len(ltr)} whole LTR elements (aligned): "
                   f"{np.quantile(z, .1):.1f} / {np.median(z):.1f} / {np.quantile(z, .9):.1f} % (10/50/90)" + ("" if len(z) > .9 * len(ltr) else "   WARNING: LTR pairs that do not align"))
+    if a.genes:
+        strand = {t[0]: t[4] for t in (l.split("\t") for l in open(a.genes[1]))}; n = collections.Counter(); at = collections.defaultdict(list)
+        for l in open(a.genes[0]): t = l.rstrip("\n").split("\t"); at[t[3]].append((int(t[1]), int(t[2]), t[0]))
+        for l in open(a.genes[2]):
+            t = l.rstrip("\n").split("\t")
+            if t[0] not in strand: continue
+            z = "".join(G[q][b:e] for b, e, q in sorted(at[t[0]])).upper(); y = re.sub("[^A-Z]", "", t[8]); z = rc(z) if strand[t[0]] == "-" else z
+            n["as planted" if len(z) == len(y) and sum(i != j for i, j in zip(z, y)) < .01 * len(y) else "shorter (a scar in an exon)" if len(z) < len(y) else "WRONG"] += 1
+        print(f"-- coding sequence of {sum(n.values())} genes: " + ", ".join(f"{k} {v}" for k, v in n.items()) + ("   WARNING" if n["WRONG"] or n["as planted"] < .98 * sum(n.values()) else ""))
     if a.self:
         with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
             want = int(a.sample * 1e6); part = {}
