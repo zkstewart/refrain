@@ -21,7 +21,7 @@ S=$W/sim; C=$W/code; export TMPDIR=${TMPDIR:-$W/tmp}
 # style -> source genome, Mb of the simulated genome, percent of it in gene bodies, percent in whole and in fragmented
 # transposons at the start, insertion and deletion rate per bp per generation of the later steps, and their generations.
 # The background also holds about 1 % simple repeats, which rusted-garlic takes from the real genome's tandem repeats;
-# they are not in the truth, because the scoring leaves simple repeats out on both sides.
+# they are not in the truth of the transposons but in t.arrays.bed, which the scoring leaves out on both sides.
 #        style    source  Mb   genes intact frag  ins,del        generations
 STYLES="compact  dpul    100  20    8      9     1e-9,1e-9      20000
 plant    sltu    200  12    26     24    2e-9,2e-9      20000
@@ -99,13 +99,16 @@ source_genome() {
   note "$k is ready"
 }
 
-background() {                                   # STYLE REP SOURCE MB SEED -> $S/bg/STYLE.rREP.fa
+background() {                                   # STYLE REP SOURCE MB SEED -> $S/bg/STYLE.rREP.fa and .bed, the simple and tandem repeats in it
   local st=$1 rep=$2 src=$3 mb=$4 seed=$5
   mkdir -p "$S/bg"; local o=$S/bg/$st.r$rep
   local n=$(( mb / 50 + 1 ))                      # several sequences, as a real assembly has; --seq_size is per sequence
-  [ -s "$o.fa" ] || { "$S/env/bin/rusted-garlic" emit --model "$S/source/$src/model" --out_seq "$o.fa.part" --seq_size "$(( mb * 1000000 / n ))" \
-      --num_seqs "$n" --sim_frac 1 --no_soft_mask --seed "$seed" 2> "$o.emit.log"
-    sed -i "s/^>artificial_sequence/>${st}_r${rep}_chr/" "$o.fa.part"; mv "$o.fa.part" "$o.fa"; }
+  [ -s "$o.fa" ] && [ -s "$o.bed" ] || { "$S/env/bin/rusted-garlic" emit --model "$S/source/$src/model" --out_seq "$o.fa.part" --seq_size "$(( mb * 1000000 / n ))" \
+      --num_seqs "$n" --sim_frac 1 --no_soft_mask --seed "$seed" --out_bed "$o.bed.part" 2> "$o.emit.log"
+    sed -i "s/^>artificial_sequence/>${st}_r${rep}_chr/" "$o.fa.part"; sed -i "s/^artificial_sequence/${st}_r${rep}_chr/" "$o.bed.part"
+    # a background made before its repeats were kept is made again for them, and has to be the same
+    [ ! -s "$o.fa" ] || cmp "$o.fa.part" "$o.fa" || { echo "$o.fa cannot be made again: other size, model or version" >&2; exit 1; }
+    mv "$o.bed.part" "$o.bed"; mv "$o.fa.part" "$o.fa"; }
   grep -c '>' "$o.fa"
 }
 
@@ -130,19 +133,27 @@ finish() {                                       # KEY FASTA: where the benchmar
   "$S/env/bin/samtools" faidx "$d/$key.fa"
 }
 
+arrays() {                                       # KEY STYLE REP: the repeats of the background in the finished genome, for score_sim.sh
+  local d=$W/genomes/$1 o=$S/bg/$2.r$3
+  [ -e "$d/t.arrays.bed" ] || sim "$C/sim_arrays.py" "$o.fa" "$o.bed" "$d/$1.fa" "$d/t.arrays.bed"
+}
+
 one() {                                          # STYLE REP [null|tegs]
   local st=$1 rep=$2 what=${3:-full}
   local key=sim_${st}_r$rep; [ "$what" = full ] || key=${key}_$what
   mkdir -p "$S/locks"; exec 8> "$S/locks/$key"; flock -n 8 || { echo "another job is making $key" >&2; exit 1; }
-  [ ! -s "$W/genomes/$key/source.tsv" ] || { echo "$key is finished already"; return; }       # written last
   set -- $(style "$st"); local src=$2 mb=${MB:-$3} share=$4 intact=$5 frag=$6 rate=$7 gens=${GENS:-$8}
   local seed=$(( 1000 + 7 * rep + 100 * $(echo "$st" | cksum | cut -c1-3) ))
+  if [ -s "$W/genomes/$key/source.tsv" ]; then   # written last; genomes made before t.arrays.bed existed get it now
+    [ -e "$W/genomes/$key/t.arrays.bed" ] || { held "$st.r$rep" background "$st" "$rep" "$src" "$mb" "$seed" > /dev/null; arrays "$key" "$st" "$rep"; }
+    echo "$key is finished already"; return
+  fi
   held "source.$src" source_genome "$src" > /dev/null
   held "$st.r$rep" background "$st" "$rep" "$src" "$mb" "$seed" > /dev/null
   held "$st.r$rep" genes "$st" "$rep" "$src" "$share" "$seed"
   local g=$S/gen/$st.r$rep
   if [ "$what" = null ]; then                    # the same sequence and genes, no transposon: every family found is false
-    finish "$key" "$g.fa"
+    finish "$key" "$g.fa"; arrays "$key" "$st" "$rep"
     for x in genes.bed bodies.bed cds.bed; do cp "$g.$x" "$W/genomes/$key/t.$x"; done; cp "$g.genes.tsv" "$W/genomes/$key/t.hosts.tsv"; : > "$W/genomes/$key/t.truth.bed"
     sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --real "$S/source/$src/train.fa" --self --exclude "$g.cds.bed" --genes "$g.cds.bed" "$g.genes.tsv" "$S/source/$src/genes.tsv" \
         --threads "${THREADS:-4}" | tee "$W/genomes/$key/check.txt"
@@ -178,6 +189,7 @@ one() {                                          # STYLE REP [null|tegs]
     sim "$C/sim_truth.py" "gen${gens}_final.bed" "$W/genomes/$key/$key.fa" "$f.fa" "$f.tsv" "$g" "$W/genomes/$key/t" \
         --threads "${THREADS:-4}" --ages "$l.ages.tsv" | tee "$W/genomes/$key/truth.log"
   fi
+  arrays "$key" "$st" "$rep" | tee "$W/genomes/$key/arrays.log"
   cp "$g.genes.tsv" "$W/genomes/$key/t.hosts.tsv"      # of the host genes, for score_sim.sh
   cp "$f.tsv" "$W/genomes/$key/families.tsv"; [ "$what" = tegs ] || cp "$l.copies.tsv" "$W/genomes/$key/copies.tsv"
   sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --truth "$W/genomes/$key/t.truth.bed" \

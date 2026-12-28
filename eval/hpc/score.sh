@@ -41,11 +41,11 @@ fi
 
 # one look at each library, on its RepeatMasker output if there is one, so that all are measured with the same ruler
 tail -n +2 arms.tsv | while IFS=$'\t' read -r n kind ann lib _ _; do
+  [ "$lib" != - ] || { echo "library of $n is empty"; printf '%s\tmodels\t0\n' "$n" >> quality.long; continue; }
   if [ "$kind" = refrain ]; then
     twin=; for d in "$M"/*/; do [ ! -s "$d/$N.fa.out.gz" ] || ! cmp -s "$d/lib.fa" "$lib" || twin=$(basename "$d"); done
     [ -z "$twin" ] || { echo "library of $n is measured as $twin"; continue; }
   fi
-  [ "$lib" != - ] || { echo "library of $n is empty"; printf '%s\tmodels\t0\n' "$n" >> quality.long; continue; }
   # kept results count only for the same input and the same programs
   sum() { cat "$@" | sha256sum | cut -c1-12; }
   note "library of $n"; q=$K/quality/$n.$(sum "$lib" "$ann" "$K/tandem.bed" "$W/code/"{library_quality,judge,annot}.py)

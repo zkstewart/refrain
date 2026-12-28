@@ -17,13 +17,14 @@ list_arms() {      # table of the finished arms; what belongs to refrain on a se
     n=$(basename "$d"); [ -s "$d/$N.fa.out.gz" ] && [[ $n != *.part ]] || continue      # .part: mask.sh is still at work there
     [[ $n =~ ^($MASK)$ ]] || { echo "$d: no arm of the plan has this name" >&2; return 1; }
     if [ -n "$SEAL" ] && [[ $n == *refrain* ]]; then echo "$N is sealed and refrain is not frozen: $n left out" >&2; continue; fi
-    printf '%s\tmask\t%s\t%s\t%s\t%s\n' "$n" "$d$N.fa.out.gz" "${d}lib.fa" "$d$N.fa.masked.gz" "${d}time.txt"
+    l=${d}lib.fa; [ -e "$l" ] || { echo "no $l" >&2; return 1; }; grep -q '^>' "$l" || l=-          # nothing found is a result, too
+    printf '%s\tmask\t%s\t%s\t%s\t%s\n' "$n" "$d$N.fa.out.gz" "$l" "$d$N.fa.masked.gz" "${d}time.txt"
   done
   for d in "$W/refrain/$N"/*/; do
     n=$(basename "$d"); [ -s "$d/run.tsv" ] && [[ $n != *.part ]] || continue
     [[ $n =~ ^$RUN$ ]] || { echo "$d: no run of the plan has this name" >&2; return 1; }
     [ -z "$SEAL" ] || { echo "$N is sealed and refrain is not frozen: $n left out" >&2; continue; }
-    l=${d}library.fa; [ -s "$l" ] || l=-            # nothing found is a result, too
+    l=${d}library.fa; [ -e "$l" ] || { echo "no $l" >&2; return 1; }; grep -q '^>' "$l" || l=-
     printf '%s.own\trefrain\t%s\t%s\t%s\t%s\n' "$n" "$d$N.gff3.gz" "$l" "$d$N.fa.masked.gz" "${d}run.tsv"
   done
 }

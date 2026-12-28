@@ -4,7 +4,7 @@ score_sim.py result OUTDIR                  the figures of score_sim.sh in one t
 
 truth.out    t.truth.out with the completeness of t.truth.bed as position in the model (thousandths), summed over the pieces of
              one element, so that an element cut in two by another one is not two fragments. bases.py then counts by it.
-groups.bed   the host genes for hidden_genes.py: group 2 if the family has five or more members in the genome, else 3
+KEY.groups.bed  the host genes for hidden_genes.py: group 2 if the family has five or more members in the genome, else 3
 hosts.tsv    their families, over which hidden_genes.py draws its intervals"""
 import collections, os, sys
 
@@ -25,7 +25,7 @@ def inputs(key, hosts, out):
                 k = max(1, min(1000, round(10 * C[r[14]]))) if r[14] in known else 0; v = (1, k, f"({1000 - k})") if k else (0, 0, "(0)")
                 print(*r[:11], *(v if r[8] == "+" else v[::-1]), r[14], file=o)
     H = table(hosts); size = collections.Counter(h["family"] for h in H); fam = {h["gene"]: h["family"] for h in H}; seen = set()
-    with open(out + "/groups.bed", "w") as o:
+    with open(f"{out}/{key}.groups.bed", "w") as o:
         for l in open(d + "genes.bed"):
             q, b, e, g, _, s = l.rstrip("\n").split("\t"); seen.add(g)
             if g not in fam: sys.exit(f"{g} of {d}genes.bed is not in {hosts}: another genome?")
@@ -43,10 +43,9 @@ def result(out):
     pc = lambda x: f"{100 * float(x):.2f}" if x != "-" else "-"
     B = {(r["view"], r["arm"]): r for r in table(out + "/bases/bases.tsv")}; H = [r for r in table(out + "/hidden.summary.tsv")]
     if null:
-        for r in table(out + "/quality.long"):
-            if r["measure"] in ("models", "array_models"): put({"models": "models in the library", "array_models": "of these tandem arrays, which the background does hold"}[r["measure"]], r["arm"], r["value"])
         for a in arms:
-            m, t = (int(T[x].get(a, 0)) for x in ("models in the library", "of these tandem arrays, which the background does hold")); put("false families", a, m - t)
+            M = table(f"{out}/models.{a}.tsv"); on = [r for r in M if int(r["genome_bp"])]; put("models in the library, from 11 bases on", a, len(M)); put("of these without a base in the genome", a, len(M) - len(on))
+            k = sum(float(r["in_arrays"]) < .5 for r in on); put("of these mostly in tandem arrays, which are there", a, len(on) - k); put("false families", a, k)
             for v, n in (("main", "bases masked as interspersed outside arrays, all false"), ("hidden", "all bases masked, simple repeats included")): put(n, a, B[v, a]["masked_bp"])
     else:
         for a in arms:
@@ -54,7 +53,7 @@ def result(out):
         for r in table(out + "/bases/ages.tsv"):
             if r["class"] == "all": put(f"found of bases at {r['divergence']} divergence", r["arm"], r["found"])
         for r in table(out + "/bases/completeness.tsv"): put(f"found of bases, copy holds {r['share_of_model'].replace('not known', 'an unknown share')} of its family", r["arm"], r["found"])
-    for v, n in (("every", "all lower case"), ("named", "without what the tool calls simple or tandem"), ("outside", "outside arrays by TRF")):
+    for v, n in (("every", "all lower case"), ("named", "without what the tool calls simple or tandem"), ("outside", "outside arrays")):
         for k, g in (("1-3 host genes", ""), ("2 large families", ", families of five or more")):
             for r in H:
                 if r["group"] == k and r["view"] == v:

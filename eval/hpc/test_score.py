@@ -120,12 +120,13 @@ def names():
     def genome(g, masks, runs_):
         for m in masks:
             os.makedirs(f"W/mask/{g}/{m}")
+            write(f"W/mask/{g}/{m}/lib.fa", ">x\nA\n" if m != "refrain.none" else "")
             with gzip.open(f"W/mask/{g}/{m}/{g}.fa.out.gz", "wt") as o: o.write("x\n")
         for r in runs_: os.makedirs(f"W/refrain/{g}/{r}"); write(f"W/refrain/{g}/{r}/run.tsv", "x\n"); write(f"W/refrain/{g}/{r}/library.fa", ">x\nA\n")
     def ask(g):
         r = subprocess.run(["bash", "-euo", "pipefail", "-c", f"N={g}; . $W/code/env.sh; . $W/code/arms.sh; list_arms > $W/a.tsv; default_pairs $W/a.tsv"], env=env, capture_output=True, text=True)
         return [l.split("\t")[0] for l in list(open("W/a.tsv"))[1:]], r.stdout.strip(), r.returncode, "NO HOLD-OUT RUN" in r.stderr
-    own = [r + ".own" for r in RUNS]; genome("fly", MASKS, RUNS); a = ask("fly"); same("arms, all names", (sorted(a[0]), *a[1:]), (sorted(MASKS + own), "rm2.s1,holdout.own;rm2.s1,refrain.holdout", 0, False))
+    own = [r + ".own" for r in RUNS]; genome("fly", MASKS, RUNS); a = ask("fly"); same("arms, all names", (sorted(a[0]), *a[1:]), (sorted(MASKS + own), "rm2.s1,holdout.own;rm2.s1,refrain.holdout", 0, False)); same("arms, an empty library", [l.split("\t")[0] for l in open("W/a.tsv") if l.split("\t")[3] == "-"], ["refrain.none"])
     genome("sorghum", ["curated", "rm2.s2", "rm2.s1", "refrain.shipped", "refrain.none"], ["none", "shipped"]); same("arms, shipped for the hold-out run", ask("sorghum")[1:], ("rm2.s1,shipped.own;rm2.s1,refrain.shipped", 0, True))
     genome("maize", MASKS[:4] + ["refrain.shipped"], ["shipped"]); same("arms, sealed and locked", ask("maize"), (MASKS[:4], "", 0, False)); genome("sim_plant_r2", ["rm2.s1", "refrain.shipped"], ["shipped"]); same("arms, second replicate locked", ask("sim_plant_r2"), (["rm2.s1"], "", 0, False))
     write("W/code/frozen", "abc\n"); write("W/code/refrain.version", "abc\n"); same("arms, sealed, shipped does not stand in", ask("maize")[1:], ("", 0, False)); same("arms, simulated", ask("sim_plant_r2")[1:], ("rm2.s1,shipped.own;rm2.s1,refrain.shipped", 0, False))
@@ -145,7 +146,7 @@ def names():
 
 def simulated():
     """a truth of six copies, one of them cut in two, against an arm that finds the whole ones and hides a gene and a satellite"""
-    g = np.frombuffer(rs(200_000).encode(), np.uint8).copy(); D = "S/genomes/sim_x_r1"; os.makedirs(D); L = 1000
+    g = np.frombuffer(rs(200_000).encode(), np.uint8).copy(); D = "S/genomes/sim_compact_r1"; os.makedirs(D); L = 1000
     T = [(10_000, 11_000, "+", 2, 100, 1), (20_000, 20_500, "-", 12, 50, 2), (30_000, 30_050, "+", 3, 5, 3), (40_000, 40_500, "+", 1, 50, 4), (42_000, 42_500, "+", 1, 50, 4), (50_000, 51_000, "-", 25, 100, 5), (60_000, 60_300, "+", -1, -1, 6)]
     with open(D + "/t.truth.bed", "w") as b, open(D + "/t.truth.out", "w") as o:
         o.write("SW\nscore\n")
@@ -154,16 +155,16 @@ def simulated():
     A = [(10_000, 11_000, "m"), (40_000, 40_500, "m"), (42_000, 42_500, "m"), (50_000, 50_500, "m"), (100_000, 100_200, "m"), (110_000, 110_100, "(CA)n"), (150_000, 151_000, "m")]
     for b, e, _ in A: g[b:e] |= 32
     write("g4.fa", ">c\n" + g.tobytes().decode().upper() + "\n"); write("g4.masked", ">c\n" + g.tobytes().decode() + "\n"); write("a4.out", "SW\nscore\n\n" + "".join(f"900 9.0 0.0 0.0 c {b + 1} {e} ({200_000 - e}) + {m} {'Simple_repeat' if m[0] == '(' else 'Satellite' if b == 150_000 else 'DNA/hAT'} 1 {e - b} (0) {i}\n" for i, (b, e, m) in enumerate(A)))
-    write("arr.bed", "c\t150000\t150500\n"); os.makedirs("r"); os.environ["W"] = os.path.abspath("S"); run("score_sim.py", "inputs", "sim_x_r1", "h.tsv", "r")
+    write("arr.bed", "c\t150000\t150500\n"); os.makedirs("r"); os.environ["W"] = os.path.abspath("S"); run("score_sim.py", "inputs", "sim_compact_r1", "h.tsv", "r")
     write("r/arms.tsv", "arm\tkind\tannotation\tlibrary\tmasked\ttime\nrm2.s1\tmask\ta4.out\t-\tg4.masked\t-\ntruth\tmask\tr/truth.out\t-\t-\t-\n"); write("r/families.tsv", "library\tclass\tcurated\tperfect\tgood\tpresent\tabsent\ttest_models\nrm2.s1\tall\t4\t1\t1\t1\t1\t9\n")
-    run("bases.py", "g4.fa", "c4", "r/arms.tsv", "arr.bed", "r/bases", 1, "--reference", "truth"); run("hidden_genes.py", "r/groups.bed", "r/hidden", "rm2.s1=g4.masked,a4.out", "--tandem", "arr.bed", "--genes", "r/hosts.tsv"); run("score_sim.py", "result", "r"); V = {r["measure"]: r["rm2.s1"] for r in table("r/result.tsv")}
+    run("bases.py", "g4.fa", "c4", "r/arms.tsv", "arr.bed", "r/bases", 1, "--reference", "truth"); run("hidden_genes.py", "r/sim_compact_r1.groups.bed", "r/hidden", "rm2.s1=g4.masked,a4.out", "--tandem", "arr.bed", "--genes", "r/hosts.tsv"); run("score_sim.py", "result", "r"); V = {r["measure"]: r["rm2.s1"] for r in table("r/result.tsv")}
     want = {"masked bases": "3200", "sensitivity": f"{2500 / 3850:.4f}", "precision": f"{2500 / 3200:.4f}", "F1": f"{5000 / 7050:.4f}", "found of bases at <5% divergence": f"{2000 / 2050:.4f}", "found of bases at 10-15% divergence": "0.0000", "found of bases at 20-30% divergence": "0.5000", "found of bases at >=30% divergence": "0.0000",
             "found of bases, copy holds <10% of its family": "0.0000", "found of bases, copy holds 50-80% of its family": "0.0000", "found of bases, copy holds >=95% of its family": f"{2500 / 3000:.4f}", "found of bases, copy holds an unknown share of its family": "0.0000",
-            "coding bases hidden, all lower case": "300", "coding bases hidden, without what the tool calls simple or tandem": "200", "coding bases hidden, outside arrays by TRF": "300", "genes hidden by half or more, all lower case": "1", "genes hidden by half or more, all lower case, families of five or more": "1", "families in the truth": "4", "families perfect": "1", "families absent": "1"}
+            "coding bases hidden, all lower case": "300", "coding bases hidden, without what the tool calls simple or tandem": "200", "coding bases hidden, outside arrays": "300", "genes hidden by half or more, all lower case": "1", "genes hidden by half or more, all lower case, families of five or more": "1", "families in the truth": "4", "families perfect": "1", "families absent": "1"}
     same("simulated genome", {k: V.get(k) for k in want}, want)
 
 
 ev = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
 with tempfile.TemporaryDirectory() as d:
-    os.chdir(d); names(); simulated(); bases(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); os.chdir("/")
+    os.chdir(d); names(); bases(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); os.chdir("/")
 sys.exit(f"{len(bad)} wrong: {', '.join(bad)}" if bad else 0)

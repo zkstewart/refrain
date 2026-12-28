@@ -39,7 +39,8 @@ for g in names:
     for r in table(d + "/families.tsv"):
         if r["class"] == "all": [add(g, r["library"], "families: " + m, r[m]) for m in ("perfect", "good", "present", "absent")]
     for r in table(d + "/quality.tsv"): [add(g, a, "library: " + r["measure"], v) for a, v in r.items() if a != "measure"]
-    for r in table(d + "/time.tsv"): [add(g, r["arm"], f"{r['step']}: {m}", r[m]) for m in ("wall_s", "cpu_s", "peak_GB")]
+    # memory only as the whole job used it: the largest single process says nothing about programs that start many
+    for r in table(d + "/time.tsv"): [add(g, r["arm"], f"{r['step']}: {m}", r.get(m, "-")) for m in ("wall_s", "cpu_s", "job_GB")]
     for r in table(d + "/bases/names.tsv"): [add(g, r["arm"], "names: " + m, r[m]) for m in ("order_right", "superfamily_right", "shared_unknown")]
 with open(out + ".values.tsv", "w") as o:
     print("genome\trole\treference\tarm\tmeasure\tmedian\tlow\thigh\truns", file=o)
