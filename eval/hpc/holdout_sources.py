@@ -4,8 +4,8 @@
    holdout_sources.py cds OUT.fa OUT.faa IN.fna.gz...        longest coding sequence of each gene of RefSeq files, and its protein
 
 Left out is every sequence whose species belongs to the order (NCBI taxonomy), every one filed under a larger group
-that the order belongs to ("Eutheria" for the mouse: such a family is one of the mouse, too), and every one
-whose species is not known. OUT/left_out.tsv lists them all, OUT/counts.tsv sums them up.
+that the order belongs to ("Eutheria" for the mouse: such a family is one of the mouse, too), every virus (its host is not
+told, and some retroviruses are part of the genome of theirs), and every one whose species is not known. OUT/left_out.tsv lists them all, OUT/counts.tsv sums them up.
 SRC holds dfam.embl.gz, dfam.fa (of dfam_fasta.py), repbase/*.ref, RepeatPeps.lib and citrus.fa."""
 import collections, glob, gzip, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from taxa import *
@@ -31,7 +31,7 @@ def filtered(src, tax, order, out):
             v = [T.find(s) for s in species]
             if not all(v) or not v: v = v + [T.find(above)] if above and T.find(above) else [[]]
             w = [held.why(x) for x in v if x or len(v) == 1] if held else [None]
-            memo[k] = next((x for x in ("group", "larger group", "species unknown") if x in w), None)
+            memo[k] = next((x for x in ("group", "larger group", "virus", "species unknown") if x in w), None)
         w = memo[k]; n[source, w or "kept"] += 1
         if w: print(source, name, "; ".join(species) or "?", w, sep="\t", file=log)
         return w

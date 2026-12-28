@@ -13,13 +13,16 @@ V=$(awk '!/^#/ && NF {print $1; exit}' "$W/code/refrain.version"); X=$W/tools/re
 [ -x "$X/protein" ] && [ -s "$P/host.fa" ] || { echo "run 'refrain.sh build' and host_proteins.sh first" >&2; exit 1; }
 py() { "$B/python3" "$@"; }
 get() { # URL MD5 FILE
-  [ -s "$S/$3" ] || { curl -sSfL --retry 3 -A genome-benchmark -o "$S/$3.part" "$1"; echo "$2  $S/$3.part" | md5sum -c -; mv "$S/$3.part" "$S/$3"; }; }
+  [ ! -s "$S/$3" ] || return 0
+  # a broken download goes on where it stopped
+  for k in 1 2 3 4 5; do ! curl -sSfL -C - -A genome-benchmark -o "$S/$3.part" "$1" || break; sleep 20; done
+  echo "$2  $S/$3.part" | md5sum -c - || { rm -f "$S/$3.part"; exit 1; }; mv "$S/$3.part" "$S/$3"; }
 
 if [ "$G" = sources ]; then
   mkdir -p "$S"
   get https://www.dfam.org/releases/Dfam_4.0/families/Dfam-curated_only-1.embl.gz bdb4c9d69c9f287c32c1a219d75c5c12 dfam.embl.gz
   get https://www.dfam.org/repbase_archive/RepBase31.11/RepBase31.11.fasta.tar.gz 457420e35b6de340ccaa6e6488f3644e repbase.tar.gz
-  get https://ftp.ebi.ac.uk/pub/databases/Pfam/releases/Pfam38.0/Pfam-A.hmm.gz a7a33bf0ba5e17a0aea4cf9841cf45d1 pfam.hmm.gz
+  get http://ftp.ebi.ac.uk/pub/databases/Pfam/releases/Pfam38.0/Pfam-A.hmm.gz a7a33bf0ba5e17a0aea4cf9841cf45d1 pfam.hmm.gz
   # RepeatPeps comes from host_proteins.sh; the Citrus library (doi:10.57745/ZVYEBU) has to be put into $W/upload
   cp "$P/RepeatPeps.lib" "$S/RepeatPeps.lib"
   [ -s "$S/citrus.fa" ] || cp "$W/upload/Citrus_repeatedSequences_library_v1.fasta" "$S/citrus.fa"; echo "5db80589dd2e1fec0bc2914ebed4b444  $S/citrus.fa" | md5sum -c -

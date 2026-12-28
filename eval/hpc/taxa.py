@@ -43,7 +43,8 @@ class Taxa:
 
 class Held:
     """What is left out for a group: everything from it, and everything filed under a larger group that it belongs
-    to (a family of all mammals is one of the mouse, too)."""
+    to (a family of all mammals is one of the mouse, too), and every virus: the taxonomy does not tell its host, and
+    murine leukemia viruses are part of the mouse genome."""
     def __init__(self, taxa, group): self.t, self.g, self.above = taxa, group, set(taxa.line(group))
     def why(self, nodes):
         if not nodes: return "species unknown"
@@ -51,6 +52,7 @@ class Held:
             v = self.t.line(i)
             if self.g in v: return "group"
             if v and v[0] in self.above: return "larger group"
+            if 10239 in v: return "virus"
         return None
 
 def fasta(f):

@@ -60,8 +60,8 @@ clusters and numbers. Swiss-Prot served as a filter only; nothing of it is inclu
 
 ## Without the species tested
 `eval/hpc/holdout_profiles.sh ORDER` makes the own profiles once more from the public sources, without any sequence from
-one order of species or from a larger group around it (`eval/hpc/holdout_sources.py`, NCBI taxonomy); `refrain --profiles`
+one order of species, from a larger group around it or from a virus (`eval/hpc/holdout_sources.py`, NCBI taxonomy); `refrain --profiles`
 takes the result in place of the built-in set. With nothing left out the first set comes out as shipped, byte for byte (278 of
 278); the second does not, for the reason above. `eval/hpc/trace_profiles.py` lists the orders that the sequences of each
-profile come from. The older `eval/holdout_profiles.py` and `eval/build_profiles.py ... holdout-all` leave out *Oryza*,
+profile come from (`profile_sequences.tsv`; `profile_members.tsv.gz` names the sequences of the second set). The older `eval/holdout_profiles.py` and `eval/build_profiles.py ... holdout-all` leave out *Oryza*,
 *Citrus*, *Drosophila*, *Arabidopsis*, *Caenorhabditis* and human by name. Pfam models cannot be cleaned either way.
