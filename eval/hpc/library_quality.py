@@ -187,8 +187,7 @@ def early(i):
         if len(pos) < 5: res.append((len(pos), 0.0, 0.0)); continue
         good = []
         for x, d, _ in pos:
-            q = max(0, x - 15) if d > 0 else max(0, x - 40); y = ALL[0][np.searchsorted(ALL[0]["b"], q - 200):np.searchsorted(ALL[0]["b"], x + 40)]
-            nxt += bool(((np.abs((y["b"] if d > 0 else y["e"]) - x) <= 15) & (y["name"] != i)).any()); s = judge.walk(x, d, 25)
+            at, nm = NEXT[d]; nxt += bool((nm[np.searchsorted(at, x - 15):np.searchsorted(at, x + 15, "right")] != i).any()); s = judge.walk(x, d, 25)
             if np.sort(np.bincount(s, minlength=5)[:4])[::-1][:2].sum() < 23: good.append((x, d))
         pr = [(good[p], good[q]) for p in range(len(good)) for q in range(p)]
         sc = judge.extend(pr, 100, 10)[2] if len(good) >= 5 else np.zeros(1); res.append((len(good), float((sc >= 25).mean()), nxt / len(pos)))
@@ -209,8 +208,8 @@ if __name__ == "__main__":
         G = judge.G = Genome(z.genome, z.cache); R = Rows(z.annotation, G, Lb); TR = bed(z.tandem, G); bp = np.zeros(len(R.names)); tr = np.zeros(len(R.names))
         with multiprocessing.get_context("fork").Pool(int(T)) as pool:
             for a, b in pool.imap(use, range((G.total - 1) // 8_000_000 + 1)): bp += a; tr += b
-        idx = {x: i for i, x in enumerate(names)}; to = np.array([idx.get(x, -1) for x in R.names] or [-1]); R.a["name"] = to[R.a["name"]]; ALL = [R.a[(~R.a["simple"]) & (R.a["name"] >= 0)]]
-        o = np.argsort(ALL[0]["name"], kind="stable"); R.a = ALL[0][o]; OF = np.searchsorted(R.a["name"], np.arange(n + 1)); LEN = N; share = np.zeros(n); arr = np.zeros(n)
+        idx = {x: i for i, x in enumerate(names)}; to = np.array([idx.get(x, -1) for x in R.names] or [-1]); R.a["name"] = to[R.a["name"]]; a = R.a[(~R.a["simple"]) & (R.a["name"] >= 0)]
+        o = np.argsort(a["e"], kind="stable"); NEXT = {1: (a["b"], a["name"]), -1: (a["e"][o], a["name"][o])}; R.a = a[np.argsort(a["name"], kind="stable")]; OF = np.searchsorted(R.a["name"], np.arange(n + 1)); LEN = N; share = np.zeros(n); arr = np.zeros(n)
         for k, i in enumerate(to):
             if i >= 0: share[i] += bp[k]; arr[i] += tr[k]
         arr = arr / np.maximum(share, 1); isarr = [bool(per[i]) or arr[i] >= .5 for i in range(n)]
@@ -222,7 +221,9 @@ if __name__ == "__main__":
             if N[a] < 80 or N[m] < 1.2 * N[a] or isarr[m]: continue
             for mn in (False, True):
                 x = [y for y in h if y[4] == mn and y[3] <= N[m] and y[5] >= .8]
-                if x and cover([y[:2] for y in x]) >= .8 * N[a] and max(y[3] for y in x) - min(y[2] for y in x) <= 1.3 * N[a]: on[m].append((min(y[2] for y in x), max(y[3] for y in x), a))
+                if not x: continue
+                t = max(x, key=lambda y: (y[1] - y[0], -y[2])); lo, hi = (t[2] - (N[a] - t[1]), t[3] + t[0]) if mn else (t[2] - t[0], t[3] + N[a] - t[1]); x = [y for y in x if y[2] >= lo - .15 * N[a] and y[3] <= hi + .15 * N[a]]
+                if cover([y[:2] for y in x]) >= .8 * N[a]: on[m].append((min(y[2] for y in x), max(y[3] for y in x), a))
         with open(z.out + "/joined.tsv", "w") as o:
             print("model\tlength\tleft\tfrom\tto\tright\tfrom\tto\tcopies_across\tcopies_beside", file=o)
             for m, v in sorted(on.items()):
