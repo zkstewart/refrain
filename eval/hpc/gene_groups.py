@@ -29,7 +29,7 @@ transcript per gene, the evidence, tandem repeats in and near coding sequence by
 Without --genome etc. the files are those of $W.
 The results of all searches stay in OUT/KEY.tables, compressed, about 2.5 KB a gene (15 MB for yeast, some 100 MB for a large genome).
 --rules sorts the genes anew from these tables after a change of the rules in this file or of tamed.tsv, without any search, writes the
-files again and tells what changed; it refuses another genome or other gene models. The checksum of the rules stands in the summary.
+files again and tells what changed; it refuses another genome, other gene models, and another choice of relatives or BUSCO set. The checksum of the rules stands in the summary.
 mmseqs keeps to $MEM (100G); $KEEP keeps the work folder."""
 import argparse, collections, concurrent.futures, gzip, hashlib, os, re, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -40,7 +40,10 @@ R = [l.rstrip("\n").split("\t") for l in open(HERE + "/gene_sets.tsv") if l[0] !
 db = a.db or f"{W}/genes/db"; gfa = a.genome or f"{W}/genomes/{K}/{K}.fa"; gff = a.genes or gene_file(W, K); rel = a.relatives or f"{db}/{C['partition']}.fa"; busco = a.busco or f"{db}/{C['busco']}"; out = a.out or f"{W}/genes/{K}"
 os.makedirs(out, exist_ok=True); O = f"{out}/{K}"; KEPT = O + ".tables"; tmp = KEPT if a.rules else O + ".work"
 if a.rules and not os.path.exists(KEPT + "/inputs"): sys.exit(f"no kept tables in {KEPT}")
-if not a.rules and os.path.exists(O + ".summary.tsv"): print(O, "is done already"); sys.exit()
+rules = hashlib.sha256(b"".join(open(f"{HERE}/{x}", "rb").read() for x in ("gene_groups.py", "gene_models.py", "tamed.tsv", "gene_sets.tsv"))).hexdigest()[:12]
+if not a.rules and os.path.exists(O + ".summary.tsv"):
+    if f"\tchecksum of the rules\t{rules}\t" not in open(O + ".summary.tsv").read(): sys.exit(f"{O} was sorted by other rules than these: use --rules")
+    print(O, "is done already"); sys.exit()
 lost = [x for x in ("hmmsearch", "mmseqs", "miniprot", "trf", "dustmasker") if not a.rules and not shutil.which(x)]
 if lost: sys.exit(f"not in PATH: {' '.join(lost)}")
 MANY, GENERA, FAMILIES, COPIES = 5, 2, 2, 4     # members of a large family; genera, and taxonomic families, that must have a relative; copies of a "single-copy" gene
@@ -80,7 +83,10 @@ prot = [g.protein(fa).rstrip("*").replace("*", "X") for g in G]; faa = "".join(f
 files = [("genome", gfa)] + ([] if a.rules else [("relatives", rel), ("Swiss-Prot", db + "/sprot.fa"), ("core domains", db + "/te.hmm"), ("weak domains", db + "/weak.hmm"), ("BUSCO", busco + "/scores_cutoff")])
 inputs = "".join(tsv([("proteins", hashlib.sha256(faa.encode()).hexdigest(), len(G)), ("without", C["without"], "-")] + [(k, subprocess.run(["sha256sum", f], check=True, stdout=subprocess.PIPE, text=True).stdout.split()[0], os.path.basename(os.path.dirname(f) if k == "BUSCO" else f)) for k, f in files]))
 if a.rules:
-    old = {l.split("\t")[0]: l.split("\t")[1] for l in open(KEPT + "/inputs")}
+    old = {l.split("\t")[0]: l.rstrip("\n").split("\t")[1:] for l in open(KEPT + "/inputs")}
+    for k, f in (("relatives", rel), ("BUSCO", busco)):                         # a new choice in gene_sets.tsv needs a new search
+        if old[k][1] != os.path.basename(f): sys.exit(f"the kept tables rest on {old[k][1]}, not on {os.path.basename(f)} ({k}): give --{k.lower()} as before, or search again")
+    old = {k: v[0] for k, v in old.items()}
     for l in inputs.splitlines():
         if old.get(l.split("\t")[0]) != l.split("\t")[1]: sys.exit(f"the kept tables rest on something else ({l.split(chr(9))[0]}): move {KEPT} and {O}.summary.tsv away and search again")
 else:
@@ -216,7 +222,7 @@ with open(O + ".summary.tsv.part", "w") as o:
     for (k, w), c in sorted(Y.items()): print(K, f"group {k}: {w}", c, Z[k, w], "", sep="\t", file=o)
     print(K, "group 4, % of all", f"{100 * N['4'] / len(G):.1f}", f"{100 * B['4'] / sum(B.values()):.1f}", "", sep="\t", file=o)
     for w, c in list(n.items()) + list(sound.items()): print(K, w, c, "", "", sep="\t", file=o)
-    print(K, "checksum of the rules", hashlib.sha256(b"".join(open(f"{HERE}/{x}", "rb").read() for x in ("gene_groups.py", "gene_models.py", "tamed.tsv", "gene_sets.tsv"))).hexdigest()[:12], "", "", sep="\t", file=o)
+    print(K, "checksum of the rules", rules, "", "", sep="\t", file=o)
 os.replace(O + ".summary.tsv.part", O + ".summary.tsv"); a.rules or os.environ.get("KEEP") or shutil.rmtree(tmp)
 if before:
     M = collections.Counter((*before.get(r[0], ("-", "-")), r[9], r[10]) for r in rows if before.get(r[0], [""])[0] != r[9]); print(sum(M.values()), "genes changed their group", *(f"{n}: {x} ({y}) -> {z} ({w})" for (x, y, z, w), n in sorted(M.items())), sep="\n  ")

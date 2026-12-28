@@ -53,7 +53,7 @@ for l in gzip.open(f, "rt") if open(f, "rb").read(2) == b"\x1f\x8b" else open(f)
         q, v = l[1:].split()[0], []
     else: v.append(l.strip())
 if not q: sys.exit(f"{f} holds no sequence")
-put(q, "".join(v)); flush(); jobs.close(); what = f"{100 * low / total:.2f} % in lower case"; print(f"{n[0]} pieces of {total} bases, {what}"); open(c + "/what", "w").write(what)
+put(q, "".join(v)); flush(); jobs.close(); what = f"{total} bases, {100 * low / total:.2f} % in lower case"; print(f"{n[0]} pieces of {what}"); open(c + "/what", "w").write(what)
 if (sys.argv[6] == "none") != (low == 0): sys.exit(f"{f} is called {sys.argv[6]}, but {what}")
 PY
 one() { # piece, offset, with hints or without; coordinates are moved back to the whole sequence

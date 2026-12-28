@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """hidden_genes.py GROUPS.bed OUT NAME=MASKED.fa[.gz][,ANNOTATION.out|.gff3[.gz]] ... [--tandem TANDEM.bed] [--common]
-                [--genes KEY.genes.tsv] [--boot 2000] [--role ROLE]
+                [--genes KEY.genes.tsv] [--boot 2000] [--role ROLE] [--genome F]
 
 How much coding sequence each masked genome hides, counted from its lower case letters, so that no tool's file format
 matters. GROUPS.bed, the table of genes and TANDEM.bed come from gene_groups.py. Three views:
@@ -19,12 +19,13 @@ Writes OUT.genes.tsv (bases hidden per gene), OUT.summary.tsv, OUT.pairs.tsv (di
 and prints both. Intervals are 95 % bootstrap intervals over gene families, because the members of a family are hidden
 together; families are those of gene_groups.py. --common: only sequences that all masks have, for partial runs. A FASTA without
 any lower case is refused unless its NAME is "none", and so is an annotation that does not explain the lower case letters:
-both would otherwise count as "nothing hidden"."""
-import argparse, collections, itertools, os, sys
+both would otherwise count as "nothing hidden". The coding sequence must be the same in all masks and in the genome (--genome, or
+$W/genomes/KEY/KEY.fa if it is there): a mask of another assembly or strand would give a plausible number."""
+import argparse, collections, itertools, os, sys, zlib
 import numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import annotation, fasta, op
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import Fasta, annotation, fasta, op
 VIEWS = ("every", "named", "outside"); GROUPS = [("1", "1 universal single-copy"), ("2", "2 large families"), ("3", "3 other with relatives"), ("123", "1-3 host genes"), ("4", "4 unclear"), ("1234", "1-4 all but transposon genes"), ("5", "5 transposon genes")]
-p = argparse.ArgumentParser(); p.add_argument("groups"); p.add_argument("out"); p.add_argument("masks", nargs="+"); p.add_argument("--tandem"); p.add_argument("--common", action="store_true"); p.add_argument("--genes"); p.add_argument("--boot", type=int, default=2000); p.add_argument("--role", choices=("sealed", "open", "control", "seen"))
+p = argparse.ArgumentParser(); p.add_argument("groups"); p.add_argument("out"); p.add_argument("masks", nargs="+"); p.add_argument("--tandem"); p.add_argument("--common", action="store_true"); p.add_argument("--genes"); p.add_argument("--genome"); p.add_argument("--boot", type=int, default=2000); p.add_argument("--role", choices=("sealed", "open", "control", "seen"))
 a = p.parse_args(); key = os.path.basename(a.groups).split(".")[0]
 known = {l.split("\t")[0]: l.split("\t")[1] for l in open(os.path.dirname(os.path.abspath(__file__)) + "/genomes.tsv") if l[0] != "#"}; role = a.role or known.get(key)
 if not role: sys.exit(f"{key} is not in genomes.tsv: give --role")
@@ -51,12 +52,18 @@ E = [(q, b, e, i) for q in ex for b, e, i in ex[q]]; at = collections.defaultdic
 for j, (q, b, e, i) in enumerate(E): at[q].append(j)
 gi = np.array([x[3] for x in E]); el = np.array([x[2] - x[1] for x in E]); out_el = el.copy()     # exon lengths, and outside tandem repeats
 H = np.full((len(M), 3, len(E)), -1, np.int64); seqs = []
+g = a.genome or f"{os.environ.get('W', '.')}/genomes/{key}/{key}.fa"; letters = {}                 # checksum of the coding letters of each sequence
+if a.genome or os.path.exists(g):
+    g = Fasta(g)
+    for q in at: letters[q] = zlib.crc32("".join(g.get(q, *E[j][1:3]) for j in at[q]).encode()) if q in g else None
 for m, (name, fa, ann) in enumerate(M):
     R, whole = (annotation(ann), annotation(ann, True)) if ann else (None, None); unknown = seen = lower = hid = told = 0; have = set()
     for q, s in fasta(fa):
         if q not in at: continue
         have.add(q); x = np.frombuffer(s, np.uint8); T = np.zeros(len(x), bool); S = None
         if max(E[j][2] for j in at[q]) > len(x): sys.exit(f"{name}: {q} is shorter than its genes: another genome?")
+        c = zlib.crc32(b"".join(s[E[j][1]:E[j][2]] for j in at[q]).upper())
+        if letters.setdefault(q, c) != c: sys.exit(f"{name}: the coding sequence of {q} is not that of the genome or of the masks before it: another assembly or strand, or N for lower case?")
         lower += int((x >= 97).sum())
         for b, e in tan.get(q, ()): T[b:e] = True
         if R is not None:
