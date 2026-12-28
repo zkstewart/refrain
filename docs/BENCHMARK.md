@@ -68,7 +68,9 @@ Scripts are in [`eval/hpc`](../eval/hpc); `W` is the folder that everything is w
 `eval/hpc/simulate.sh` makes them. Background, evolution of families and copies, and planting are done by programs written
 by other people; choosing the families, planting host genes and keeping the truth are ours. Age and completeness of the
 copies are measured from the finished sequence. Genomes land in `$W/genomes/sim_STYLE_rN/` beside their truth, so
-`rm2.sh`, `mask.sh` and the scoring read them like any other genome.
+`rm2.sh` and `mask.sh` read them like any other genome; `score_sim.sh` compares every arm with the truth. Replicate 1 is
+open (role `sim_open`); replicate 2 is locked like the sealed genomes until refrain is frozen (`sim_sealed`), and is the
+result. refrain uses its shipped profiles here: the families descend from elements of many orders, so there is no order to leave out.
 
 | Step | Program | What it does |
 |---|---|---|
@@ -77,20 +79,30 @@ copies are measured from the finished sequence. Genomes land in `$W/genomes/sim_
 | families | `sim_families.py` (ours) + AliSim (IQ-TREE 3.1.4) | Repbase elements of species absent from the benchmark (for the mammal style also elements that all mammals share), evolved along a long branch until no published library matches them, then split into subfamilies. Codons evolve under purifying selection, residues that relatives share hardly change, and ends, terminal inverted repeats and LTRs are kept |
 | copies | `sim_lib.py`, `sim_copies.py` (ours) + AliSim | copies aged each by its own branch; copy numbers follow a power law. PrinTE draws them with replacement, so after its first phase every repeated draw is exchanged for an unused copy of the family |
 | planting | PrinTE 1.0.4 (Benson et al. 2026, the successor of TEgenomeSimulator) | places whole and fragmented copies with the target site duplication of their superfamily, then nests, cuts, deletes them and leaves solo LTRs |
-| truth | `sim_truth.py` (ours) | every copy aligned to its family: the files `evaluate.py`, `errors.py`, `library_eval.py` and `cds.py` read |
+| truth | `sim_truth.py` (ours) | every copy aligned to its family, which gives its divergence and completeness |
+| tandem repeats | `sim_arrays.py` (ours) | where the tandem repeats that `rusted-garlic` put into the background are in the finished genome |
 | checks | `sim_check.py` (ours) | composition against the real genome, repeat share, age distribution, target site duplications really present, divergence between the two LTRs, and a self comparison of the genome without repeats |
 
 Three styles with two replicates each: compact animal (*Daphnia pulex* as the source, 100 Mb, 17 % repeats), plant
 (*Solanum lycopersicum*, 200 Mb, LTR elements half of it) and mammal-like (*Bos taurus*, 250 Mb, old SINE and LINE
-copies, 13 % and 18 % of the genome, their age distribution taken from NCBI's own RepeatMasker table of that genome). Each style also has a genome
+copies, 13 % and 18 % of the genome, their age distribution taken from NCBI's own RepeatMasker table of that genome). Each replicate also has a genome
 with the same background and the same genes and **no transposon at all**: every family of transposons found there is false.
 Tandem repeats found there are not: about 1 % of the background are simple and tandem repeats of up to 50 bases per unit, taken
-from the real genome. They are not in the truth, so rows that a tool calls satellite or tandem repeat are to be left out
-on both sides when simulated genomes are scored; host gene families that a tool reports there are errors.
+from the real genome. They are left out on both sides when bases are counted, and so is what Tandem Repeats Finder calls an array. The names
+that a library gives play no part, since host genes called satellites would then be excused; rows of an annotator's own search for simple
+repeats are not counted as interspersed for any tool, and appear in the counts of all lower case letters. Tandem Repeats Finder alone would not do: it sees
+70 % of the bases of these repeats, and in the first genome without transposons half of what refrain rightly reports as
+satellites would have been charged. This rule was made after that result had been seen, and it favours refrain there (132 instead of 15,558 bases); so the count
+with Tandem Repeats Finder alone is given beside it. On a genome with transposons all three ways give the same precision to 0.0002.
 
-Families are scored with `library_eval.py --curated t.parts.fasta`, where LTR and internal part are two entries, as in the output of
-RepeatModeler2, and without `--whole`. Against whole elements a perfect library in two parts would lose a quarter of its
-families, and only refrain writes whole elements. Families with fewer than three pieces in the genome are left out.
+`score_sim.sh` gives for every arm sensitivity, precision and F1 by bases; sensitivity by age and by completeness of the copy; coding
+bases hidden, all lower case, interspersed repeats only, and outside of arrays (no transposon was put into coding sequence, so each is an error); and families. For
+the genomes without transposons it gives the families that mask something outside of arrays, the bases masked and the genes hidden.
+
+Families are scored by `families.sh` against `t.parts.fasta`, where LTR and internal part are two entries, as in the output of
+RepeatModeler2; whole LTR elements of every library are taken apart by the same rule. Families with fewer than three pieces in the genome are left out.
+Of two subfamilies that a tool joins into one model only the closer one counts as found, because RepeatMasker gives each
+place to one of them. This holds for every tool.
 
 *Fairness.* refrain's profiles hold Dfam, Repbase and Citrus proteins, and RepeatModeler2 names families with curated
 Dfam and RepeatPeps. The families are therefore new as DNA to both (`simulate.sh novelty` measures it: on the first

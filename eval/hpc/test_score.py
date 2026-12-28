@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""test_score.py [EVIDENCE]: the scoring programs on made-up genomes and libraries whose answer is known. Takes a minute; wants
-blastn, cd-hit-est and numpy, and for the judge also hmmsearch, diamond and the folder that install_score.sh fills. Ends with
+"""test_score.py [EVIDENCE]: the scoring programs on made-up genomes and libraries whose answer is known, and the names of the arms in
+arms.sh and summary.py. Takes a minute; wants blastn, cd-hit-est and numpy, and for the judge also hmmsearch, diamond and the folder that install_score.sh fills. Ends with
 an error if anything differs."""
-import os, random, subprocess, sys, tempfile
+import gzip, os, random, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); R = random.Random(3); bad = []
 rs = lambda n: "".join(R.choices("ACGT", k=n)); rc = lambda s: s.translate(str.maketrans("ACGT", "TGCA"))[::-1]
@@ -36,7 +36,22 @@ def bases():
             if m not in lib: sim[q][b:e] = True; continue
             z = sc[q][b:e] < s; w[q][b:e][z] = 2 if lib[m] == "Satellite" else 1; sc[q][b:e][z] = s
         return w, sim
-    P = {k: paint(v) for k, v in A.items()}; got = {(r["view"], r["arm"]): (r["reference_bp"], r["masked_bp"], r["sensitivity"], r["precision"]) for r in table("b/bases.tsv")}
+    P = {k: paint(v) for k, v in A.items()}; run("bases.py", "g.fa", "c1", "arms.tsv", "t.bed", "none", 2, "--reference", "none"); nr = {(r["view"], r["arm"]): (r["reference_bp"], r["masked_bp"], r["sensitivity"], r["precision"], r["F1"]) for r in table("none/bases.tsv")}
+    for v in ("main", "hidden"):
+        for k in A:
+            n = 0
+            for q in S:
+                w, si = P[k]; ok = g[q] != 78
+                for s, b, e in TR if v == "main" else (): ok[b:e] &= s != q
+                n += ((w[q] > 0) & ok).sum() if v == "main" else ((w[q] > 0) | si[q])[ok].sum()
+            same(f"bases without a reference, view {v}, arm {k}", nr[v, k], ("none", str(n), "-", "-", "-"))
+    same("bases without a reference, no other table", sorted(os.listdir("none")), ["arms_read.tsv", "bases.tsv"])
+    for ref in ("curated", "none"):
+        run("disputed.py", "sample", "g.fa", "c1", "arms.tsv", "t.bed", "-", "d_" + ref, 2, "--pairs", "x,y.own", "--n", 30, "--reference", ref)
+        write("v.tsv", "id\tverdict\n" + "".join(f"{r['id']}\trepeat\n" for r in table(f"d_{ref}/loci.tsv"))); run("disputed.py", "estimate", "d_" + ref, "v.tsv"); J = table(f"d_{ref}/judged.tsv")
+        same(f"judged, reference {ref}", (list(J[0])[2:7:3], [(r["arm"], r["measure"], r["high"] if r["measure"][0] == "p" else "") for r in J], {r["stratum"] for r in table(f"d_{ref}/strata.tsv")}, J[0]["as_is"] == "-", J[0]["if_as_easy_as_known"] == "-"),
+             (["measure", "low_to"], [(a, m, "1.0000" if m[0] == "p" else "") for a in ("x", "y.own") for m in (("precision", "sensitivity") if ref != "none" else ("precision_all_judged",))], {"only_x", "only_y.own", "both"} | ({"missed"} if ref != "none" else set()), ref == "none", ref == "none"))
+    got = {(r["view"], r["arm"]): (r["reference_bp"], r["masked_bp"], r["sensitivity"], r["precision"]) for r in table("b/bases.tsv")}
     for v in ("main", "tandem", "hidden"):
         for k in A:
             n = np.zeros(3, int)
@@ -50,6 +65,18 @@ def bases():
                         if s == q: ok[b:e] = False
                 n += (r & ok).sum(), (p & ok).sum(), (r & p & ok).sum()
             same(f"bases, view {v}, arm {k}", got[v, k], (str(n[0]), str(n[1]), f"{n[2] / n[0]:.4f}", f"{n[2] / n[1]:.4f}"))
+
+
+def nothing():
+    """an arm that masks nothing against one that masks one place, and two such arms; a library of units under 11 bp; a genome exchanged behind its cache"""
+    s = rs(100_000); write("g6.fa", f">c\n{s}\n"); write("l6.fa", f">m#DNA\n{s[5000:6000]}\n"); write("s6.fa", ">s#Satellite\nACGTTGCA\n"); write("no.out", ""); write("one.out", "900 1.0 0.0 0.0 c 5001 6000 (94000) + m DNA 1 1000 (0) 1\n"); write("no.bed", "")
+    write("arms6.tsv", "arm\tkind\tannotation\tlibrary\tmasked\ttime\ncurated\tmask\tone.out\tl6.fa\t-\t-\nx\tmask\tone.out\tl6.fa\t-\t-\ny\tmask\tno.out\t-\t-\t-\nz\tmask\tno.out\ts6.fa\t-\t-\n")
+    for ref in ("curated", "none"):
+        run("disputed.py", "sample", "g6.fa", "c6", "arms6.tsv", "no.bed", "-", "n_" + ref, 1, "--pairs", "x,y", "--n", 5, "--reference", ref); write("v6.tsv", "id\tverdict\n" + "".join(f"{r['id']}\trepeat\n" for r in table(f"n_{ref}/loci.tsv"))); run("disputed.py", "estimate", "n_" + ref, "v6.tsv")
+        same(f"judged, an arm that masks nothing, reference {ref}", {(r["arm"], r["measure"]): r["low"] for r in table(f"n_{ref}/judged.tsv")}, {("x", "precision"): "1.0000", ("x", "sensitivity"): "1.0000", ("y", "precision"): "-", ("y", "sensitivity"): "0.0000"} if ref != "none" else {("x", "precision_all_judged"): "1.0000", ("y", "precision_all_judged"): "-"})
+    run("disputed.py", "sample", "g6.fa", "c6", "arms6.tsv", "no.bed", "-", "n2", 1, "--pairs", "y,z", "--n", 5, "--reference", "none"); same("judged, two arms that mask nothing", table("n2/loci.tsv"), [])
+    run("library_quality.py", "s6.fa", "q6", 1, "--genome", "g6.fa", "--cache", "c6", "--annotation", "no.out", "--tandem", "no.bed"); same("library, only units under 11 bp", (table("q6/models.tsv"), open("q6/quality.tsv").readline()), ([], "models\t1\n"))
+    write("g6.fa", f">c\n{rs(100_000)}\n"); same("another genome than the cache holds", subprocess.run([sys.executable, HERE + "/bases.py", "g6.fa", "c6", "arms6.tsv", "no.bed", "b6", "1"], capture_output=True).returncode, 1)
 
 
 def library():
@@ -97,7 +124,69 @@ def judge(ev):
     same("judge, target site duplications", [k for k, r in V.items() if int(r["tsd"]) >= 2 and float(r["tsd_p"]) < .01], ["20copies", "5copies", "inside"])
 
 
+def names():
+    """a folder with every name of the plan: which arms and pairs arms.sh makes of it, and which runs summary.py joins"""
+    os.makedirs("W/code"); W = os.path.abspath("W"); env = {"PATH": os.environ["PATH"], "W": W}
+    for f in ("env.sh", "arms.sh", "genomes.tsv", "orders.tsv"): os.symlink(f"{HERE}/{f}", f"W/code/{f}")
+    MASKS = ["curated", "rm2.s1", "rm2.s2", "rm2.s3", "rm2.s1.clean", "rm2.s2.clean", "rm2.s3.clean", "refrain.holdout", "refrain.holdout.d1", "refrain.holdout.d2", "refrain.shipped", "refrain.none", "refrain.holdout.clean"]; RUNS = ["holdout", "holdout.d1", "holdout.d2", "shipped", "none"]
+    def genome(g, masks, runs_):
+        for m in masks:
+            os.makedirs(f"W/mask/{g}/{m}")
+            write(f"W/mask/{g}/{m}/lib.fa", ">x\nA\n" if m != "refrain.none" else "")
+            with gzip.open(f"W/mask/{g}/{m}/{g}.fa.out.gz", "wt") as o: o.write("x\n")
+        for r in runs_: os.makedirs(f"W/refrain/{g}/{r}"); write(f"W/refrain/{g}/{r}/run.tsv", "x\n"); write(f"W/refrain/{g}/{r}/library.fa", ">x\nA\n")
+    def ask(g):
+        r = subprocess.run(["bash", "-euo", "pipefail", "-c", f"N={g}; . $W/code/env.sh; . $W/code/arms.sh; list_arms > $W/a.tsv; default_pairs $W/a.tsv"], env=env, capture_output=True, text=True)
+        return [l.split("\t")[0] for l in list(open("W/a.tsv"))[1:]], r.stdout.strip(), r.returncode, "NO HOLD-OUT RUN" in r.stderr
+    own = [r + ".own" for r in RUNS]; genome("fly", MASKS, RUNS); a = ask("fly"); same("arms, all names", (sorted(a[0]), *a[1:]), (sorted(MASKS + own), "rm2.s1,holdout.own;rm2.s1,refrain.holdout", 0, False)); same("arms, an empty library", [l.split("\t")[0] for l in open("W/a.tsv") if l.split("\t")[3] == "-"], ["refrain.none"])
+    genome("sorghum", ["curated", "rm2.s2", "rm2.s1", "refrain.shipped", "refrain.none"], ["none", "shipped"]); same("arms, shipped for the hold-out run", ask("sorghum")[1:], ("rm2.s1,shipped.own;rm2.s1,refrain.shipped", 0, True))
+    genome("maize", MASKS[:4] + ["refrain.shipped"], ["shipped"]); same("arms, sealed and locked", ask("maize"), (MASKS[:4], "", 0, False)); genome("sim_plant_r2", ["rm2.s1", "refrain.shipped"], ["shipped"]); same("arms, second replicate locked", ask("sim_plant_r2"), (["rm2.s1"], "", 0, False))
+    write("W/code/frozen", "abc\n"); write("W/code/refrain.version", "abc\n"); same("arms, sealed, shipped does not stand in", ask("maize")[1:], ("", 0, False)); same("arms, simulated", ask("sim_plant_r2")[1:], ("rm2.s1,shipped.own;rm2.s1,refrain.shipped", 0, False))
+    genome("worm", ["curated", "rm2s1"], []); same("arms, a name that is not in the plan", ask("worm")[2], 1)
+    H = "view\tarm\treference_bp\tmasked_bp\tsensitivity\tlow\thigh\tprecision\tlow\thigh\tF1\tlow\thigh\n"; R_ = lambda k, ref="100": "".join(f"main\t{x}\t{ref}\t{i + k}\t{'-' if ref == 'none' else (i + k) / 100}" + "\t-" * 8 + "\n" for i, x in enumerate(MASKS + own))
+    J = "pair\tarm\tmeasure\tlow\thigh\n" + "".join(f"rm2.s1,{b}\t{a}\tprecision\t{v}\t.9\n" for b in ("holdout.own", "refrain.holdout") for a, v in (("rm2.s1", .5), (b, .6)))
+    for g, k, ref in (("fly", 0, "curated"), ("worm", 40, "curated"), ("chicken", 0, "none")): os.makedirs(f"W/score/{g}/bases"); os.makedirs(f"W/score/{g}/disputed"); write(f"W/score/{g}/bases/bases.tsv", H + R_(k, "none" if ref == "none" else "100")); write(f"W/score/{g}/disputed/judged.tsv", J); write(f"W/score/{g}/reference.txt", ref + ": x\n"); write(f"W/score/{g}/done", "x")
+    for g, ref in (("sim_plant_r1", "truth"), ("sim_plant_r1_null", "none")): os.makedirs(f"W/score/{g}"); write(f"W/score/{g}/result.tsv", "measure\trm2.s1\trm2.s2\trefrain.shipped\tshipped.own\nF1\t0.5\t0.7\t0.8\t0.9\n"); write(f"W/score/{g}/reference.txt", ref + ": x\n"); write(f"W/score/{g}/done", "x")
+    subprocess.run([sys.executable, HERE + "/summary.py", "s", "holdout.own", "rm2"], env=env, check=True, stdout=subprocess.DEVNULL); V = {(r["genome"], r["arm"], r["measure"]): (r["median"], r["low"], r["high"], r["runs"]) for r in table("s.values.tsv")}
+    same("summary, runs joined", {a: v for (g, a, m), v in V.items() if g == "fly" and m == "main: masked_bp"},
+         {"curated": ("0", "0", "0", "1"), "rm2": ("2", "1", "3", "3"), "rm2.clean": ("5", "4", "6", "3"), "refrain.holdout": ("8", "7", "9", "3"), "refrain.shipped": ("10", "10", "10", "1"), "refrain.none": ("11", "11", "11", "1"), "refrain.holdout.clean": ("12", "12", "12", "1"), "holdout.own": ("14", "13", "15", "3"), "shipped.own": ("16", "16", "16", "1"), "none.own": ("17", "17", "17", "1")})
+    T = {(r["role"], r["measure"]): (r["arm_a"], r["arm_b"], r["genomes"], r["a_higher"], r["without_both"]) for r in table("s.test.tsv")}
+    same("summary, tests by role", {k: v for k, v in T.items() if "F1" in k[1] or "low" in k[1] and "holdout.own" in k[1] or k == ("seen", "main: sensitivity")}, {("seen", "main: sensitivity"): ("holdout.own", "rm2", "2", "2", "-"), **{(x, "judged, rm2,holdout.own: precision, low"): ("holdout.own", "rm2", n, n, "-") for x, n in (("seen", "2"), ("open", "1"))},
+         ("sim_open", "simulated: F1"): ("shipped.own", "rm2", "1", "1", "-"), ("sim_open", "without transposons: F1"): ("shipped.own", "rm2", "1", "1", "-")})
+    same("summary, reference", {r["genome"]: r["reference"] for r in table("s.values.tsv")}, {"fly": "curated", "worm": "curated", "chicken": "none", "sim_plant_r1": "truth", "sim_plant_r1_null": "none"})
+
+
+def simulated():
+    """a truth of six copies, one of them cut in two, against an arm that finds the whole ones and hides a gene and a satellite"""
+    g = np.frombuffer(rs(200_000).encode(), np.uint8).copy(); D = "S/genomes/sim_compact_r1"; os.makedirs(D); L = 1000
+    T = [(10_000, 11_000, "+", 2, 100, 1), (20_000, 20_500, "-", 12, 50, 2), (30_000, 30_050, "+", 3, 5, 3), (40_000, 40_500, "+", 1, 50, 4), (42_000, 42_500, "+", 1, 50, 4), (50_000, 51_000, "-", 25, 100, 5), (60_000, 60_300, "+", -1, -1, 6)]
+    with open(D + "/t.truth.bed", "w") as b, open(D + "/t.truth.out", "w") as o:
+        o.write("SW\nscore\n")
+        for s, e, d, dv, c, i in T: b.write(f"c\t{s}\t{e}\tDNA/hAT\tf1\t{d}\t{dv:.2f}\t{c:.1f}\n"); o.write(f"900 {max(dv, 33)if dv < 0 else dv} 0.0 0.0 c {s + 1} {e} ({200_000 - e}) {'+' if d == '+' else 'C'} f1 DNA/hAT 1 {e - s} 0 {i}\n")
+    G = [("g1", 100_000, 100_300, "7"), ("g2", 110_000, 110_300, "8")]; write(D + "/t.genes.bed", "".join(f"c\t{b}\t{e}\t{n}\thost\t+\n" for n, b, e, _ in G)); write("h.tsv", "gene\tfamily\n" + "".join(f"{n}\t{f}\n" for n, _, _, f in G) + "".join(f"x{i}\t7\n" for i in range(4)))
+    A = [(10_000, 11_000, "m"), (40_000, 40_500, "m"), (42_000, 42_500, "m"), (50_000, 50_500, "m"), (100_000, 100_200, "m"), (110_000, 110_100, "(CA)n"), (150_000, 151_000, "m")]
+    for b, e, _ in A: g[b:e] |= 32
+    write("g4.fa", ">c\n" + g.tobytes().decode().upper() + "\n"); write("g4.masked", ">c\n" + g.tobytes().decode() + "\n"); write("a4.out", "SW\nscore\n\n" + "".join(f"900 9.0 0.0 0.0 c {b + 1} {e} ({200_000 - e}) + {m} {'Simple_repeat' if m[0] == '(' else 'Satellite' if b == 150_000 else 'DNA/hAT'} 1 {e - b} (0) {i}\n" for i, (b, e, m) in enumerate(A)))
+    write("arr.bed", "c\t150000\t150500\n"); os.makedirs("r"); os.environ["W"] = os.path.abspath("S"); run("score_sim.py", "inputs", "sim_compact_r1", "h.tsv", "r")
+    write("r/arms.tsv", "arm\tkind\tannotation\tlibrary\tmasked\ttime\nrm2.s1\tmask\ta4.out\t-\tg4.masked\t-\ntruth\tmask\tr/truth.out\t-\t-\t-\n"); write("r/families.tsv", "library\tclass\tcurated\tperfect\tgood\tpresent\tabsent\ttest_models\nrm2.s1\tall\t4\t1\t1\t1\t1\t9\n")
+    run("bases.py", "g4.fa", "c4", "r/arms.tsv", "arr.bed", "r/bases", 1, "--reference", "truth"); run("hidden_genes.py", "r/sim_compact_r1.groups.bed", "r/hidden", "rm2.s1=g4.masked,a4.out", "--tandem", "arr.bed", "--genes", "r/hosts.tsv"); run("score_sim.py", "result", "r"); V = {r["measure"]: r["rm2.s1"] for r in table("r/result.tsv")}
+    want = {"masked bases": "3200", "sensitivity": f"{2500 / 3850:.4f}", "precision": f"{2500 / 3200:.4f}", "F1": f"{5000 / 7050:.4f}", "found of bases at <5% divergence": f"{2000 / 2050:.4f}", "found of bases at 10-15% divergence": "0.0000", "found of bases at 20-30% divergence": "0.5000", "found of bases at >=30% divergence": "0.0000",
+            "found of bases, copy holds <10% of its family": "0.0000", "found of bases, copy holds 50-80% of its family": "0.0000", "found of bases, copy holds >=95% of its family": f"{2500 / 3000:.4f}", "found of bases, copy holds an unknown share of its family": "0.0000",
+            "coding bases hidden, all lower case": "300", "coding bases hidden, without what the tool calls simple or tandem": "200", "coding bases hidden, outside arrays": "300", "genes hidden by half or more, all lower case": "1", "genes hidden by half or more, all lower case, families of five or more": "1", "families in the truth": "4", "families perfect": "1", "families absent": "1"}
+    same("simulated genome", {k: V.get(k) for k in want}, want)
+
+
+def arrays():
+    """repeats of a background, after a transposon went into one, another moved to the other strand, and the end was taken away"""
+    a, b, c = mut(rs(12) * 80, .1), mut(rs(9) * 6, .1), rs(20) * 5; x, y, z = rs(5000), rs(4000), rs(3000); B = x + a + y + b + z; T = rs(700)
+    write("bg.fa", ">c\n" + B + c + "\n"); write("bg.bed", "".join(f"c\t{i}\t{i + len(s)}\tx\n" for i, s in ((5000, a), (9000 + len(a), b)))); left = x + a[:430] + T; g = left + a[430:] + rc(y + b + z); write("g5.fa", ">c\n" + g + "\n")
+    run("sim_arrays.py", "bg.fa", "bg.bed", "g5.fa", "arr5.bed"); e = len(left) + len(a) - 430 + len(z); got = [tuple(map(int, l.split("\t")[1:])) for l in open("arr5.bed")]; want = [(5000, 5430), (len(left), len(left) + len(a) - 430), (e, e + len(b))]
+    # a letter that happens to go on like the repeat may be counted, too
+    same("repeats of the background", len(got) == 3 and all(abs(p - q) <= 4 for v, w in zip(got, want) for p, q in zip(v, w)), True); write("other.fa", ">c\n" + rs(12000) + "\n")
+    same("repeats of another background are refused", subprocess.run([sys.executable, HERE + "/sim_arrays.py", "bg.fa", "bg.bed", "other.fa", "no.bed"], capture_output=True).returncode, 1)
+
+
 ev = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
 with tempfile.TemporaryDirectory() as d:
-    os.chdir(d); bases(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); os.chdir("/")
+    os.chdir(d); names(); bases(); nothing(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); arrays(); os.chdir("/")
 sys.exit(f"{len(bad)} wrong: {', '.join(bad)}" if bad else 0)

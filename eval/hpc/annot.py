@@ -70,6 +70,7 @@ class Genome:
     """sequence as one array of letters in CACHE/genome.bin, made on first use and shared by all processes"""
     def __init__(self, fa, cache):
         self.fa = fa; f = f"{cache}/genome"; os.makedirs(cache, exist_ok=True)
+        if os.path.exists(f + ".tsv") and os.path.getmtime(f + ".tsv") < os.path.getmtime(fa): raise SystemExit(f"{fa} is newer than what {cache} keeps of it: another genome? Delete that folder")
         if not os.path.exists(f + ".tsv"):
             pid = os.getpid(); names = []
             with open(f"{f}.bin.{pid}", "wb") as o:

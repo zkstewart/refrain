@@ -89,6 +89,9 @@ def compare(d, names, seqs, T):
 
 def redundancy(names, seqs, T, out):
     n = len(names); N = [len(s) for s in seqs]
+    if not n:      # nothing but units under 11 bp, which a tool may well find in a genome without transposons
+        for f, h in (("same_unit", "group\tmodel\tlength\tunit\tcopies_of_unit\tstrand\tphase\tidentity\tarray\tfound_by_cd_hit"), ("contained", "model\tlength\tin\tlength\tcovered\tidentity")): open(f"{out}/{f}.tsv", "w").write(h + "\n")
+        return {}, [], {}, {}, [], 0, 0, {}
     with multiprocessing.get_context("fork").Pool(int(T)) as pool: per = pool.map(period, seqs, 50)
     with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
         H = compare(d, names, seqs, T); cd = None
@@ -224,7 +227,7 @@ if __name__ == "__main__":
     H, per, info, con, groups, extra, missed, cd = redundancy(names, seqs, T, z.out)
     Q = [("models", len(Lb)), ("bases", sum(N)), ("median_length", int(np.median(N)) if N else 0), ("tandem_models", sum(p > 0 for p in per)), ("same_unit_groups", len(groups)), ("same_unit_superfluous", extra), ("of_these_missed_by_cd_hit", missed if cd is not None else "-"),
          ("contained_80", len(con)), ("contained_95", sum(v[0] == 95 for v in con.values())), ("cd_hit_80_superfluous", n - len(set(cd.values())) if cd is not None else "-")]
-    te, ho = hosts(names, seqs, z.evidence, T) if z.evidence else ({}, {})
+    te, ho = hosts(names, seqs, z.evidence, T) if z.evidence and n else ({}, {})
     if z.evidence: Q += [("host_gene_models", len(ho)), ("with_transposon_protein", len(te))]
     M = {i: {} for i in range(n)}; pro = {}; joined = []
     if z.annotation:

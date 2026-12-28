@@ -54,7 +54,7 @@ Lesson: cross-class contamination (LTR sequence inside TIR/Helitron candidates) 
 ### 1.2 BM_RM2 (family level) [V]
 Sources: Flynn et al. 2020, doi:10.1073/pnas.1921046117 (definitions read in the bioRxiv version, doi:10.1101/856591); script https://github.com/jmf422/TE_annotation/blob/master/get_family_summary_paper.sh
 
-Direction: the **reference** library is masked with the **test** library as `-lib`, with `-nolow`.
+Direction: the **test** library is masked with the **reference** library as `-lib`, with `-nolow`: so says the example in the head of the script, and the families it counts are the names of `-lib`.
 
 | Class | Rule |
 |---|---|
