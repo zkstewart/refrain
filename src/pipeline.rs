@@ -79,7 +79,7 @@ pub fn name_composites(models: &mut [Model], annots: &[Annot], gc: f64) -> usize
         let (at, mut lib): (Vec<usize>, Vec<Model>) = parts.into_iter().unzip();
         let k = lib.len();
         lib.extend(models.iter().filter(|m| !m.class.ends_with("Unknown")).cloned());
-        relate::transfer(&mut lib[..], &[], gc, 1);
+        relate::transfer(&mut lib[..], &[], gc);
         for (i, p) in at.into_iter().zip(lib.drain(..k)) {
             if p.class != models[i].class { models[i].ev.notes.extend(p.ev.notes); models[i].class = p.class; }
         }
@@ -346,7 +346,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         if let Some((c, from)) = x { let why = format!("ends as {}", models[from].id); models[i].class = c; models[i].ev.notes.push(why); }
     }
     drop(copies);
-    let n = relate::transfer(&mut models, &doubt, gc, 3);
+    let n = relate::transfer(&mut models, &doubt, gc);
     let e = ltrclass::classify(&mut models);
     log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
     let (mut models, mut out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);

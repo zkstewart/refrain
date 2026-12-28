@@ -360,7 +360,7 @@ mod tests {
         let mut v = vec![m, cop, z];
         let own = [copies(20, 0, 2000), copies(20, 2000, 3200)].concat();
         let (_, doubt) = dissect(&mut v, &[own, vec![], vec![]], 0.5);
-        crate::relate::transfer(&mut v, &doubt, 0.5, 3);
+        crate::relate::transfer(&mut v, &doubt, 0.5);
         assert_ne!(v[2].class, "DNA/hAT");
     }
 
