@@ -49,6 +49,14 @@ def chunk(k):
     return b0, out
 
 
+def lower(p):
+    """small letters of a masked genome"""
+    n = 0
+    with (gzip.open(p, "rb") if p.endswith(".gz") else open(p, "rb")) as f:
+        while b := f.read(1 << 24): n += sum(b.count(c) for c in b"acgtn") - sum(l.count(c) for l in re.findall(rb">[^\n]*", b) for c in b"acgtn")
+    return n
+
+
 def rates(t):
     """sensitivity, precision, F1 from the columns tn, fp, fn, tp"""
     tn, fp, fn, tp = np.moveaxis(np.asarray(t, float), -1, 0)
@@ -71,6 +79,7 @@ if __name__ == "__main__":
             for i, res in enumerate(out):
                 for v in VIEWS: m = res.pop(v); S[i][v][b0:b0 + len(m)] += m
                 for k, m in res.items(): T[i][k] = T[i][k] + m
+        low = dict(zip(names, pool.map(lower, [x["masked"] for x in L if x["masked"] != "-"], 1))) if all(x["masked"] != "-" for x in L) else {}
     f = lambda v: "-" if v is None or v != v else f"{v:.4f}"
     rng = np.random.default_rng(1); boot = {}
     used = np.flatnonzero(S[0]["hidden"].sum(1)); W = rng.multinomial(len(used), np.full(len(used), 1 / len(used)), DRAWS).astype(float)
@@ -112,5 +121,5 @@ if __name__ == "__main__":
                 for y in range(len(GROUPS)):
                     if M[x, y] and (x or y): print(n, GROUPS[x], GROUPS[y], M[x, y], sep="\t", file=c)
     with open(z.out + "/arms_read.tsv", "w") as o:
-        print("arm\trows\tnot_masked_rows\tinterspersed_rows", file=o)
-        for n, A in zip(names, P): print(n, len(A.a), A.skipped, int((~A.a["simple"]).sum()), sep="\t", file=o)
+        print("arm\trows\tnot_masked_rows\tinterspersed_rows\tbp_of_all_rows\tsmall_letters_in_masked_genome", file=o)
+        for n, A in zip(names, P): print(n, len(A.a), A.skipped, int((~A.a["simple"]).sum()), int((lambda v: (v[1] - v[0]).sum())(merged(zip(A.a["b"].tolist(), A.a["e"].tolist())))), low.get(n, "-"), sep="\t", file=o)
