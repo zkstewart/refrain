@@ -91,7 +91,7 @@ pub fn from_family(id: String, fam: &Family) -> Model {
 /// asked here. What is not abundant is searched everywhere: a rare element that carries a piece of an
 /// abundant one would otherwise be judged by the few of its copies that happen to be in the sample.
 pub fn find(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, u32) {
-    /// k-mer matches per base of an abundant sequence that make a sufficient sample
+    /// k-mer matches per base of an abundant sequence that make a sufficient sample, chance aside
     const DEPTH: f64 = 60.0;
     /// 64-kb blocks a sample has to contain
     const BLOCKS: f64 = 60.0;
@@ -99,10 +99,11 @@ pub fn find(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, u32) {
     let mut hits = vec![0usize; q.len()];
     if q.len() >= k { for_kmers(q, 0..q.len() + 1 - k, k, |i, x| hits[i] = f.ix.get(x).len() + f.ix.get(rc_kmer(x, k)).len()); }
     let tot: usize = hits.iter().sum();
-    let chance = 2.0 * f.ix.len() as f64 / 4f64.powi(k as i32);
     // about as many seeds as 150 complete copies have, on top of chance matches
-    let most = 120_000 + (1.5 * chance * q.len() as f64) as usize;
-    let common = 40 + (2.0 * chance) as usize;
+    const ENOUGH: usize = 120_000;
+    let chance = f.by_chance(q.len());
+    let most = ENOUGH + chance as usize;
+    let common = 40 + (2.0 * f.ix.chance) as usize;
     if tot <= most { return (f.search(q, mask, &SearchOpts { max_seeds: usize::MAX, ..Default::default() }).0, u32::MAX); }
     // stretches in which k-mers are common on average, and what borders on them
     let mut sum: Vec<usize> = Vec::with_capacity(hits.len() + 1);
@@ -114,10 +115,10 @@ pub fn find(f: &Finder, q: &[u8], mask: Option<&Mask>) -> (Vec<Copy>, u32) {
     let mut depth: Vec<usize> = abundant.iter().flat_map(|i| hits[i.s as usize..i.e as usize].iter().copied()).collect();
     depth.sort_unstable();
     let mut frac = most as f64 / tot as f64;
-    if let Some(&d) = depth.get(depth.len() / 4) { frac = frac.min((DEPTH / d.max(1) as f64).max(BLOCKS * 65536.0 / f.g.span() as f64)); }
-    let (mut v, frac) = f.search(q, mask, &SearchOpts { max_seeds: (tot as f64 * frac) as usize, ..Default::default() });
+    if let Some(&d) = depth.get(depth.len() / 4) { frac = frac.min((DEPTH / (d as f64 - f.ix.chance).max(1.0)).max(BLOCKS * 65536.0 / f.g.span() as f64)); }
+    let (mut v, frac) = f.search(q, mask, &SearchOpts { max_seeds: ((tot as f64 - chance) * frac) as usize, ..Default::default() });
     if len > 0 && q.len() >= len + 100 {
-        v.extend(f.search(q, mask, &SearchOpts { max_seeds: most, unseeded: abundant, ..Default::default() }).0);
+        v.extend(f.search(q, mask, &SearchOpts { max_seeds: ENOUGH, unseeded: abundant, ..Default::default() }).0);
         v.sort_by_key(|c| (-c.score, c.iv.s, c.rev));
         v = resolve(v);
     }
@@ -452,11 +453,13 @@ fn is_ltr_of(rels: &[Rel], b: usize, nb: usize) -> bool {
 /// best supported ends stays; a model that finds copies the other cannot is kept too.
 pub fn merge_redundant(f: &Finder, v: Vec<Entry>) -> Vec<Entry> { let r = Related::new(&v, &f.sc); merge_with(v, r).0 }
 
-/// `merge_redundant`, then `remove_contained`, aligning the models only once.
-fn purge(f: &Finder, v: Vec<Entry>) -> Vec<Entry> {
+/// `merge_redundant`, then `remove_contained`, aligning the models only once. Models that have but a
+/// part of their own go to `aside`, if given: while pieces are extended and joined they would only
+/// stand in the way, and grow into composites themselves.
+fn purge(f: &Finder, v: Vec<Entry>, mask: &Mask, aside: Option<&mut Vec<Entry>>) -> Vec<Entry> {
     let r = Related::new(&v, &f.sc);
     let (v, r) = merge_with(v, r);
-    contained_with(f, v, r)
+    contained_with(f, v, r, mask, aside)
 }
 
 fn merge_with(v: Vec<Entry>, rel: Related) -> (Vec<Entry>, Related) {
@@ -493,11 +496,11 @@ fn covered(a: &Entry, b: &Entry) -> f64 {
 }
 
 /// Remove models whose copies are found by better ones: fragments, solo LTRs and shadows of merged
-/// families. Models that only happen to lie inside another (`stands_alone`) and deletion derivatives
-/// stay.
-pub fn remove_contained(f: &Finder, v: Vec<Entry>) -> Vec<Entry> { let r = Related::new(&v, &f.sc); contained_with(f, v, r) }
+/// families. Models that only happen to lie inside another (`stands_alone`), deletion derivatives and
+/// models with a part of their own (`own_part`) stay.
+pub fn remove_contained(f: &Finder, v: Vec<Entry>, mask: &Mask) -> Vec<Entry> { let r = Related::new(&v, &f.sc); contained_with(f, v, r, mask, None) }
 
-fn contained_with(f: &Finder, v: Vec<Entry>, rel: Related) -> Vec<Entry> {
+fn contained_with(f: &Finder, v: Vec<Entry>, rel: Related, mask: &Mask, mut aside: Option<&mut Vec<Entry>>) -> Vec<Entry> {
     let bases = |e: &Entry| e.copies.iter().map(|c| c.iv.len() as f64).sum::<f64>() / (e.cut.max(1) as f64 / u32::MAX as f64) * if e.sup.terminal() { 1.3 } else { 1.0 };
     let key: Vec<f64> = v.par_iter().map(bases).collect();
     let mut order: Vec<usize> = (0..v.len()).collect();
@@ -532,9 +535,67 @@ fn contained_with(f: &Finder, v: Vec<Entry>, rel: Related) -> Vec<Entry> {
         let bp = bp.max(known * (u32::MAX as f64 / e.cut.max(1) as f64));
         // a model has to explain clearly more sequence than it takes to write it down
         kept[a] = if vouched(e) { bp * 2.0 >= e.model.cons.len() as f64 } else { n >= 3 && bp >= WORTH * e.model.cons.len() as f64 };
+        if !kept[a] && own_part(f, e, &paint, &blind, mask) {
+            if let Some(o) = &mut aside { o.push(e.clone()); } else { kept[a] = true; }
+        }
         if kept[a] { for c in &e.copies { paint.set(c.iv); } }
     }
     keep(v, &kept)
+}
+
+/// Does a model deserve to stay for a part of its own, although better ones find most of each copy?
+/// Families that share a core differ in the rest, and what is dropped here is in no other model. The
+/// part is where most copies are unexplained: what better models miss here and there because a copy
+/// is old lies elsewhere in each. The whole model stays, not the part alone, which would lose ends,
+/// proteins and class. So the part has to pay for the whole model. The places of the core prove nothing
+/// for it, since it may be a gene or a duplicated block beside the core.
+fn own_part(f: &Finder, e: &Entry, paint: &Mask, blind: &[(u32, Iv)], mask: &Mask) -> bool {
+    const LEAST: u32 = 60; // no model is shorter
+    let n = e.model.cons.len();
+    // unexplained pieces of the copies, on the consensus
+    let mut open: Vec<(usize, Iv)> = vec![];
+    let (mut left, mut all) = (vec![0i32; n + 1], vec![0i32; n + 1]);
+    for (i, c) in e.copies.iter().enumerate() {
+        let known: Vec<Iv> = blind.iter().filter(|b| block_hash(c.iv.s) > b.0).map(|b| b.1).collect();
+        let at = |p: u32| { let k = ((p - c.iv.s) as u64 * (c.qe - c.qs) as u64 / c.iv.len() as u64) as u32; if c.rev { c.qe - k } else { c.qs + k } };
+        let free = |p: u32| !paint.get(p as usize) && !mask.get(p as usize);
+        all[c.qs as usize] += 1;
+        all[c.qe as usize] -= 1;
+        let mut p = c.iv.s;
+        while p < c.iv.e {
+            let (s, x) = (p, free(p));
+            while p < c.iv.e && free(p) == x { p += 1; }
+            if !x { continue; }
+            let (a, b) = (at(s), at(p));
+            for x in without(Iv::new(a.min(b), a.max(b)), &known) { left[x.s as usize] += 1; left[x.e as usize] -= 1; open.push((i, x)); }
+        }
+    }
+    for i in 0..n { left[i + 1] += left[i]; all[i + 1] += all[i]; }
+    // columns of the part before each column
+    let few = if vouched(e) { 1 } else { 3 };
+    let mut sum = vec![0u32; n + 1];
+    for i in 0..n { sum[i + 1] = sum[i] + (left[i] >= few && left[i] * 2 >= all[i]) as u32; }
+    let len = sum[n];
+    if len < LEAST { return false; }
+    let mut bases = vec![0u32; e.copies.len()];
+    for (i, x) in open { bases[i] += sum[x.e as usize] - sum[x.s as usize]; }
+    let bp = bases.iter().map(|&b| b as f64).sum::<f64>();
+    if bp < if vouched(e) { 0.5 } else { WORTH } * n as f64 { return false; }
+    // a copy that shows but the edge of the part is no witness; a protein usually lies on the core and
+    // says as little about the rest as the places of the core do
+    let seen = e.copies.iter().zip(&bases).filter(|x| *x.1 * 2 >= len).map(|x| x.0);
+    settled(e) || e.sup.tsd > 7.0 || clusters(seen, cluster_gap(f.g)) as u32 >= places_needed(f.g.total() as usize)
+}
+
+/// What is left of an interval outside others.
+fn without(iv: Iv, v: &[Iv]) -> Vec<Iv> {
+    let (mut at, mut o) = (iv.s, vec![]);
+    for x in merge(v.to_vec(), 0) {
+        if x.s.min(iv.e) > at { o.push(Iv::new(at, x.s.min(iv.e))); }
+        at = at.max(x.e);
+    }
+    if at < iv.e { o.push(Iv::new(at, iv.e)); }
+    o
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1035,16 +1096,18 @@ pub fn reduce(f: &Finder, fams: Vec<Model>, mask: &Mask, log: &dyn Fn(String)) -
     say("in several places", &v);
     v = unroll(f, v, mask, log);
     v = split_chimeras(f, v, mask, log);
-    v = purge(f, v);
+    let mut aside = vec![];
+    v = purge(f, v, mask, Some(&mut aside));
     say("without redundancy", &v);
     v = regrow(f, v, mask, |_| true, log);
-    v = purge(f, v);
+    v = purge(f, v, mask, Some(&mut aside));
     say("extended", &v);
     v = join_fragments(f, v, mask, log);
     v = regrow(f, v, mask, |_| true, log);
     v = unroll(f, v, mask, log);
+    v.extend(aside);
     v = annotate_nested(f, v, mask, log);
-    v = purge(f, v);
+    v = purge(f, v, mask, None);
     say("joined", &v);
     v = drop_duplications(f, v, log);
     say("kept", &v);
@@ -1145,6 +1208,104 @@ mod tests {
         assert_eq!(v.len(), 2, "{:?}", v.iter().map(|m| (&m.id, m.cons.len())).collect::<Vec<_>>());
         assert!(has(&v, &a) && has(&v, &small));
         assert!(v.iter().all(|m| m.ev.tsd_llr > 7.0 && m.ev.full_length >= 10 && m.ev.independent >= 13));
+    }
+
+    #[test]
+    fn families_that_share_a_core_both_stay() {
+        // the smaller family has less than half of its length to itself, whichever is dropped
+        for (na, nb) in [(60, 120), (250, 300)] {
+            let mut w = World::new(14);
+            let core = w.r.seq(600);
+            let (a, b) = ([&core[..], &w.r.seq(400)].concat(), [&core[..], &w.r.seq(300)].concat());
+            w.add(&a, na, 0.05, 6);
+            w.add(&b, nb, 0.05, 6);
+            let g = w.genome();
+            let v = run(&g, vec![("a", a.clone()), ("b", b.clone())]);
+            assert!(v.len() == 2 && has(&v, &a) && has(&v, &b), "{:?}", v.iter().map(|m| (&m.id, m.cons.len())).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn a_core_with_nothing_of_its_own_goes() {
+        let mut w = World::new(15);
+        let a = w.r.seq(1500);
+        w.add(&a, 60, 0.2, 5);
+        // a piece of the element and what lies beside it in one duplicated place, or beside a few
+        let (dup, few) = (w.r.seq(500), w.r.seq(500));
+        let (block, pair) = ([&a[300..1000], &dup].concat(), [&a[500..1200], &few].concat());
+        let near = w.r.mutate(&block, 0.02, 0.0);
+        let array = (0..8).flat_map(|_| { let k = 200 + w.r.below(100); [w.r.mutate(&near, 0.03, 0.0), w.r.seq(k)].concat() }).collect::<Vec<u8>>();
+        w.add(&array, 1, 0.0, 0);
+        w.add(&pair, 2, 0.03, 0);
+        let variant = w.r.mutate(&a[200..1200], 0.1, 0.01);
+        let g = w.genome();
+        let v = run(&g, vec![("a", a.clone()), ("variant", variant), ("block", block.clone()), ("pair", pair)]);
+        assert!(v.len() == 1 && has(&v, &a), "{:?}", v.iter().map(|m| (&m.id, m.cons.len())).collect::<Vec<_>>());
+        // a transposon protein on the core does not speak for the block
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let mut b = model("block", block);
+        b.domains = vec![Domain { name: "RT".into(), class: "LTR/Gypsy".into(), role: "RT".into(), s: 0, e: 600, rev: false, bits: 90.0, evalue: 1e-20, cover: 1.0 }];
+        let v = reduce(&f, vec![model("a", a.clone()), b], &Mask::new(g.span()), &|_| ());
+        assert!(v.len() == 1 && has(&v, &a), "{:?}", v.iter().map(|m| (&m.id, m.cons.len())).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_family_is_found_whole_where_composition_makes_chance_matches_dense() {
+        let mut r = Rng(17);
+        let mut at = |n: usize| -> Vec<u8> { (0..n).map(|_| { let x = r.f(); if x < 0.38 { 0 } else if x < 0.5 { 1 } else if x < 0.62 { 2 } else { 3 } }).collect() };
+        let q = at(3000);
+        let bg: Vec<Vec<u8>> = (0..31).map(|_| at(25_000)).collect();
+        let mut s = bg[0].clone();
+        for b in &bg[1..] { s.extend(r.mutate(&q, 0.05, 0.005)); s.extend(b); }
+        let g = Genome::from_seqs(&[("t".into(), s)]);
+        let ix = KmerIndex::build(&g, 7, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let (v, cut) = find(&f, &q, None);
+        assert_eq!((v.iter().filter(|c| c.iv.len() > 2800).count(), cut), (30, u32::MAX));
+    }
+
+    #[test]
+    fn a_part_is_own_where_most_copies_are_unexplained() {
+        let mut w = World::new(16);
+        let a = w.r.seq(1000);
+        w.add(&a, 40, 0.05, 6);
+        let g = w.genome();
+        let ix = KmerIndex::build(&g, 10, None);
+        let f = Finder { g: &g, ix: &ix, sc: Scoring::new(0.18, 0.5) };
+        let none = Mask::new(g.span());
+        let e = entry(&f, model("a", a), None);
+        // everything but 300 bases of each copy is explained
+        let (mut same, mut anywhere, mut part, mut r) = (none.clone(), none.clone(), none.clone(), Rng(3));
+        for c in &e.copies {
+            for (m, at) in [(&mut same, if c.rev { c.iv.e - 350 } else { c.iv.s + 50 }), (&mut anywhere, c.iv.s + r.below(c.iv.len() as usize - 300) as u32)] {
+                m.set(Iv::new(c.iv.s, at));
+                m.set(Iv::new(at + 300, c.iv.e));
+            }
+            part.set(c.iv);
+        }
+        assert!(own_part(&f, &e, &same, &[], &none));
+        // holes that lie elsewhere in every copy are no part
+        assert!(!own_part(&f, &e, &anywhere, &[], &none));
+        // nor is a tandem array, or what a relative explains that was not searched for here
+        assert!(!own_part(&f, &e, &same, &[], &part));
+        assert!(!own_part(&f, &e, &same, &[(0, Iv::new(0, 400))], &none));
+        assert!(own_part(&f, &e, &same, &[(0, Iv::new(400, 1000))], &none));
+        // seven copies do not pay for the model with 300 bases each, nine do
+        for (n, pays) in [(7, false), (9, true)] {
+            let few = Entry { copies: e.copies[..n].to_vec(), ..e.clone() };
+            assert_eq!(own_part(&f, &few, &same, &[], &none), pays);
+        }
+        // whole in three places and less than half in three others: too few witnesses
+        let mut edge = same.clone();
+        for (i, c) in e.copies[3..6].iter().enumerate() {
+            let at = if c.rev { c.iv.e - 350 } else { c.iv.s + 50 };
+            edge.set(if i % 2 == 0 { Iv::new(at, at + 170) } else { Iv::new(at + 130, at + 300) });
+        }
+        let mut e = Entry { copies: e.copies[..6].to_vec(), te: true, ..e };
+        e.sup.tsd = 0.0;
+        assert!(own_part(&f, &e, &same, &[], &none));
+        assert!(!own_part(&f, &e, &edge, &[], &none));
     }
 
     #[test]

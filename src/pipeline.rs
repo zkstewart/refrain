@@ -48,6 +48,20 @@ fn settle(t: &termini::Termini, prot: &Option<(Class, f32, Vec<String>)>) -> (Cl
     (class, notes)
 }
 
+/// Class of a part cut out as `was` once it is a family of its own: it may have grown beyond the cut, and
+/// then its proteins know better than what was next to it.
+fn part_class(was: &str, m: &Model) -> Class {
+    let order = |c: &str| c.split('/').next().unwrap_or("").to_string();
+    let own = protein::classify(&m.domains, m.cons.len()).filter(|x| x.1 >= 0.5 && x.0 != "host" && !relate::vague(&x.0)).map(|x| x.0);
+    match own {
+        _ if was == "Unknown" => m.class.clone(),
+        Some(c) => if order(&c) != order(was) { c } else { was.into() },
+        // its own ends contradict
+        None if m.class != "Unknown" && order(&m.class) != order(was) => "Unknown".into(),
+        None => was.into(),
+    }
+}
+
 /// Families whose consensus joins elements of several classes take the class of the part that most of
 /// their annotated bases belong to, or none if no part prevails. An LTR element known from one or two
 /// copies may also hold a common stretch without domains; what the domains of its rare part say does not
@@ -57,6 +71,7 @@ pub fn name_composites(models: &mut [Model], annots: &[Annot], gc: f64) -> usize
     for a in annots { span[a.model as usize].push((a.ms, a.me)); }
     let order = |c: &str| c.split('/').next().unwrap_or("").to_string();
     let (mut n, mut parts) = (0, vec![]);
+    let piece = |m: &Model, class: &str, iv: Iv| Model { id: m.id.clone(), class: class.into(), cons: m.cons[iv.s as usize..iv.e as usize].to_vec(), parts: vec![], domains: vec![], ev: Evidence::default(), period: None };
     for (i, (m, v)) in models.iter_mut().zip(&span).enumerate() {
         if m.class.starts_with("Satellite") { continue; }
         let intact = m.intact();
@@ -64,10 +79,10 @@ pub fn name_composites(models: &mut [Model], annots: &[Annot], gc: f64) -> usize
             let new = if share >= 0.6 { c.clone() } else if order(&c) == order(&m.class) { format!("{}/Unknown", order(&c)) } else { "Unknown".into() };
             if c == m.class { continue; }
             (new, format!("{:.0} % of its bases are {c}", share * 100.0))
-        } else if let (Some(1..=2), false) = (intact, m.class.ends_with("Unknown")) {
+        } else if m.class.ends_with("Unknown") || m.given() { continue; } else if let Some(1..=2) = intact {
             let ltr = m.ev.ltr_len.min(m.cons.len() as u32 / 2);
-            let Some(iv) = protein::unproven(&m.domains, Iv::new(ltr, m.cons.len() as u32 - ltr), m.cons.len(), v) else { continue };
-            parts.push((i, Model { id: m.id.clone(), class: "LTR/Unknown".into(), cons: m.cons[iv.s as usize..iv.e as usize].to_vec(), parts: vec![], domains: vec![], ev: Evidence::default(), period: None }));
+            let Some(iv) = protein::unproven(&m.domains, Iv::new(ltr, m.cons.len() as u32 - ltr), m.cons.len(), v, 0.8) else { continue };
+            parts.push((i, piece(m, "LTR/Unknown", iv)));
             ("LTR/Unknown".into(), format!("most of its copies match {}-{} only", iv.s, iv.e))
         } else { continue };
         if new == m.class { continue; }
@@ -79,7 +94,7 @@ pub fn name_composites(models: &mut [Model], annots: &[Annot], gc: f64) -> usize
         let (at, mut lib): (Vec<usize>, Vec<Model>) = parts.into_iter().unzip();
         let k = lib.len();
         lib.extend(models.iter().filter(|m| !m.class.ends_with("Unknown")).cloned());
-        relate::transfer(&mut lib[..], &[], gc, 1);
+        relate::transfer(&mut lib[..], &[], gc, 0.0, 1);
         for (i, p) in at.into_iter().zip(lib.drain(..k)) {
             if p.class != models[i].class { models[i].ev.notes.extend(p.ev.notes); models[i].class = p.class; }
         }
@@ -329,7 +344,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
             let fam = Family { cons: m.cons.clone(), copies, searched, left: Boundary::default(), right: Boundary::default() };
             let mut n = describe(&f, &db, m.id.clone(), &fam, &tmask);
             n.ev.notes.extend(std::mem::take(&mut m.ev.notes));
-            if m.class != "Unknown" { n.class = m.class.clone(); }
+            n.class = part_class(&m.class, &n);
             *m = n;
             copies = if m.cons == fam.cons { fam.copies } else { find(&m.cons).0 };
             judge(m, &copies, None);
@@ -346,7 +361,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         if let Some((c, from)) = x { let why = format!("ends as {}", models[from].id); models[i].class = c; models[i].ev.notes.push(why); }
     }
     drop(copies);
-    let n = relate::transfer(&mut models, &doubt, gc, 3);
+    let n = relate::transfer(&mut models, &doubt, gc, cfg.min_confidence, 3);
     let e = ltrclass::classify(&mut models);
     log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
     let (mut models, mut out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
@@ -394,20 +409,22 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         // part of what they covered belongs to other families
         annots = label(&models);
     }
-    frames::spare(g, &tandems, &models, &mut annots);
-    let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, codons.as_ref());
-    log.say(format!("{n} stretches of families are host genes or duplicated blocks, {bp} bp released; {} families consist of nothing else", gone.len()));
+    frames::spare(g, &tandems, &models, &mut annots, codons.as_ref());
+    // arrays that belong to genes are neighbours of their other exons
+    for a in tandems.iter().filter(|a| !a.coding && satellites::exclusive(a)) { smask.set(a.iv); }
+    let (gone, n, bp) = genes::remove(g, &mut models, &mut annots, &tmask, &smask, codons.as_ref(), &db);
+    log.say(format!("{n} stretches of families are or hold host genes or duplicated blocks, {bp} bp released; {} families consist of nothing else", gone.len()));
     out.extend(gone);
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
     if let Some(m) = &codons {
-        // arrays that belong to genes are neighbours of their other exons
-        for a in tandems.iter().filter(|a| !a.coding && satellites::exclusive(a)) { smask.set(a.iv); }
         let (n, bp) = exons::release(g, &mut annots, &models, &smask, m);
         log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));
     }
     log.say(format!("{} annotated pieces", annots.len()));
     let n = name_composites(&mut models, &annots, gc);
     if n > 0 { log.say(format!("{n} composite families named after their prevailing part")); }
+    let n = satellites::absorb(&mut models, gc);
+    if n > 0 { log.say(format!("{n} families are rows of units of a satellite")); }
     let (n, bp) = frames::mark(g, reader.as_ref(), &annots, &mut [&mut tandems, &mut simple, &mut low]);
     log.say(format!("{n} arrays, simple repeats and low-complexity regions belong to host genes, {bp} bp"));
     // short arrays are reported where no dispersed element accounts for them
@@ -445,5 +462,15 @@ mod tests {
         for _ in 0..60 { x.push(annot(4, 0, 6800)); }
         assert_eq!(name_composites(&mut v, &x, 0.5), 3);
         assert_eq!(v.iter().map(|m| m.class.as_str()).collect::<Vec<_>>(), ["LTR/Gypsy", "DNA/hAT", "LTR/Unknown", "LTR/Copia", "LTR/Copia", "LTR/Gypsy"]);
+    }
+
+    #[test]
+    fn proteins_name_a_part_that_has_grown() {
+        let dom = |class: &str| Domain { name: "TPase".into(), class: class.into(), role: "TPase".into(), s: 300, e: 1100, rev: false, bits: 250.0, evalue: 1e-70, cover: 1.0 };
+        let model = |domains: Vec<Domain>| Model { id: "p".into(), class: "SINE/tRNA".into(), cons: vec![0; 1800], parts: vec![], domains, ev: Evidence::default(), period: None };
+        assert_eq!(part_class("RC/Helitron", &model(vec![dom("DNA/TcMar")])), "DNA/TcMar");
+        assert_eq!(part_class("DNA/hAT", &model(vec![dom("DNA/TcMar")])), "DNA/hAT");
+        // the ends say SINE
+        assert_eq!(["RC/Helitron", "SINE/7SL", "Unknown"].map(|c| part_class(c, &model(vec![]))), ["Unknown", "SINE/7SL", "SINE/tRNA"]);
     }
 }

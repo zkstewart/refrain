@@ -31,7 +31,7 @@ fn main() {
     for x in &annots { mask.set(x.iv); }
     let codons = Codons::train(&g, &mask);
     println!("family\tclass\tstart\tend\tpieces\tbases\ttransposon\t{}", genes::NAMES.join("\t"));
-    for s in genes::stretches(&g, &models, &annots, &mask, codons.as_ref()) {
+    for s in genes::stretches(&g, &models, &annots, &mask, &mask, codons.as_ref(), &db) {
         let m = &models[s.model];
         println!("{}\t{}\t{}\t{}\t{}\t{}\t{:.0}\t{}", m.id, m.class, s.at.s, s.at.e, s.pieces, s.bases, s.te, s.x.map(|v| format!("{v:.3}")).join("\t"));
     }

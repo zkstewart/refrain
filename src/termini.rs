@@ -827,7 +827,9 @@ fn examine_at(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize,
         let mut note = vec![];
         // most LTRs extend TG..CA to an inverted repeat of 3 to 8 bases
         let mut z = v + tg + place0 + tir.min(6.0);
-        if let Some((_, l)) = tdr { z += 10.0; note.push(format!("terminal direct repeat {l}")); } else { note.push("solo LTR".into()); }
+        // two copies of a common element side by side, or a tandem repeat, show the same pair; but only
+        // what was inserted as one piece has one duplication around both
+        if let Some((_, l)) = tdr { if k > 0 { z += 10.0; note.push(format!("terminal direct repeat {l}")); } } else { note.push("solo LTR".into()); }
         if s.len() < 80 { z -= 4.0; }
         keep(&mut hyps, Hyp { class: "LTR/Unknown", s: z + apart, dl, dr, k, tsd: v, flip: false, tir: 0.0, notes: note, var: false });
     } }
@@ -1146,7 +1148,9 @@ pub fn pool(f: &Finder, models: &[Model], copies: &[&[Copy]], mask: &Mask, log: 
     // only the tail is an end; where it starts depends on the copies
     let whole = |m: &Model| m.ev.ltr_len > 0 || m.ev.notes.iter().any(|n| n.starts_with("intact="));
     let tail = |e: &End| { let t: Vec<u8> = e.s[EOUT - 4..].iter().map(|&c| comp(c)).collect(); (0..8).any(|i| tail_run(&t[i..], None, &[0.3, 0.2, 0.2, 0.3]).0 > 5.0) };
-    let witness = |e: &End| match names[e.model] { "host" => false, c if c.ends_with("Unknown") => false, c if c.starts_with("LTR") => whole(&models[e.model]), c if c.starts_with("LINE") => tail(e), _ => true };
+    // a piece cut out of another family ends where it was cut, unless its own ends show more
+    let cut = |m: &Model| m.ev.tir_len == 0 && m.ev.tsd_len == 0 && m.ev.notes.iter().any(|n| n.starts_with("part of ") || n.starts_with("from inside "));
+    let witness = |e: &End| match names[e.model] { "host" => false, c if c.ends_with("Unknown") => false, c if c.starts_with("LTR") => whole(&models[e.model]), c if c.starts_with("LINE") => tail(e), c if c.starts_with("DNA") => !cut(&models[e.model]), _ => true };
     let mut known: Vec<End> = own.iter().filter(|e| witness(e)).cloned().collect();
     // an end that resembles those of another class belongs to an element inside or next to this one
     for _ in 0..4 {
@@ -1343,6 +1347,23 @@ mod tests {
     }
 
     #[test]
+    fn two_copies_in_a_row_are_no_ltr_element() {
+        let mut r = Rng(15);
+        // pairs of a common element at one distance; by chance it begins and ends with bases of an LTR
+        let (e, gap) = ([encode(b"TGCA"), r.seq(260), encode(b"TGCA")].concat(), r.seq(90));
+        let old = [encode(b"TGCA"), r.mutate(&e[4..264], 0.1, 0.0), encode(b"TGCA")].concat();
+        let pair = [&e[..], &gap, &old].concat();
+        let mut s = r.seq(1000);
+        for i in 0..60 {
+            s.extend(r.mutate(if i % 2 == 0 { &pair } else { &e }, 0.05, 0.003));
+            let l = 500 + r.below(300); s.extend(r.seq(l));
+        }
+        let t = run(&Genome::from_seqs(&[("t".into(), s)]), &pair, false);
+        assert!(direct_repeat(&pair, &Scoring::new(0.18, 0.5)).is_some());
+        assert_eq!((t.class.as_deref(), t.ev.ltr_len), (None, 0), "{t:?}");
+    }
+
+    #[test]
     fn helitron_needs_its_ends() {
         let mut r = Rng(4);
         let e = [encode(b"TCTCTACTA"), r.seq(500), encode(b"GCCGCGGCTTTGCCGCGGCATTCATCTAG")].concat();
@@ -1401,6 +1422,13 @@ mod tests {
         let v = pool(&f, &m, &c, &Mask::new(g.span()), &|_| ());
         let names: Vec<Option<&str>> = v.iter().map(|x| x.as_ref().map(|x| x.0.as_str())).collect();
         assert_eq!(names, [None, None, Some("DNA/hAT"), Some("DNA/MULE-MuDR"), Some("DNA/hAT"), None, None, None]);
+        // cut out of something else, the first has no ends to show, except with an inverted repeat of its own
+        let mut m = m;
+        m[0].ev.notes.push("part of x:1-756".into());
+        for (tir, found) in [(0, None), (28, Some("DNA/hAT"))] {
+            m[0].ev.tir_len = tir;
+            assert_eq!(pool(&f, &m, &c, &Mask::new(g.span()), &|_| ())[2].as_ref().map(|x| x.0.as_str()), found);
+        }
     }
 
     #[test]

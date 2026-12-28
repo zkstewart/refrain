@@ -130,7 +130,7 @@ pub fn dissect(models: &mut Vec<Model>, copies: &[Vec<Copy>], gc: f64) -> (Vec<u
             let tot: u64 = w.values().sum();
             if let Some((Some(c), n)) = w.into_iter().max_by_key(|x| x.1) { if n * 10 >= tot * 7 {
                 models[i].class = c.clone();
-                models[i].ev.notes.push("class from the part with most copies".into());
+                models[i].ev.notes.push(crate::relate::PART.into());
                 doubt[i] = v.iter().filter(|x| x.class.as_ref() != Some(c)).map(|x| Iv::new(x.s, x.e)).collect();
             } }
             continue;
@@ -360,7 +360,7 @@ mod tests {
         let mut v = vec![m, cop, z];
         let own = [copies(20, 0, 2000), copies(20, 2000, 3200)].concat();
         let (_, doubt) = dissect(&mut v, &[own, vec![], vec![]], 0.5);
-        crate::relate::transfer(&mut v, &doubt, 0.5, 3);
+        crate::relate::transfer(&mut v, &doubt, 0.5, 0.0, 1);
         assert_ne!(v[2].class, "DNA/hAT");
     }
 

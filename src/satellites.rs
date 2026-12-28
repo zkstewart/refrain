@@ -5,11 +5,12 @@ use crate::align::Scoring;
 use crate::family::*;
 use crate::frames::{self, Reader, ODD, RARE};
 use crate::index::KmerIndex;
+use crate::relate::vague;
 use crate::seq::*;
 use crate::tandem::{self, Array};
 use crate::types::*;
 use rayon::prelude::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Bases a unit needs across the genome, or in one array, to be called a satellite.
 const TOTAL: u64 = 10_000;
@@ -22,6 +23,9 @@ const LONG: f32 = 5.0;
 /// Whether an array should be kept from the search for dispersed repeats: long arrays, and short
 /// units, which cannot be dispersed elements.
 pub fn exclusive(a: &Array) -> bool { a.period < 60 || a.copies >= LONG }
+
+/// Units are circular: two rounds, at least 80 bp, contain every rotation.
+fn turns(u: &[u8]) -> Vec<u8> { let n = (2 * u.len()).max(80); u.iter().cycle().take(n).copied().collect() }
 
 /// Arrays that share a unit.
 #[derive(Clone)]
@@ -40,8 +44,6 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Kin> {
     // what can be a protein does not lead arrays that cannot
     let open: Vec<bool> = arrays.par_iter().map(|a| tandem::coding(g, a)).collect();
     ord.sort_by_key(|&i| (open[i], std::cmp::Reverse(arrays[i].iv.len()), arrays[i].iv.s));
-    // units are circular: two rounds of each, at least 80 bp, contain every rotation
-    let turns = |u: &[u8]| -> Vec<u8> { let n = (2 * u.len()).max(80); u.iter().cycle().take(n).copied().collect() };
     let lib = Genome::from_seqs(&ord.iter().map(|&i| (String::new(), turns(&arrays[i].unit))).collect::<Vec<_>>());
     let ix = KmerIndex::build(&lib, 8, None);
     let f = Finder { g: &lib, ix: &ix, sc: Scoring::new(0.2, g.gc()) };
@@ -113,6 +115,39 @@ pub fn judge(g: &Genome, r: Option<&Reader>, arrays: &mut [Array], sats: &[Kin])
     for (x, &(gene, keep)) in sats.iter().zip(&told) { for &i in &x.arrays { arrays[i].coding = gene; free[i] = !keep; } }
     arrays.par_iter_mut().zip(free).filter(|x| x.1).for_each(|(a, _)| a.coding |= frames::alone(g, r, a));
     told.into_iter().map(|x| x.1).collect()
+}
+
+/// Families of unknown class whose consensus is a row of units of a satellite are that satellite: copies
+/// outside the long arrays, or too old for its unit, found again as recurring sequence. A single unit
+/// proves nothing, because satellites also arise from transposons. `models` holds the satellites, too.
+/// Returns how many were named.
+pub fn absorb(models: &mut [Model], gc: f64) -> usize {
+    let ask: Vec<usize> = (0..models.len()).filter(|&i| { let m = &models[i]; m.period.is_none() && vague(&m.class) && m.domains.is_empty() && !m.given() }).collect();
+    if ask.is_empty() { return 0; }
+    let lib = Genome::from_seqs(&ask.iter().map(|&i| (String::new(), models[i].cons.clone())).collect::<Vec<_>>());
+    let ix = KmerIndex::build(&lib, 8, None);
+    let f = Finder { g: &lib, ix: &ix, sc: Scoring::new(0.2, gc) };
+    let so = SearchOpts { min_score: 200, max_evalue: 1e-3, max_seeds: usize::MAX, max_masked: 1.0, ..Default::default() };
+    // stretches of each family that resemble each satellite
+    let found: Vec<(usize, usize, u32)> = models.par_iter().enumerate().filter(|m| m.1.period.is_some()).flat_map_iter(|(s, m)| {
+        let unit = m.cons.len() as u32;
+        let mut by: BTreeMap<usize, Vec<Iv>> = BTreeMap::new();
+        for c in f.search(&turns(&m.cons), None, &so).0 { by.entry(lib.seq_of(c.iv.s)).or_default().push(c.iv); }
+        by.into_iter().filter_map(|(j, v)| {
+            let n = merge(v, 0).iter().map(|x| x.len()).sum::<u32>();
+            // some were reduced to a single unit when it showed that they repeat it
+            let row = n * 2 >= unit * 3 || n * 10 >= unit * 8 && models[ask[j]].ev.notes.iter().any(|x| x == "dimer" || x == "unrolled");
+            (n * 10 >= lib.lens[j] * 8 && row).then_some((ask[j], s, n))
+        }).collect::<Vec<_>>()
+    }).collect();
+    let mut best: BTreeMap<usize, (u32, usize)> = BTreeMap::new();
+    for (i, s, n) in found { let b = best.entry(i).or_insert((n, s)); if n > b.0 { *b = (n, s); } }
+    for (&i, &(_, s)) in &best {
+        models[i].class = models[s].class.clone();
+        let why = format!("units of {}", models[s].id);
+        models[i].ev.notes.push(why);
+    }
+    best.len()
 }
 
 #[cfg(test)]
@@ -208,5 +243,22 @@ mod tests {
         let mut a = arrays(&g, &Scoring::new(0.18, 0.5), &Mask::new(g.span()), &TandemOpts::default());
         f[0] = Kin { model: Model { class: "DNA/hAT".into(), ..f[0].model.clone() }, arrays: vec![0], closed: false };
         for m in [Some(&m), None] { assert_eq!((judge(&g, m, &mut a, &f), a[0].coding), (vec![true], false)); }
+    }
+
+    #[test]
+    fn rows_of_units_are_the_satellite_they_come_from() {
+        let mut r = Rng(51);
+        let (unit, other) = (r.seq(170), r.seq(600));
+        let model = |id: &str, class: &str, cons: Vec<u8>, period: Option<u32>| Model { id: id.into(), class: class.into(), cons, parts: vec![], domains: vec![], ev: Evidence::default(), period };
+        let row = |r: &mut Rng, n: usize| { let u: Vec<u8> = unit.iter().cycle().skip(60).take(n).copied().collect(); r.mutate(&u, 0.15, 0.01) };
+        let mut m = vec![model("three", "Unknown", revcomp(&row(&mut r, 510)), None), model("pair", "LTR/Unknown", row(&mut r, 330), None), model("one", "Unknown", row(&mut r, 170), None),
+            model("part", "Unknown", [row(&mut r, 400), other.clone()].concat(), None), model("known", "DNA/hAT", row(&mut r, 510), None), model("other", "Unknown", other, None), model("sat", "Satellite", unit.clone(), Some(170))];
+        m.push(Model { ev: Evidence { notes: vec!["unrolled".into()], ..Default::default() }, ..m[2].clone() });
+        // a protein, or whoever gave the library, knows better
+        let gag = Domain { name: "Gag".into(), class: "LTR/Unknown".into(), role: "GAG".into(), s: 0, e: 300, rev: false, bits: 90.0, evalue: 1e-20, cover: 0.9 };
+        m.push(Model { domains: vec![gag], ..m[0].clone() });
+        m.push(Model { ev: Evidence { notes: vec!["given library".into()], ..Default::default() }, ..m[0].clone() });
+        assert_eq!(absorb(&mut m, 0.5), 3);
+        assert_eq!(m.iter().map(|m| m.class.as_str()).collect::<Vec<_>>(), ["Satellite", "Satellite", "Unknown", "Unknown", "DNA/hAT", "Unknown", "Satellite", "Satellite", "Unknown", "Unknown"]);
     }
 }

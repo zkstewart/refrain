@@ -40,10 +40,44 @@ pub fn links(models: &[Model], query: &[bool], target: &[bool], gc: f64) -> Vec<
 /// Whether a class still lacks its superfamily ("Unknown", "LTR/Unknown", ...).
 pub fn vague(c: &str) -> bool { c.ends_with("Unknown") }
 
+/// Note of a class learned from a relative, followed by its name.
+const LEARNED: &str = "class from ";
+/// Goes before that name if only a small part of the relative is alike.
+const SMALL: &str = "part of ";
+/// Note of a family that `ltrclass::dissect` named after one of its parts.
+pub const PART: &str = "class from the part with most copies";
+
+/// Whether what gave a family its class can be named, so that the class may pass to others. A name learned
+/// from a relative counts if most of that relative is alike, it was accepted (`sure`) and is a witness itself, for
+/// errors spread along chains that begin with a doubtful family or with a remnant of another element in a long one. An LTR element or LINE without a protein that explains its
+/// superfamily is none if it has lost an insertion or was named after one of its parts: it may bear the name of
+/// what was cut out, or of its neighbour.
+fn witness(models: &[Model], mut i: usize, sure: f32) -> bool {
+    let order = |c: &str| c.split('/').next().unwrap_or("").to_string();
+    for _ in 0..8 {
+        let m = &models[i];
+        if vague(&m.class) || m.class == "host" { return false; }
+        if m.given() { return true; }
+        let note = |f: &dyn Fn(&str) -> bool| m.ev.notes.iter().any(|n| f(n));
+        let Some(from) = m.ev.notes.iter().filter_map(|n| n.strip_prefix(LEARNED)).find(|n| !n.starts_with("the ")) else {
+            let own = order(&m.class);
+            let coded = !["LTR", "LINE"].contains(&own.as_str()) || m.intact().is_some() || m.domains.iter().any(|d| order(&d.class) == own);
+            return coded || !note(&|n| n.starts_with("removed insertion") || n.contains(" bp ") && n.ends_with("removed") || n == PART);
+        };
+        match models.iter().position(|x| x.id == from) {
+            Some(j) if models[j].ev.confidence >= sure && models[j].class == m.class => i = j,
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// Give models without a (full) class the class of the classified models they resemble, when those
-/// agree; stretches in `doubt` (one list per model, or none at all) are no evidence, nor are those
-/// of a newly classified model that its relatives do not share. A known order ("LTR/Unknown") is only ever refined. Repeats until nothing changes, so class spreads through chains of relatives (at most `rounds`).
-pub fn transfer(models: &mut [Model], doubt: &[Vec<Iv>], gc: f64, rounds: usize) -> usize {
+/// agree and one of them is a witness; the others can only object. Stretches in `doubt` (one list per
+/// model, or none at all) are no evidence, nor are those of a newly classified model that its relatives do
+/// not share. A known order ("LTR/Unknown") is only ever refined. Classes spread through at most `rounds`
+/// relatives.
+pub fn transfer(models: &mut [Model], doubt: &[Vec<Iv>], gc: f64, sure: f32, rounds: usize) -> usize {
     let mut n = 0;
     let mut doubt = doubt.to_vec();
     doubt.resize(models.len(), vec![]);
@@ -74,15 +108,13 @@ pub fn transfer(models: &mut [Model], doubt: &[Vec<Iv>], gc: f64, rounds: usize)
             if s * 10 < tot * 7 { continue; }
             // a whole element of another kind inside makes this a composite, whose name would be a guess
             if order.is_empty() && v.iter().any(|x| x.cover_b >= 0.8 && x.cover < 0.8 && models[x.b].class != c) { continue; }
-            let c = c.to_string();
-            let first = good.iter().find(|x| models[x.b].class == c).unwrap();
+            let Some(x) = good.iter().find(|x| models[x.b].class == c && witness(models, x.b, sure)) else { continue };
             // what lies between and beside the shared stretches remains unknown
-            let mut at = 0;
-            let mut rest = vec![];
+            let (mut at, mut rest) = (0, vec![]);
             for iv in merge(good.iter().filter(|x| models[x.b].class == c).flat_map(|x| x.at.clone()).collect(), 50) { if iv.s > at { rest.push(Iv::new(at, iv.s)); } at = iv.e; }
             let end = models[i].cons.len() as u32;
             if at < end { rest.push(Iv::new(at, end)); }
-            set.push((i, c, format!("class from {}", models[first.b].id), rest));
+            set.push((i, c.to_string(), format!("{LEARNED}{}{}", if x.cover_b < 0.5 { SMALL } else { "" }, models[x.b].id), rest));
         }
         if set.is_empty() { break; }
         n += set.len();
@@ -95,6 +127,7 @@ pub fn transfer(models: &mut [Model], doubt: &[Vec<Iv>], gc: f64, rounds: usize)
 mod tests {
     use super::*;
     fn model(id: &str, class: &str, cons: Vec<u8>) -> Model { Model { id: id.into(), class: class.into(), cons, parts: vec![], domains: vec![], ev: Evidence::default(), period: None } }
+    fn protein(class: &str) -> Domain { Domain { name: "RT".into(), class: class.into(), role: "RT".into(), s: 0, e: 300, rev: false, bits: 90.0, evalue: 1e-20, cover: 0.9 } }
     #[test]
     fn class_follows_similarity() {
         let mut r = Rng(1);
@@ -104,17 +137,18 @@ mod tests {
         chain.extend(r.seq(300));
         let x = r.seq(600);
         let mut m = vec![model("a", "DNA/hAT", a), model("b", "LTR/Gypsy", b), model("d", "Unknown", d), model("x", "Unknown", x)];
-        assert_eq!(transfer(&mut m, &[], 0.5, 3), 1);
+        assert_eq!(transfer(&mut m, &[], 0.5, 0.0, 1), 1);
+        m[1].domains = vec![protein("LTR/Gypsy")];
         m.push(model("l", "LTR/Unknown", r.mutate(&m[1].cons[100..900].to_vec(), 0.1, 0.01)));
         m.push(model("w", "LTR/Unknown", r.mutate(&m[0].cons[100..900].to_vec(), 0.1, 0.01)));
-        assert_eq!(transfer(&mut m, &[], 0.5, 3), 1);
+        assert_eq!(transfer(&mut m, &[], 0.5, 0.0, 1), 1);
         assert_eq!((m[4].class.as_str(), m[5].class.as_str()), ("LTR/Gypsy", "LTR/Unknown"));
         assert_eq!((m[2].class.as_str(), m[3].class.as_str()), ("DNA/hAT", "Unknown"));
         // most of it resembles one class, but all of another element lies inside
         let small = r.seq(200);
         m.push(model("s", "DNA/TcMar", small.clone()));
         m.push(model("c", "Unknown", [m[0].cons[..400].to_vec(), small].concat()));
-        assert_eq!((transfer(&mut m, &[], 0.5, 3), m[7].class.as_str()), (0, "Unknown"));
+        assert_eq!((transfer(&mut m, &[], 0.5, 0.0, 1), m[7].class.as_str()), (0, "Unknown"));
     }
 
     #[test]
@@ -125,7 +159,7 @@ mod tests {
         let x = [r.mutate(&a[..1000], 0.1, 0.005), b.clone()].concat();
         let host = [&c[..], &a[..]].concat();
         let mut m = vec![model("h", "DNA/hAT", host), model("x", "Unknown", x), model("y", "Unknown", r.mutate(&b, 0.1, 0.005)), model("z", "Unknown", r.mutate(&c, 0.1, 0.005))];
-        assert_eq!(transfer(&mut m, &[vec![Iv::new(0, 900)]], 0.5, 3), 1);
+        assert_eq!(transfer(&mut m, &[vec![Iv::new(0, 900)]], 0.5, 0.0, 1), 1);
         assert_eq!(m.iter().map(|m| m.class.as_str()).collect::<Vec<_>>(), ["DNA/hAT", "DNA/hAT", "Unknown", "Unknown"]);
         assert!(m.iter().all(|m| m.cons.iter().all(|&c| c < 4)));
     }
@@ -137,7 +171,7 @@ mod tests {
         let gene = [r.seq(2000), r.mutate(&mite, 0.08, 0.0), r.seq(1500)].concat();
         let mut m = vec![model("g", "host", gene), model("mite", "Unknown", mite)];
         m[1].ev.independent = 500; m[1].ev.confidence = 1.0;
-        transfer(&mut m, &[], 0.5, 3);
+        transfer(&mut m, &[], 0.5, 0.0, 1);
         assert_eq!(m[1].class, "Unknown");
     }
 
@@ -146,7 +180,57 @@ mod tests {
         let mut r = Rng(10);
         let a = r.seq(3000);
         let mut m = vec![model("a", "LINE/L1", a.clone()), model("b", "LINE/Unknown", r.mutate(&a[1000..2500], 0.08, 0.0)), model("c", "Unknown", r.mutate(&a[1200..2300], 0.08, 0.0))];
-        transfer(&mut m, &[], 0.5, 3);
+        m[0].domains = vec![protein("LINE/L1")];
+        transfer(&mut m, &[], 0.5, 0.0, 1);
         assert_eq!(m[1].class, "LINE/L1");
+    }
+
+    #[test]
+    fn a_name_passes_on_only_from_those_that_can_prove_it() {
+        let mut r = Rng(12);
+        let (a, b) = (r.seq(1200), r.seq(900));
+        // x resembles a at first; y resembles one half of x or the other
+        let x = [r.mutate(&a[400..], 0.08, 0.0), b[..600].to_vec()].concat();
+        let chain = || vec![model("a", "DNA/hAT", a.clone()), model("x", "Unknown", x.clone()), model("y", "Unknown", [&x[300..800], &b[..100]].concat())];
+        let named = |m: &[Model]| m.iter().map(|m| m.class.clone()).collect::<Vec<_>>();
+        // a name goes down a chain only if the family at its head was accepted
+        for (sure, note, last) in [(1.0, "class from a", "DNA/hAT"), (0.2, "class from a", "Unknown"), (1.0, "class from part of a", "Unknown")] {
+            let mut m = chain();
+            m[0].ev.confidence = sure;
+            m[1].ev.confidence = 1.0;
+            m[2].cons = [&r.mutate(&x[790..], 0.02, 0.0)[..], &b[600..900]].concat();
+            m[1].class = "DNA/hAT".into();
+            m[1].ev.notes = vec![note.into()];
+            transfer(&mut m, &[], 0.5, 0.5, 1);
+            assert_eq!(named(&m)[2], last);
+        }
+        // a small part of a long relative may be a remnant of another element in it: a name learned from it stays
+        let mut m = chain();
+        m[0].cons.extend(r.seq(4000));
+        transfer(&mut m, &[], 0.5, 0.0, 1);
+        assert_eq!(m[1].ev.notes, ["class from part of a"]);
+        // the part of x that a does not share says nothing about y
+        let mut m = chain();
+        m[2].cons = r.mutate(&b[..600], 0.08, 0.0);
+        transfer(&mut m, &[], 0.5, 0.0, 3);
+        assert_eq!(named(&m), ["DNA/hAT", "DNA/hAT", "Unknown"]);
+    }
+
+    #[test]
+    fn an_insertion_that_is_gone_leaves_no_name() {
+        let mut r = Rng(13);
+        let a = r.seq(1200);
+        let base = vec![model("a", "LINE/L2", a.clone()), model("z", "Unknown", r.mutate(&a[300..1100], 0.08, 0.0))];
+        let ask = |f: &dyn Fn(&mut Vec<Model>)| { let mut m = base.clone(); f(&mut m); transfer(&mut m, &[], 0.5, 0.0, 1); m[1].class.clone() };
+        let gone = |m: &mut Vec<Model>| m[0].ev.notes.push("insertion of 900 bp removed".into());
+        assert_eq!(ask(&|_| ()), "LINE/L2");
+        assert_eq!(ask(&|m| gone(m)), "Unknown");
+        assert_eq!(ask(&|m| m[0].ev.notes.push(PART.into())), "Unknown");
+        assert_eq!(ask(&|m| { gone(m); m[0].domains = vec![protein("LINE/L2")]; }), "LINE/L2");
+        assert_eq!(ask(&|m| { gone(m); m[0].ev.notes.push("given library".into()); }), "LINE/L2");
+        // it can still object to another name
+        let mut other = model("l", "LTR/ERVL", r.mutate(&a, 0.02, 0.0));
+        other.domains = vec![protein("LTR/ERVL")];
+        assert_eq!(ask(&|m| m.push(other.clone())), "Unknown");
     }
 }
