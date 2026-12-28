@@ -5,7 +5,8 @@ LOCI.tsv holds id, sequence, start, end and nothing else: the judge cannot know 
 uses no annotation, no library and no profile of either tool. From the bare locus (up to 1 kb) it searches the genome
 with blastn, extends up to 24 copies in both directions until the resemblance ends (banded alignment, x-drop, at most 10 kb), and notes:
   independent  copies whose surroundings resemble neither those of the locus nor those of another copy. A duplicated
-               segment counts once, however often it was copied with its surroundings
+               segment counts once, however often it was copied with its surroundings; but one of which three or more copies
+               end at the same places cannot be told from a family, and its copies count
   ends         how many independent copies end within the same 11 bp, left and right
   tsd          exact repeats of 5-20 bp beside the ends of the same copy, against the rate between ends of different copies
   te, host     best transposon protein (EVIDENCE/te.hmm) in the locus or in what at least two copies share around it,
@@ -42,7 +43,8 @@ def walk(x, d, L):
 
 def extend(P, L, band, X=25):
     """P: ((x, d), (y, e)) pairs of boundaries and directions. How far both sides resemble each other: bases used on each side, score.
-    Match 1, mismatch -1, gap -2 per base; the band follows the best path."""
+    Match 1, mismatch -1, gap -2 per base; the band follows the best path. L: most bases of the first side, one number or one per pair."""
+    most = np.broadcast_to(np.asarray(L, np.int64), len(P)); L = int(most.max()) if len(P) else 0
     N = len(P); best = np.zeros(N, np.int32); bi = np.zeros(N, np.int32); bj = np.zeros(N, np.int32)
     if not N: return bi, bj, best
     B = 2 * band + 1; col = np.arange(B, dtype=np.int32); gap = 2 * col
@@ -60,9 +62,9 @@ def extend(P, L, band, X=25):
             H = np.maximum(D[r, k] + m, D[r, k + 1] - 2); H = np.maximum.accumulate(H + gap, 1) - gap
             a = H.argmax(1); top = H[np.arange(len(live)), a]; up = top > bs
             bs = np.where(up, top, bs); i0 = np.where(up, i, i0); j0 = np.where(up, i + off + a - band, j0); s = np.where(a > band + 4, 1, np.where(a < band - 4, -1, 0)).astype(np.int32)
-            dead = top < bs - X
-            if i == L or dead.all() or (i % 16 == 0 and dead.any()):
-                z = dead | (i == L); best[live[z]], bi[live[z]], bj[live[z]] = bs[z], i0[z], j0[z]; z = ~z
+            dead = top < bs - X; full = most[live] == i
+            if full.any() or dead.all() or (i % 16 == 0 and dead.any()):
+                z = dead | full; best[live[z]], bi[live[z]], bj[live[z]] = bs[z], i0[z], j0[z]; z = ~z
                 if not z.any(): break
                 live, Q, S, off, H, s, bs, i0, j0 = live[z], Q[z], S[z], off[z], H[z], s[z], bs[z], i0[z], j0[z]
     return bi, bj, best
@@ -100,16 +102,17 @@ def tsd(x, y):
 
 def study(batch):
     """copies, independence, ends and target site duplications for some loci"""
-    E, own = [], []
+    E, own, far_l, far_r = [], [], [], []
     for k, (n, b, e, H) in enumerate(batch):
         for h in H:                                                  # boundaries of the hit on the locus and on the copy, both sides
-            qb, qe, sb, se, mn = h; own.append(k)
+            qb, qe, sb, se, mn = h; own.append(k); far_l.append(LIMIT + qb - b); far_r.append(LIMIT + e - qe)
             E.append((((qe, 1), (sb, -1) if mn else (se, 1)), ((qb, -1), (se, 1) if mn else (sb, -1))))
-    Ri, Rj, _ = extend([x for x, _ in E], LIMIT, 20); Li, Lj, _ = extend([y for _, y in E], LIMIT, 20)
+    # the limit is one place on the locus for all copies, or else copies that all go on beyond it would seem to end in different places
+    Ri, Rj, _ = extend([x for x, _ in E], far_r, 20); Li, Lj, _ = extend([y for _, y in E], far_l, 20)
     C = [[] for _ in batch]
     for (r, l), k, ri, rj, li, lj in zip(E, own, Ri.tolist(), Rj.tolist(), Li.tolist(), Lj.tolist()):
         (qe, _), (sr, dr) = r; (qb, _), (sl, dl) = l
-        C[k].append(dict(L=qb - li, R=qe + ri, sl=(sl + dl * lj, dl), sr=(sr + dr * rj, dr), open=max(li, ri) >= LIMIT - 50))
+        C[k].append(dict(L=qb - li, R=qe + ri, sl=(sl + dl * lj, dl), sr=(sr + dr * rj, dr)))
     # are two copies copies of the element, or of a longer segment with the element in it? Where their resemblance to the locus ends, the
     # resemblance to each other may go on, because the locus is cut short. Then it ends where the element does, at the same
     # place for further copies. A duplicated segment has ends of its own, on both sides.
@@ -230,14 +233,15 @@ if __name__ == "__main__":
         n, a, b, ex, bit, s = l.split("\t"); d = X[n]; w = abs(int(b) - int(a)) + 1
         if float(bit) > d["hb"]: d.update(hb=float(bit), hn=w, host=f"{s[:80]} {ex}")
     TR, CD = bed(tan, G), merged([] if gfile == "-" else [x[:2] for x in genes(gfile, G) if x[3] not in NOT_HOST])
-    col = "id hits checked independent end_left end_right tsd tsd_of tsd_length tsd_p te_protein host_protein host_bp coding array beside longest verdict rule".split()
+    col = "id hits checked independent end_left end_right tsd tsd_of tsd_length tsd_p te_protein host_protein host_bp coding array beside longest verdict rule without_genes".split()
     with open(out + "/verdict.tsv.part", "w") as o, open(out + "/blind.txt", "w") as bl:
         print(*col, sep="\t", file=o)
         for n, d in X.items():
             r = R[n]; b, e = d["b"], d["e"]; w = e - b; d["tandem"], d["cds"] = fill(TR, b, e).mean(), fill(CD, b, e).mean(); I = r["independent"]; t = r["tsd"]; ts = t.get("n", 0) >= 2 and t.get("p", 1) < .01
             te = d["tb"] > d["hb"] and (d["inside"] or I >= 1)
-            v = ("tandem", 1) if d["tandem"] >= .5 else ("repeat", 2) if te else ("tandem", 1) if d["beside"] >= .5 else ("not", 3) if d["hn"] >= min(150, .5 * w) else ("not", 4) if d["cds"] >= .5 and I < 8 and not ts else ("repeat", 5) if I >= 8 else \
-                ("repeat", 6) if I >= 3 and (max(r["left"], r["right"]) >= 3 or ts) else ("unclear", 7) if I >= 2 else ("not", 8)
-            print(n, d["hits"], r["checked"], I, r["left"], r["right"], t.get("n", 0), t.get("of", 0), t.get("k", 0), f"{t.get('p', 1):.3g}", d["te"], d["host"], d["hn"], f"{d['cds']:.2f}", f"{d['tandem']:.2f}", f"{d['beside']:.2f}", r["longest"], *v, sep="\t", file=o)
+            rule = lambda cds: ("tandem", 1) if d["tandem"] >= .5 else ("repeat", 2) if te else ("tandem", 1) if d["beside"] >= .5 else ("not", 3) if d["hn"] >= min(150, .5 * w) else ("not", 4) if cds >= .5 and I < 8 and not ts else ("repeat", 5) if I >= 8 else \
+                    ("repeat", 6) if I >= 3 and (max(r["left"], r["right"]) >= 3 or ts) else ("unclear", 7) if I >= 2 else ("not", 8)
+            v = rule(d["cds"])                                       # the last column, without rule 4, is for the control of host genes, which come from the same annotation
+            print(n, d["hits"], r["checked"], I, r["left"], r["right"], t.get("n", 0), t.get("of", 0), t.get("k", 0), f"{t.get('p', 1):.3g}", d["te"], d["host"], d["hn"], f"{d['cds']:.2f}", f"{d['tandem']:.2f}", f"{d['beside']:.2f}", r["longest"], *v, rule(0)[0], sep="\t", file=o)
             view(bl, r, d, G.text(b, e))
     os.replace(out + "/verdict.tsv.part", out + "/verdict.tsv"); print(collections.Counter(l.split("\t")[17] for l in list(open(out + "/verdict.tsv"))[1:]))

@@ -17,7 +17,9 @@ disputed.py estimate OUTDIR VERDICTS.tsv
     low, high  after judging; what is unclear or under 80 bp counts as wrong (low) or as right (high)
     corrected  the share called repeat, set right by the rates of the judge on known copies and on sequence that nobody reports
                (this contains real repeats too, so the second rate is an upper bound); short pieces taken to be like the rest
-  Sensitivity is that against the reference plus all that was found to be real in the strata. 95 % intervals: bootstrap over loci and controls."""
+  Sensitivity is that against the reference plus all that was found to be real in the strata. 95 % intervals: bootstrap over loci and controls. In simulated strata
+  whose loci share the verdict of their family, few large families or many small ones, they held the true share in 95 % of draws or more. They do
+  not hold an error of the judge about a whole large family: look at the families with most weight in key.tsv."""
 import argparse, collections, json, multiprocessing, os, re, sys, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from annot import *
@@ -135,7 +137,9 @@ def sample(z):
 
 def estimate(z):
     J = json.load(open(z.out + "/sample.json")); rows = lambda p: [dict(zip(h, l.rstrip("\n").split("\t"))) for t in [open(p)] for h in [next(t).rstrip("\n").split("\t")] for l in t]
-    V = {r["id"]: r["verdict"] for r in rows(z.verdicts)}; K = [r | {"v": V[r["id"]]} for r in rows(z.out + "/key.tsv") if V.get(r["id"])]; rng = np.random.default_rng(2); N = 4000; f = lambda x: f"{x:.4f}"
+    V = {r["id"]: r["verdict"] for r in rows(z.verdicts)}; no4 = {r["id"]: r.get("without_genes") for r in rows(z.verdicts)}; K = [r | {"v": V[r["id"]]} for r in rows(z.out + "/key.tsv") if V.get(r["id"])]; A = sum(1 for _ in rows(z.out + "/key.tsv")); rng = np.random.default_rng(2); N = 4000; f = lambda x: f"{x:.4f}"
+    if len(K) < A: print(f"only {len(K)} of {A} loci have a verdict; that is sound only if they were not chosen")
+    if {r["v"] for r in K} - {"repeat", "not", "unclear", "tandem"}: raise SystemExit(f"{z.verdicts}: strange verdicts {sorted({r['v'] for r in K})}")
     def shares(q):
         """share called repeat, unclear, other, with all bootstrap draws"""
         w = np.array([float(r["weight_bp"]) for r in q]); m = np.array([[r["v"] == "repeat", r["v"] == "unclear", r["v"] in ("not", "tandem")] for r in q], float).reshape(-1, 3)
@@ -147,6 +151,8 @@ def estimate(z):
         print("control\tloci\tcalled_repeat\tlow\thigh\tunclear", file=o)
         kn = [r for r in K if r["stratum"] == "known" and r["pair"] == "control"]; sets = [("known", kn)] + [(f"known, divergence {a}-{b}%", [r for r in kn if a <= float(r["divergence"]) < b]) for a, b in ((0, 5), (5, 10), (10, 20), (20, 100))] + \
             [(f"known, {a}-{b} bp", [r for r in kn if a <= int(r["piece_bp"]) < b]) for a, b in ((80, 200), (200, 1000), (1000, 10 ** 9))] + [(k, [r for r in K if r["stratum"] == k and r["pair"] == "control"]) for k in ("background", "host")]
+        # the genes of this control are known to the judge from the same annotation (rule 4); this is what it says without
+        sets.append(("host, judged without the gene annotation", [r | {"v": no4[r["id"]]} for r in sets[-1][1] if no4[r["id"]]]))
         for n, q in sets:
             if q: s, b = shares(q); print(n, len(q), f(s[0]), *ci(b[:, 0]), f(s[1]), sep="\t", file=o)
     sn, bs = ctl["known"][0][0], ctl["known"][1][:, 0]; fp, bf = ctl["background"][0][0], ctl["background"][1][:, 0]
