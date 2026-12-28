@@ -194,16 +194,22 @@ def annotation(f, all=False):
 CORE = re.compile(r"(-(RT|INT|TPase|GAG|YR)x*|Helitron-HEL1)$|^GyDB2\.(RT|INT|GAG|ENV)_")
 # these speak for a transposon only if no known host protein explains them
 WEAK = re.compile(r"^REXdb.*(-a?RH|LINE-ENDO|Helitron-HEL2)x*$")
-def core_domains(faa, hmm, threads, tmp, want=CORE):
-    """{protein: (bits, profile, share of the protein)}: best core domain"""
-    # hmmsearch gains little from more than two threads, so the profiles are dealt out to several of them; with -Z the result is the same
-    k = max(1, int(threads) // 2); H = [x + "//\n" for x in open(hmm).read().split("//\n") if x.strip()]; f = [f"{tmp}/{os.path.basename(faa)}.{i}" for i in range(min(k, len(H)))]
-    for i, x in enumerate(f): open(x + ".hmm", "w").write("".join(H[i::len(f)]))
-    def one(x): subprocess.run(["hmmsearch", "--cpu", str(min(2, int(threads))), "--noali", "-E", "1e-4", "-Z", "50000", "--domtblout", x + ".dom", x + ".hmm", faa], check=True, stdout=subprocess.DEVNULL)
+def hmmsearch(faa, hmm, threads, tmp, *how):
+    """rows of hmmsearch, --tblout or --domtblout with further options. It gains little from more than two threads, so the profiles are dealt
+    out to several of them; E-values depend on the number of proteins alone, and so the result is the same. A search that breaks off stops all"""
+    k = max(1, int(threads) // 2); H = [x + "//\n" for x in open(hmm).read().split("//\n") if x.strip()]; f = [f"{tmp}/{os.path.basename(hmm)}.{i}" for i in range(min(k, len(H)))]
+    for i, x in enumerate(f):
+        with open(x + ".hmm", "w") as o: o.write("".join(H[i::len(f)]))
+    def one(x): subprocess.run(["hmmsearch", "--cpu", str(min(2, int(threads))), "--noali", *how, x + ".rows", x + ".hmm", faa], check=True, stdout=subprocess.DEVNULL)
     with concurrent.futures.ThreadPoolExecutor(len(f)) as ex: list(ex.map(one, f))
+    R = [l for x in f for l in open(x + ".rows") if l[0] != "#"]
+    for x in f: os.remove(x + ".hmm"); os.remove(x + ".rows")
+    return R
+def core_rows(faa, hmm, threads, tmp): return hmmsearch(faa, hmm, threads, tmp, "-E", "1e-4", "-Z", "50000", "--domtblout")
+def best_core(lines, want=CORE):
+    """{protein: (bits, profile, share of the protein)}: best core domain"""
     best = {}; span = collections.defaultdict(list)
-    for l in (l for x in f for l in open(x + ".dom")):
-        if l[0] == "#": continue
+    for l in lines:
         w = l.split(); m = w[3]
         if want.search(m) and float(w[12]) <= 1e-3 and float(w[6]) <= 1e-5: span[w[0], m].append((int(w[15]), int(w[16]), int(w[5]), float(w[7]), int(w[18]) - int(w[17]) + 1, int(w[2])))
     for (q, m), v in span.items():         # pieces of one domain count together
@@ -211,6 +217,21 @@ def core_domains(faa, hmm, threads, tmp, want=CORE):
         for s, e, *_ in v: n += max(0, e - max(end, s - 1)); end = max(end, e)
         if n >= .4 * v[0][2] and n >= 50 and (v[0][3], m) > best.get(q, (0,))[:2]: best[q] = (v[0][3], m, sum(x[4] for x in v) / v[0][5])
     return best
+def core_domains(faa, hmm, threads, tmp, want=CORE): return best_core(core_rows(faa, hmm, threads, tmp), want)
+
+def over_blocks(n, X, boot=2000, seed=1):
+    """paired bootstrap over blocks of a genome. n: reference genes per block; X[mask]: found reference genes, judged predictions,
+    transposons and right predictions per block. Yields mask, mask, measure, both values, and a 95 % interval of their difference.
+    The percentile interval is widened by what a sample of so few blocks understates, as Student's t does for a mean"""
+    import numpy as np
+    n = np.asarray(n, float); X = np.asarray(X, float); on = (n > 0) | (X.sum((0, 1)) > 0); n, X = n[on], X[:, :, on]; B = len(n); rng = np.random.default_rng(seed)
+    def values(w):
+        s = X @ w; g = n @ w; sn = s[:, 0] / np.maximum(g, 1); pr = s[:, 3] / np.maximum(s[:, 1] + s[:, 2], 1); return np.stack([sn, pr, 2 * sn * pr / np.maximum(sn + pr, 1e-9)])
+    v = values(np.ones((B, 1)))[:, :, 0]; r = np.concatenate([values(rng.multinomial(B, np.full(B, 1 / B), min(100, boot - i)).T) for i in range(0, boot, 100)], 2)
+    k = max(1, B - 1); wide = (B / k) ** .5 * (1 + (1.96 ** 2 + 1) / (4 * k))                                  # t over normal quantile, first order
+    for i, j in ((i, j) for i in range(len(X)) for j in range(i + 1, len(X))):
+        for m, what in enumerate(("gene_sn", "precision_all", "f1_all")):
+            d = v[m, i] - v[m, j]; lo, hi = np.percentile(r[m, i] - r[m, j], [2.5, 97.5]); yield i, j, what, v[m, i], v[m, j], d + wide * (lo - d), d + wide * (hi - d)
 
 if __name__ == "__main__":
     fa = Fasta(sys.argv[1]); gs, n, log = genes(sys.argv[2], fa); print(dict(n))

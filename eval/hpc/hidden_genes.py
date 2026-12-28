@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """hidden_genes.py GROUPS.bed OUT NAME=MASKED.fa[.gz][,ANNOTATION.out|.gff3[.gz]] ... [--tandem TANDEM.bed] [--common]
-                [--genes KEY.genes.tsv] [--boot 2000]
+                [--genes KEY.genes.tsv] [--boot 2000] [--role ROLE] [--genome F]
 
 How much coding sequence each masked genome hides, counted from its lower case letters, so that no tool's file format
 matters. GROUPS.bed, the table of genes and TANDEM.bed come from gene_groups.py. Three views:
@@ -8,17 +8,31 @@ matters. GROUPS.bed, the table of genes and TANDEM.bed come from gene_groups.py.
   named     without what the tool itself calls a simple or tandem repeat (needs its annotation; satellites stay in)
   outside   without the coding sequence that lies in tandem repeats by an independent program (TRF, --tandem). The names of
             tandem repeats differ between tools and libraries, so only "every" and "outside" are strictly comparable.
+Which figure counts was fixed before any sealed genome was scored; its row says "main" in the column "main". It is the share of coding
+bases hidden in groups 1 to 3, in the view "outside": RepeatMasker hides microsatellites with any library, and that must not be charged to
+the library of RepeatModeler2. On genomes of role "control" (genomes.tsv) it is groups 1 to 4: hardly any transposons live there, so that
+what is hidden is wrong whether or not the gene has known relatives. The other of the two sums is marked "beside" and always given with it,
+because group 4 can be large, and a tool that hides mostly unclear genes would otherwise go free; "all_pct" is the share of
+the coding bases of all groups that a group holds. The role is looked up by the first word of the name of GROUPS.bed (KEY.groups.bed);
+--role gives it for files that are not in genomes.tsv.
 Writes OUT.genes.tsv (bases hidden per gene), OUT.summary.tsv, OUT.pairs.tsv (differences between masks over the same genes)
 and prints both. Intervals are 95 % bootstrap intervals over gene families, because the members of a family are hidden
 together; families are those of gene_groups.py. --common: only sequences that all masks have, for partial runs. A FASTA without
 any lower case is refused unless its NAME is "none", and so is an annotation that does not explain the lower case letters:
-both would otherwise count as "nothing hidden"."""
-import argparse, collections, itertools, os, sys
+both would otherwise count as "nothing hidden". The coding sequence must be the same in all masks and in the genome (--genome, or
+$W/genomes/KEY/KEY.fa if it is there): a mask of another assembly or strand would give a plausible number."""
+import argparse, collections, itertools, os, sys, zlib
 import numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import annotation, fasta, op
-VIEWS = ("every", "named", "outside"); GROUPS = [("1", "1 universal single-copy"), ("2", "2 large families"), ("3", "3 other with relatives"), ("123", "1-3 host genes"), ("4", "4 unclear"), ("5", "5 transposon genes")]
-p = argparse.ArgumentParser(); p.add_argument("groups"); p.add_argument("out"); p.add_argument("masks", nargs="+"); p.add_argument("--tandem"); p.add_argument("--common", action="store_true"); p.add_argument("--genes"); p.add_argument("--boot", type=int, default=2000)
-a = p.parse_args()
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from gene_models import Fasta, annotation, fasta, op
+VIEWS = ("every", "named", "outside"); GROUPS = [("1", "1 universal single-copy"), ("2", "2 large families"), ("3", "3 other with relatives"), ("123", "1-3 host genes"), ("4", "4 unclear"), ("1234", "1-4 all but transposon genes"), ("5", "5 transposon genes")]
+p = argparse.ArgumentParser(); p.add_argument("groups"); p.add_argument("out"); p.add_argument("masks", nargs="+"); p.add_argument("--tandem"); p.add_argument("--common", action="store_true"); p.add_argument("--genes"); p.add_argument("--genome"); p.add_argument("--boot", type=int, default=2000); p.add_argument("--role", choices=("sealed", "open", "control", "seen"))
+a = p.parse_args(); key = os.path.basename(a.groups).split(".")[0]
+known = {l.split("\t")[0]: l.split("\t")[1] for l in open(os.path.dirname(os.path.abspath(__file__)) + "/genomes.tsv") if l[0] != "#"}; role = a.role or known.get(key)
+if not role: sys.exit(f"{key} is not in genomes.tsv: give --role")
+if a.role and known.get(key, a.role) != a.role: sys.exit(f"{key} is {known[key]} in genomes.tsv, not {a.role}")
+MAIN = {"1234": "main", "123": "beside"} if role == "control" else {"123": "main", "1234": "beside"}
+def mark(k, v): return MAIN.get(k, "-") if VIEWS[v] == "outside" else "-"
+os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 for x in ("genes", "summary", "pairs"):
     if os.path.exists(f"{a.out}.{x}.tsv"): sys.exit(f"{a.out}.{x}.tsv is there already")
 gene = collections.OrderedDict(); ex = collections.defaultdict(list)
@@ -38,12 +52,18 @@ E = [(q, b, e, i) for q in ex for b, e, i in ex[q]]; at = collections.defaultdic
 for j, (q, b, e, i) in enumerate(E): at[q].append(j)
 gi = np.array([x[3] for x in E]); el = np.array([x[2] - x[1] for x in E]); out_el = el.copy()     # exon lengths, and outside tandem repeats
 H = np.full((len(M), 3, len(E)), -1, np.int64); seqs = []
+g = a.genome or f"{os.environ.get('W', '.')}/genomes/{key}/{key}.fa"; letters = {}                 # checksum of the coding letters of each sequence
+if a.genome or os.path.exists(g):
+    g = Fasta(g)
+    for q in at: letters[q] = zlib.crc32("".join(g.get(q, *E[j][1:3]) for j in at[q]).encode()) if q in g else None
 for m, (name, fa, ann) in enumerate(M):
     R, whole = (annotation(ann), annotation(ann, True)) if ann else (None, None); unknown = seen = lower = hid = told = 0; have = set()
     for q, s in fasta(fa):
         if q not in at: continue
         have.add(q); x = np.frombuffer(s, np.uint8); T = np.zeros(len(x), bool); S = None
         if max(E[j][2] for j in at[q]) > len(x): sys.exit(f"{name}: {q} is shorter than its genes: another genome?")
+        c = zlib.crc32(b"".join(s[E[j][1]:E[j][2]] for j in at[q]).upper())
+        if letters.setdefault(q, c) != c: sys.exit(f"{name}: the coding sequence of {q} is not that of the genome or of the masks before it: another assembly or strand, or N for lower case?")
         lower += int((x >= 97).sum())
         for b, e in tan.get(q, ()): T[b:e] = True
         if R is not None:
@@ -77,8 +97,8 @@ def boot(k, cols):
     for i in range(0, a.boot, 100): w = rng.multinomial(len(f), np.full(len(f), 1 / len(f)), min(100, a.boot - i)); B[i:i + 100] = w @ X
     return X.sum(0), B, len(f)
 def ci(x): return np.nanpercentile(x, [2.5, 97.5])
-S = [["group", "view", "mask", "genes", "families", "coding_bases", "hidden_bases", "hidden_pct", "lo", "hi", "genes_half", "half_pct", "half_lo", "half_hi", "genes_80", "exons", "exons_half"]]
-P = [["group", "view", "mask_a", "mask_b", "genes", "families", "hidden_pct_a_minus_b", "lo", "hi", "half_pct_a_minus_b", "half_lo", "half_hi", "half_only_a", "half_only_b", "more_hidden_in_a", "more_hidden_in_b"]]
+S = [["genome", "role", "main", "group", "view", "mask", "genes", "families", "coding_bases", "all_pct", "hidden_bases", "hidden_pct", "lo", "hi", "genes_half", "half_pct", "half_lo", "half_hi", "genes_80", "exons", "exons_half"]]
+P = [["genome", "role", "main", "group", "view", "mask_a", "mask_b", "genes", "families", "hidden_pct_a_minus_b", "lo", "hi", "half_pct_a_minus_b", "half_lo", "half_hi", "half_only_a", "half_only_b", "more_hidden_in_a", "more_hidden_in_b"]]
 with np.errstate(all="ignore"):
     for k, title in GROUPS:
         s = sel(k)
@@ -89,15 +109,16 @@ with np.errstate(all="ignore"):
             cols = [n, on.astype(float)] + [x for m in ok for x in (HG[m, v], half[m].astype(float))]; t, B, nf = boot(k, cols)       # one set of resamples for all masks: paired
             for j, m in enumerate(ok):
                 h, g = 2 + 2 * j, 3 + 2 * j; c, d = ci(100 * B[:, h] / B[:, 0]), ci(100 * B[:, g] / B[:, 1])
-                S.append([title, VIEWS[v], M[m][0], int(s.sum()), nf, int(t[0]), int(t[h]), f"{100 * t[h] / t[0]:.4f}", f"{c[0]:.4f}", f"{c[1]:.4f}", int(t[g]), f"{100 * t[g] / t[1]:.3f}", f"{d[0]:.3f}", f"{d[1]:.3f}", int(((HG[m, v] >= .8 * n) & (n > 0) & s).sum()), int(ne[s].sum()), int(HE[m, v][s].sum())])
+                S.append([key, role, mark(k, v), title, VIEWS[v], M[m][0], int(s.sum()), nf, int(t[0]), f"{100 * t[0] / n.sum():.2f}", int(t[h]), f"{100 * t[h] / t[0]:.4f}", f"{c[0]:.4f}", f"{c[1]:.4f}", int(t[g]), f"{100 * t[g] / t[1]:.3f}", f"{d[0]:.3f}", f"{d[1]:.3f}", int(((HG[m, v] >= .8 * n) & (n > 0) & s).sum()), int(ne[s].sum()), int(HE[m, v][s].sum())])
             for (i, m), (j, w) in itertools.combinations(enumerate(ok), 2):
                 x = 100 * (B[:, 2 + 2 * i] - B[:, 2 + 2 * j]) / B[:, 0]; y = 100 * (B[:, 3 + 2 * i] - B[:, 3 + 2 * j]) / B[:, 1]; c, d = ci(x), ci(y); D = (HG[m, v] - HG[w, v])[s]
-                P.append([title, VIEWS[v], M[m][0], M[w][0], int(s.sum()), nf, f"{100 * (t[2 + 2 * i] - t[2 + 2 * j]) / t[0]:.4f}", f"{c[0]:.4f}", f"{c[1]:.4f}", f"{100 * (t[3 + 2 * i] - t[3 + 2 * j]) / t[1]:.3f}", f"{d[0]:.3f}", f"{d[1]:.3f}", int((half[m] & ~half[w] & s).sum()), int((half[w] & ~half[m] & s).sum()), int((D > 0).sum()), int((D < 0).sum())])
+                P.append([key, role, mark(k, v), title, VIEWS[v], M[m][0], M[w][0], int(s.sum()), nf, f"{100 * (t[2 + 2 * i] - t[2 + 2 * j]) / t[0]:.4f}", f"{c[0]:.4f}", f"{c[1]:.4f}", f"{100 * (t[3 + 2 * i] - t[3 + 2 * j]) / t[1]:.3f}", f"{d[0]:.3f}", f"{d[1]:.3f}", int((half[m] & ~half[w] & s).sum()), int((half[w] & ~half[m] & s).sum()), int((D > 0).sum()), int((D < 0).sum())])
 with open(a.out + ".genes.tsv.part", "w") as o:
     print("gene", "group", "family", "coding_bases", "outside_tandem", *(f"{m[0]}:{VIEWS[v]}" for m in M for v in range(3)), sep="\t", file=o)
     for i in np.flatnonzero(on): print(names[i], grp[i], fam[i], int(L[i]), int(LO[i]), *("-" if np.isnan(HG[m, v, i]) else int(HG[m, v, i]) for m in range(len(M)) for v in range(3)), sep="\t", file=o)
 for x, T in (("summary", S), ("pairs", P)):
     with open(f"{a.out}.{x}.tsv.part", "w") as o: o.writelines("\t".join(map(str, r)) + "\n" for r in T)
     w = [max(len(str(r[i])) for r in T) for i in range(len(T[0]))]; print()
-    for r in T: print("  ".join(str(c).ljust(w[i]) if i < 4 else str(c).rjust(w[i]) for i, c in enumerate(r)))
+    for r in T: print("  ".join(str(c).ljust(w[i]) if i < 6 else str(c).rjust(w[i]) for i, c in enumerate(r)))
+u4, u = int(L[grp == "4"].sum()), int(L.sum()); print(f"\n{key} ({role}): group 4 holds {u4} of {u} coding bases, {100 * u4 / u:.1f} %" + ("" if a.tandem else "; no main row without --tandem"))
 for x in ("genes", "summary", "pairs"): os.replace(f"{a.out}.{x}.tsv.part", f"{a.out}.{x}.tsv")
