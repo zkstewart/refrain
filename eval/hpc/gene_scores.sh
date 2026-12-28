@@ -14,6 +14,8 @@ for x in groups.bed genes.tsv tandem.bed; do [ -e "$D/$N.$x" ] || { echo "no $D/
 note "$N: $(($(wc -l < "$A") - 1)) arms"; mapfile -t L < <(awk -F'\t' 'NR > 1 {print $1}' "$A"); mapfile -t H < <(awk -F'\t' 'NR > 1 {print $1 "=" $5 "," $3}' "$A")
 if [ -s "$O.hidden.summary.tsv" ]; then same_arms mask "$O.hidden.summary.tsv" "${L[@]}"; else $P/hidden_genes.py "$D/$N.groups.bed" "$O.hidden" "${H[@]}" --tandem "$D/$N.tandem.bed" --genes "$D/$N.genes.tsv" > "$O.hidden.log" || { tail -3 "$O.hidden.log" >&2; exit 1; }; fi
 [ "${PREDICT:-}" != no ] || { note "finished, without gene prediction"; exit 0; }
+[ "$(awk -F'\t' -v k="$N" '$1 == k {print $6}' "$W/code/gene_sets.tsv")" != - ] || { note "finished, without gene prediction: AUGUSTUS has no parameters near $N"; exit 0; }
+[ -s "$D/predict/none.gtf" ] || { echo "no $D/predict/none.gtf: predict.sh $N none comes first (PREDICT=no: hidden genes only)" >&2; exit 1; }
 [ -s "$W/scores/$N.unmasked.qualifies.tsv" ] || $P/score_genes.py "$N" "$W/scores/$N.unmasked" --qualify --threads "$T"
 [ "$(awk -F'\t' 'NR == 1 {for (i = 1; i <= NF; i++) if ($i == "qualifies") k = i} NR == 2 {print $k}' "$W/scores/$N.unmasked.qualifies.tsv")" = yes ] || { note "$N does not qualify for gene prediction"; exit 0; }
 declare -A Q; Q[none]=$(md5sum < "$W/genomes/$N/$N.fa" | cut -c1-32); while IFS=$'\t' read -r n _ _ _ m _; do Q[$n]=$(md5sum < "$m" | cut -c1-32); done < <(tail -n +2 "$A")
