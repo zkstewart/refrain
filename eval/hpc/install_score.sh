@@ -4,7 +4,8 @@ set -euo pipefail
 T=$1; . "$W/code/env.sh"; cd "$W/tools"; B=$W/tools/mamba/envs/score/bin
 get() { # URL SHA256 FILE
   [ -s "$3" ] || { mkdir -p "$(dirname "$3")"; curl -sSfL --retry 3 -A genome-benchmark -o "$3.part" "$1"; echo "$2  $3.part" | sha256sum -c - || { echo "$1 has changed" >&2; exit 1; }; mv "$3.part" "$3"; }; }
-[ -x "$B/diamond" ] || micromamba install -y -q -n score --override-channels -c conda-forge -c bioconda --freeze-installed diamond=2.2.8
+# in an environment of its own: score stays as it is for the jobs that use it, and its libraries need not fit
+[ -x "$B/diamond" ] || { [ -x mamba/envs/diamond/bin/diamond ] || { rm -rf mamba/envs/diamond; micromamba create -y -q -n diamond --override-channels -c conda-forge -c bioconda diamond=2.2.8; }; ln -s ../../diamond/bin/diamond "$B/diamond"; }
 [ -x "$B/trf" ] || ln -s ../../tetools/bin/trf "$B/trf"
 # script of the RepeatModeler2 paper: no licence is given, so it is fetched, not copied into the repository
 get https://raw.githubusercontent.com/jmf422/TE_annotation/4e58b9c453676cfa167ec994a67baf5e2fd1884a/get_family_summary_paper.sh 6af497c3690ff2ae438fa6ff497b65ab64bc891e86cfea893f60cdd14723e629 rm2paper/get_family_summary_paper.sh
