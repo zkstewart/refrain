@@ -51,7 +51,7 @@ def search(q, t, tmp, extra=()):
     o = run(f"{tmp}/{os.path.basename(t)}.m8", "mmseqs", "easy-search", q, t, "{out}", tmp + "/mm", "-e", "1e-5", "-s", "5.7", "--max-seqs", 300, "--split-memory-limit", os.environ.get("MEM", "100G"), "--threads", a.threads, "-v", 1, "--format-output", "query,target,pident,bits,qcov,tcov", *extra)
     for l in open(o): w = l.rstrip("\n").split("\t"); yield int(w[0]), w[1], float(w[2]), float(w[3]), float(w[4]), float(w[5])
 TENAME = re.compile(r"transposon|transposable element(?!-derived)|transposase|retrovir\w*-related|retrotranspos|retroelement|mobile element|gag-?(pro-?)?pol|pol polyprotein|gag polyprotein|endogenous retrovirus|^copia protein|LINE-1 reverse|ORF2 protein-like", re.I)
-TAMED = re.compile(r"-derived|gag-like|homolog", re.I)
+TAMED = re.compile(r"[- ]derived|gag-like|homolog|silencing factor", re.I)
 
 fa = Fasta(gfa); G, n, log = genes(gff, fa); print(K, dict(n), flush=True); sound = check(G, fa)
 if log:

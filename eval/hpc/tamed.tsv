@@ -1,6 +1,6 @@
 # Host genes that descend from transposons or viruses, from the literature, fixed before any result: clade (partition of OrthoDB in gene_sets.tsv, or
 # "all"), names (regular expression over the whole symbol or locus name, case ignored). They have transposon domains, but belong to the host.
-Vertebrata	CENPB|TIGD\d+|JRKL?|POGK|POGZ|SETMAR|HARBI1|NAIF1|MSANTD2|PGBD[1-5]|THAP9|THAP12|DNAPTP4
+Vertebrata	CENPB|TIGD\d+|JRKL?|POGK|POGZ|SETMAR|HARBI1|NAIF1|MSANTD2|PGBD[1-5]|THAP9|THAP12|DNAPTP4|L1TD1
 Vertebrata	RAG[12]|TERT|PIF1|RNASEH1|APEX[12]|CBX\d|CDYL?2?|MPHOSPH8
 Vertebrata	ZBED\d\w*|SCAND\d|EPM2AIP1|FAM200[ABC]|GTF2IRD2B?|ZNF862|ZNF618|ZMYM\d|KIAA1586|CHAMP1|KRBA2|KRBD2|C5orf54|HMGXB4
 Vertebrata	PEG10|RTL\d+\w*|LDOC1L?|ARC|MOAP1|PNMA\d+\w*|ZCCHC\d+|CCDC8|BOP1?|NYNRIN|GIN1|ASPRV1|SASPASE|CXX1\w*|FAM127[ABC]
