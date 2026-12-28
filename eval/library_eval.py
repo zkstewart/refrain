@@ -8,7 +8,7 @@ For each curated family, using blastn of the prediction against the curated libr
 Follows the RepeatModeler2 definitions (nucleotide identity ignores gaps). Also reports the
 share of predicted families with any curated counterpart and how redundant the prediction is.
 """
-import argparse, collections, os, subprocess, tempfile
+import argparse, collections, concurrent.futures, os, subprocess, tempfile
 import numpy as np
 
 
@@ -24,17 +24,27 @@ def fasta(p, skip):
     return {k: "".join(v) for k, v in L.items()}
 
 
-def split_ltr(path, P):
-    """Store LTR elements as LTR and internal part, as curated libraries usually do."""
-    for l in open(path):
-        if l[0] != ">" or " parts=" not in l: continue
-        n = l[1:].split()[0]
-        if n not in P: continue
-        q = dict(x.split(":") for x in l.rsplit(" parts=", 1)[1].split()[0].split(","))
-        if "Ltr5" in q and "Internal" in q:
-            s = P.pop(n)
-            for k in ("Ltr5", "Internal"): b, e = map(int, q[k].split("-")); P[f"{n}_{k}"] = s[b - 1:e]
-    return P
+def split_ltr(L, threads):
+    """Store LTR elements as LTR and internal part, as curated libraries usually do. Every library is treated
+    alike: only the sequence decides, not what its maker writes about it."""
+    def ltr(n):
+        s = L[n]
+        if len(s) < 500: return n, None
+        with tempfile.NamedTemporaryFile("w", suffix=".fa") as f:
+            f.write(f">a\n{s}\n"); f.flush()
+            r = subprocess.run(["blastn", "-task", "blastn", "-subject", f.name, "-query", f.name, "-evalue", "1e-10", "-dust", "no", "-strand", "plus", "-outfmt", "6 qstart qend sstart send pident"],
+                               check=True, capture_output=True, text=True).stdout
+        best = None
+        for l in r.splitlines():
+            b, e, x, y, i = l.split("\t"); b, e, x, y = int(b) - 1, int(e), int(x) - 1, int(y)
+            if b <= 20 and y >= len(s) - 20 and e - b >= 80 and x - e >= 100 and float(i) >= 75 and (best is None or e > best[0]): best = (e, x)
+        return n, best
+    with concurrent.futures.ThreadPoolExecutor(threads) as ex: found = dict(ex.map(ltr, L))
+    out = {}
+    for n, s in L.items():
+        if found[n]: e, x = found[n]; c = "#" + n.split("#", 1)[1] if "#" in n else ""; out[n.split("#")[0] + "_LTR" + c], out[n.split("#")[0] + "_I" + c] = s[:e], s[e:x]
+        else: out[n] = s
+    return out
 
 
 def merge(iv):
@@ -49,10 +59,10 @@ def main():
     p.add_argument("--curated", required=True); p.add_argument("--pred", required=True)
     p.add_argument("--skip", default="simple_repeat,low_complexity,satellite,rrna,trna,centro", help="top-level classes to ignore")
     p.add_argument("--threads", default="8"); p.add_argument("--by-class", action="store_true")
-    p.add_argument("--whole", action="store_true", help="the curated library holds whole LTR elements: do not split predicted ones")
+    p.add_argument("--whole", action="store_true", help="do not take LTR elements apart into LTR and internal part")
     a = p.parse_args(); sk = a.skip.split(",")
     C, P = fasta(a.curated, sk), fasta(a.pred, sk)
-    if not a.whole: P = split_ltr(a.pred, P)
+    if not a.whole: C, P = split_ltr(C, int(a.threads)), split_ltr(P, int(a.threads))
     with tempfile.TemporaryDirectory() as d:
         cn, pn = list(C), list(P)
         for f, S, N in (("c", C, cn), ("p", P, pn)):
