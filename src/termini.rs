@@ -827,7 +827,9 @@ fn examine_at(f: &Finder, fam: &Family, mask: &Mask, repair: bool, depth: usize,
         let mut note = vec![];
         // most LTRs extend TG..CA to an inverted repeat of 3 to 8 bases
         let mut z = v + tg + place0 + tir.min(6.0);
-        if let Some((_, l)) = tdr { z += 10.0; note.push(format!("terminal direct repeat {l}")); } else { note.push("solo LTR".into()); }
+        // two copies of a common element side by side, or a tandem repeat, show the same pair; but only
+        // what was inserted as one piece has one duplication around both
+        if let Some((_, l)) = tdr { if k > 0 { z += 10.0; note.push(format!("terminal direct repeat {l}")); } } else { note.push("solo LTR".into()); }
         if s.len() < 80 { z -= 4.0; }
         keep(&mut hyps, Hyp { class: "LTR/Unknown", s: z + apart, dl, dr, k, tsd: v, flip: false, tir: 0.0, notes: note, var: false });
     } }
@@ -1340,6 +1342,23 @@ mod tests {
         let t = run(&g, &full, false);
         assert_eq!(t.class.as_deref(), Some("LTR/Unknown"));
         assert!(t.ev.ltr_len.abs_diff(208) < 4 && t.parts.len() == 3, "{t:?}");
+    }
+
+    #[test]
+    fn two_copies_in_a_row_are_no_ltr_element() {
+        let mut r = Rng(15);
+        // pairs of a common element at one distance; by chance it begins and ends with bases of an LTR
+        let (e, gap) = ([encode(b"TGCA"), r.seq(260), encode(b"TGCA")].concat(), r.seq(90));
+        let old = [encode(b"TGCA"), r.mutate(&e[4..264], 0.1, 0.0), encode(b"TGCA")].concat();
+        let pair = [&e[..], &gap, &old].concat();
+        let mut s = r.seq(1000);
+        for i in 0..60 {
+            s.extend(r.mutate(if i % 2 == 0 { &pair } else { &e }, 0.05, 0.003));
+            let l = 500 + r.below(300); s.extend(r.seq(l));
+        }
+        let t = run(&Genome::from_seqs(&[("t".into(), s)]), &pair, false);
+        assert!(direct_repeat(&pair, &Scoring::new(0.18, 0.5)).is_some());
+        assert_eq!((t.class.as_deref(), t.ev.ltr_len), (None, 0), "{t:?}");
     }
 
     #[test]
