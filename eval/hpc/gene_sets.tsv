@@ -1,0 +1,30 @@
+# What gene_groups.py and predict.sh need to know of each genome of genomes.tsv. family: its relatives are kept in the protein set in any case.
+# without: genera whose proteins may not testify (its own, under all names in use). partition: part of OrthoDB 12 as cut by the authors of BRAKER.
+# busco: set of universal single-copy genes. augustus: parameters shipped with AUGUSTUS 3.5.0, with how near they are: own species, genus, family
+# or order; "-" where nothing related is shipped. genes: gene file, if genomes.tsv names none (brought to $W/genomes/KEY/genes.gz).
+key	family	without	partition	busco	augustus	nearness	genes
+yeast	Saccharomycetaceae	Saccharomyces	Fungi	saccharomycetes_odb12	saccharomyces_cerevisiae_S288C	species	-
+plasmodium	Plasmodiidae	Plasmodium	Alveolata	aconoidasida_odb12	pfalciparum	species	-
+zymoseptoria	Mycosphaerellaceae	Zymoseptoria;Mycosphaerella	Fungi	dothideomycetes_odb12	-	-	-
+puccinia	Pucciniaceae	Puccinia	Fungi	basidiomycota_odb12	-	-	-
+briggsae	Rhabditidae	Caenorhabditis	Metazoa	nematoda_odb12	caenorhabditis	genus	-
+medicago	Fabaceae	Medicago	Viridiplantae	fabales_odb12	-	-	-
+oyster	Ostreidae	Magallana;Crassostrea	Metazoa	mollusca_odb12	Argopecten_irradians	class	-
+hydra	Hydridae	Hydra	Metazoa	cnidaria_odb12	Hydra_vulgaris	species	-
+medaka	Adrianichthyidae	Oryzias	Vertebrata	actinopterygii_odb12	Xiphophorus_maculatus	order	-
+zebrafish	Danionidae	Danio	Vertebrata	actinopterygii_odb12	zebrafish	species	-
+xenopus	Pipidae	Xenopus;Silurana	Vertebrata	tetrapoda_odb12	Xenopus_tropicalis	species	-
+aedes	Culicidae	Aedes;Stegomyia	Arthropoda	diptera_odb12	aedes	species	-
+maize	Poaceae	Zea	Viridiplantae	poales_odb12	maize5	species	-
+mouse	Muridae	Mus	Vertebrata	mammalia_odb12	human	class	-
+blumeria	Erysiphaceae	Blumeria	Fungi	leotiomycetes_odb12	-	-	-
+coluzzii	Culicidae	Anopheles	Arthropoda	diptera_odb12	Anopheles_gambiae	genus	-
+nematostella	Edwardsiidae	Nematostella	Metazoa	cnidaria_odb12	nematostella_vectensis	species	-
+sorghum	Poaceae	Sorghum	Viridiplantae	poales_odb12	maize5	family	-
+chicken	Phasianidae	Gallus	Vertebrata	aves_odb12	chicken	species	-
+fly	Drosophilidae	Drosophila;Sophophora	Arthropoda	diptera_odb12	fly	species	upload:dm6.ncbiRefSeq.gtf.gz
+worm	Rhabditidae	Caenorhabditis	Metazoa	nematoda_odb12	caenorhabditis	species	upload:ce11.ncbiRefSeq.gtf.gz
+arabidopsis	Brassicaceae	Arabidopsis	Viridiplantae	brassicales_odb12	arabidopsis	species	upload:tair.gff3.gz
+rice	Poaceae	Oryza	Viridiplantae	poales_odb12	rice	species	upload:MSU7_all.gff3.gz
+citrus	Rutaceae	Citrus;Poncirus;Fortunella	Viridiplantae	eudicotyledons_odb12	-	-	upload:14Q044.hap1.gff3.gz
+human	Hominidae	Homo	Vertebrata	mammalia_odb12	human	species	upload:hs1.ncbiRefSeq.gtf.gz
