@@ -87,10 +87,10 @@ def host_exons(path):
 
 def matched(rng, V, L, n):
     """n windows with lengths drawn from L in items (start, end, family) drawn by their bases, at most three per family"""
-    V = sorted(V); s = np.array([b - a for a, b, _ in V], float); o = np.argsort(s, kind="stable"); c = np.cumsum(s[o]); out, seen = [], collections.Counter()
+    V = sorted(V); s = np.array([b - a for a, b, _ in V], float); o = np.argsort(s, kind="stable"); so = s[o]; c = np.cumsum(so); out, seen = [], collections.Counter()
     for _ in range(60 * n):
         if len(out) == n or not V: break
-        w = int(L[rng.integers(len(L))]); i = int(np.searchsorted(s[o], w)); lo = c[i - 1] if i else 0
+        w = int(L[rng.integers(len(L))]); i = int(np.searchsorted(so, w)); lo = c[i - 1] if i else 0
         if i >= len(V): continue
         j = o[min(len(V) - 1, int(np.searchsorted(c, lo + rng.random() * (c[-1] - lo), "right")))]; v = V[j]
         if seen[v[2]] >= (PER if v[2] != "" else 1 << 30): continue

@@ -157,7 +157,7 @@ def use(k):
 def copies(i, L):
     """extents of the copies of model i on the model, pieces of one insertion joined"""
     a = R.a[OF[i]:OF[i + 1]]; o = np.lexsort((a["cb"], a["id"])); a = a[o]; new = np.r_[True, a["id"][1:] != a["id"][:-1]] if len(a) else np.zeros(0, bool); s = np.flatnonzero(new)
-    return (np.minimum.reduceat(a["cb"], s), np.minimum(np.maximum.reduceat(a["ce"], s), L)) if len(a) else (np.zeros(0, int), np.zeros(0, int))
+    return (np.clip(np.minimum.reduceat(a["cb"], s), 0, L), np.clip(np.maximum.reduceat(a["ce"], s), 0, L)) if len(a) else (np.zeros(0, int), np.zeros(0, int))
 
 
 def profile(i):
