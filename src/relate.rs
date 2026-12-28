@@ -89,6 +89,18 @@ pub fn transfer(models: &mut [Model], doubt: &[Vec<Iv>], gc: f64) -> usize {
     n
 }
 
+/// The class that a stretch of a consensus has as an element of its own, and the family that shows it:
+/// what families say that lie in it with most of their length. Longer relatives may only hold the same
+/// element.
+pub fn element(models: &[Model], stretch: &[Link]) -> Option<(Class, usize)> {
+    let v: Vec<&Link> = stretch.iter().filter(|x| x.cover >= 0.5 && x.cover_b >= 0.5 && witness(&models[x.b])).collect();
+    let mut votes: std::collections::BTreeMap<&str, i64> = Default::default();
+    for x in &v { *votes.entry(&models[x.b].class).or_default() += x.score as i64; }
+    let tot: i64 = votes.values().sum();
+    let (c, s) = votes.into_iter().max_by_key(|x| x.1)?;
+    (s * 10 >= tot * 7).then(|| (c.to_string(), v.iter().find(|x| models[x.b].class == c).unwrap().b))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
