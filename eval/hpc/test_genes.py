@@ -23,9 +23,9 @@ def genome():
         G.append((f"g{i}", "123453"[i % 6], q, d, ex))
     S = {q: "".join(s) for q, s in S.items()}; os.makedirs("grp", exist_ok=True); open("g.fa", "w").write("".join(f">{q}\n{s}\n" for q, s in S.items())); w = lambda *x, f: print(*x, sep="\t", file=f)
     with open("grp/yeast.genes.tsv", "w") as o, open("grp/yeast.groups.bed", "w") as bed, open("g.gff", "w") as gff:
-        w(*"gene group family sequence start end strand".split(), f=o)
+        w(*"gene group family sequence start end strand why".split(), f=o)
         for g, k, q, d, ex in G:
-            w(g, k, f"f{int(g[1:]) // 12}", q, ex[0][0], ex[-1][1], d, f=o); w(q, ".", "mRNA", ex[0][0] + 1, ex[-1][1], ".", d, ".", f"ID=t{g};Parent={g}", f=gff)
+            w(g, k, f"f{int(g[1:]) // 12}", q, ex[0][0], ex[-1][1], d, "-", f=o); w(q, ".", "mRNA", ex[0][0] + 1, ex[-1][1], ".", d, ".", f"ID=t{g};Parent={g}", f=gff)
             for a, b in ex: w(q, a, b, g, k, d, f=bed); w(q, ".", "CDS", a + 1, b, ".", d, 0, f"Parent=t{g}", f=gff)
     return S, G
 

@@ -9,7 +9,8 @@ Genes predicted on differently masked genomes, against the reference genes of gr
 Sensitivity is over the genes of groups 1 to 3. Precision is over the predictions that can be judged: those that share no coding base
 with a gene of group 4, whose models are doubtful, and none with one of group 5, unless they are right for a gene of groups 1 to 3.
 Two kinds of wrong genes are counted: "transposon", predictions outside groups 1 to 3 whose protein has a core domain of a transposon
-(profiles of gene_db.py) or that lie on a gene of group 5, and "other", which match no reference gene at all and may be real.
+(profiles of gene_db.py) or that lie on a gene of group 5, but not those on a gene that is in group 4 because it may be a tamed transposon;
+and "other", which match no reference gene at all and may be real.
 Transposons count as wrong in "precision_all" and "f1_all", which are the figures to compare masks by. Differences between two predictions
 are paired: gene sensitivity over reference genes, with 95 % bootstrap intervals over gene families, because a family is hidden together;
 and gene sensitivity, precision_all and f1_all over blocks of the genome, because a wrong gene has no family, and neighbours share their
@@ -22,8 +23,7 @@ exactly. Without hints, because the question is whether the borrowed parameters 
 parameters that do not, and what the mask does would then be measured on the hints. A genome that passes without them can be scored
 both ways; the figure with hints is printed beside it. OUT.qualifies.tsv keeps the answer.
 
-Writes OUT.scores.tsv, OUT.pairs.tsv, OUT.genes.tsv, and OUT.NAME.stats by gffcompare as a
-check, on the same genes with CDS taken for exons. --common: only the sequences that carry predictions in all files (partial runs)."""
+Writes OUT.scores.tsv, OUT.pairs.tsv, OUT.genes.tsv, and OUT.NAME.stats by gffcompare as a check, on the same genes with CDS taken for exons. --common: only the sequences that carry predictions in all files (partial runs)."""
 import argparse, collections, itertools, os, shutil, subprocess, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -38,6 +38,7 @@ if a.qualify is not None:
         if not l.startswith(f"# {K} none ") or " 0.00 % in lower case" not in l: sys.exit(f"{x}: not made by predict.sh from the unmasked genome: {l.strip()}")
 if not a.pred: sys.exit("no predictions")
 if os.path.exists(a.out + ".scores.tsv"): sys.exit(a.out + ".scores.tsv is there already")
+os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 fa = Fasta(a.genome or f"{W}/genomes/{K}/{K}.fa"); d = a.groups or f"{W}/genes/{K}"; hmm = a.hmm or f"{W}/genes/db/te.hmm"
 def chains(path):
     """{gene: (sequence, strand, {coding structure})}"""
@@ -61,14 +62,14 @@ for r in table:
 host = [g for g in G if g[1] in "123"]; print(f"{K}: {len(host)} genes of groups 1 to 3 on {len({g[3] for g in host})} sequences")
 if not host or any(not g[5] for g in G): sys.exit("genes of the table are not in the gene file")
 hc, hx, hb = collections.defaultdict(list), set(), {}                                                      # structures, exons, painted bases
-MARK = {"4": 4, "5": 8}
+MARK = {"4": 4, "5": 8}; TAMED = {r[h["gene"]] for r in table if r[h["group"]] == "4" and "why" in h and r[h["why"]] in ("transposon gene without a near copy", "resembles a tamed transposon")}
 def paint(A, q, s, c, v):
     if (q, s) not in A: A[q, s] = np.zeros(fa.len[q], np.uint8)
     for b, e in c: A[q, s][b:e] |= v
 B = {}
 for i, (g, k, f, q, s, cs) in enumerate(G):
     for c in cs:
-        paint(B, q, s, c, MARK.get(k, 1))
+        paint(B, q, s, c, MARK.get(k, 1) | 16 * (g in TAMED))
         if k in "123": hc[q, s, c].append(i); hx.update((q, s, *x) for x in c)
 size = max(1, min(10 ** 6, sum(fa.len[q] for q in {g[3] for g in G}) // 50)); block = {}                          # blocks of the genome
 def at(q, b, e): return block.setdefault((q, (b + (e - b) // 2) // size), len(block))
@@ -99,7 +100,7 @@ try:
                 x = Gene(); x.seq, x.strand, x.cds, x.phase = k[1], k[2], list(max(R[k], key=lambda c: (sum(e - b for b, e in c), c))), 0; o.write(f">{n}\n{x.protein(fa).rstrip('*').replace('*', 'X') or 'X'}\n")
         core = {ask[int(n)] for n in core_domains(tmp + "/p.fa", hmm, a.threads, tmp)} if ask else set()
         for k, cs in R.items():
-            hit, on = ok[k]; is_te = k in core or on & 8 and not on & 1
+            hit, on = ok[k]; is_te = k in core and not on & 16 or on & 8 and not on & 1
             if is_te: te += 1
             elif on == 0: other += 1; single += max(len(c) for c in cs) == 1
             to = home[hit - 1] if hit else at(k[1], min(c[0][0] for c in cs), max(c[-1][1] for c in cs))

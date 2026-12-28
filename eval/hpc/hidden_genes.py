@@ -31,6 +31,7 @@ if not role: sys.exit(f"{key} is not in genomes.tsv: give --role")
 if a.role and known.get(key, a.role) != a.role: sys.exit(f"{key} is {known[key]} in genomes.tsv, not {a.role}")
 MAIN = {"1234": "main", "123": "beside"} if role == "control" else {"123": "main", "1234": "beside"}
 def mark(k, v): return MAIN.get(k, "-") if VIEWS[v] == "outside" else "-"
+os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 for x in ("genes", "summary", "pairs"):
     if os.path.exists(f"{a.out}.{x}.tsv"): sys.exit(f"{a.out}.{x}.tsv is there already")
 gene = collections.OrderedDict(); ex = collections.defaultdict(list)
