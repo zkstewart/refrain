@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install_score.sh THREADS: what score.sh needs beside the environments tetools and score. Fixed versions, checked by checksum.
+# install_score.sh THREADS: what score.sh needs beside the environments tetools and score (install.sh). Fixed versions, checked by checksum.
 set -euo pipefail
 T=$1; . "$W/code/env.sh"; cd "$W/tools"; B=$W/tools/mamba/envs/score/bin
 get() { # URL SHA256 FILE
