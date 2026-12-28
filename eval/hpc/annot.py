@@ -62,6 +62,7 @@ def library(p):
         a, _, c = n.partition("#")
         if a in L: raise SystemExit(f"{p}: {a} is there twice")
         L[a] = (c or "Unknown", re.sub("[^ACGT]", "N", s))
+    if not L: raise SystemExit(f"{p}: no sequence in it")
     return L
 
 
