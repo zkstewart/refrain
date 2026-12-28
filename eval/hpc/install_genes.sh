@@ -10,15 +10,15 @@ get() { # URL FILE MD5
   echo "$3  $2.part" | md5sum -c --quiet || { rm -f "$2.part"; echo "$1 is not the file it was" >&2; return 1; }; mv "$2.part" "$2"
 }
 # AUGUSTUS with the parameters of its species; TRF is not in "score"
-[ -x "$W/tools/mamba/envs/predict/bin/augustus" ] || micromamba create -y -q -n predict --override-channels -c conda-forge -c bioconda augustus=3.5.0 python=3.10
-[ -e "$W/tools/mamba/envs/score/bin/trf" ] || ln -s ../../tetools/bin/trf "$W/tools/mamba/envs/score/bin/trf"
+[ -x "$W/tools/mamba/envs/predict/bin/augustus" ] || { rm -rf "$W/tools/mamba/envs/predict"; micromamba create -y -q -n predict --override-channels -c conda-forge -c bioconda augustus=3.5.0 python=3.10; }
+[ -e "$W/tools/mamba/envs/score/bin/trf" ] || ln -sfn ../../tetools/bin/trf "$W/tools/mamba/envs/score/bin/trf"
 micromamba list -n predict > "$W/tools/predict.versions"; export PATH=$W/tools/mamba/envs/score/bin:$PATH
 for x in hmmsearch mmseqs miniprot gffcompare dustmasker trf; do command -v $x > /dev/null || { echo "$x is missing in the environment score" >&2; exit 1; }; done
 # transposon profiles of TEsorter 1.5.1; none of them is in refrain
 U=https://raw.githubusercontent.com/zhangrengang/TEsorter/6c14898a1a7a4b49e1adfd76c4d8f5f60f741f7a/TEsorter/database; f=()
 for x in REXdb_protein_database_viridiplantae_v4.0_plus_metazoa_v3.1:9b71ad920eda96e0e249de03790639b8 REXdb_v3_TIR:464be9fe70093713029913161053a1bd Kapitonov_et_al.GENE.LINE:2778f3582b4a80055ae71fceef34af42 \
   Yuan_and_Wessler.PNAS.TIR:537d4c4c4b896e86ea85bbe2447ccae3 GyDB2:5d13183869e976a0803a3b65ef14d587; do get "$U/${x%:*}.hmm" "src/${x%:*}.hmm" "${x#*:}"; f+=("src/${x%:*}.hmm"); done
-[ -s te.hmm ] || python3 -I "$W/code/gene_db.py" te te.hmm "${f[@]}"
+[ -s te.hmm ] && [ -s weak.hmm ] || python3 -I "$W/code/gene_db.py" te te.hmm "${f[@]}"
 # names of the tree of life, as of 1 December 2026
 if [ ! -s tax/rankedlineage.dmp ]; then
   mkdir -p tax; curl -sSfL --retry 5 -A genome-benchmark -o tax/t.zip https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump_archive/new_taxdump_2026-12-01.zip; echo "964289d9a54d9066d420ddae5f1e0536  tax/t.zip" | md5sum -c
