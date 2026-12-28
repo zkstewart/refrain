@@ -40,8 +40,9 @@ def pieces(k):
                 f = z[p + 1]
                 if f: out.append((i, st, p + lo, q + lo, int(f) - 1, bool(near[min(hi - lo, q + 10)] - near[q] or near[p] - near[max(0, p - 10)])))
     b, e = runs(~any_ & x); back = [(p + lo, q + lo) for p, q in zip(b.tolist(), e.tolist()) if q - p >= SHORT]
+    z = np.where(x & r, w, -1) + 1; d = np.flatnonzero(np.diff(np.r_[0, z, 0])); known = [(int(p) + lo, int(q) + lo, int(z[p]) - 1) for p, q in zip(d, d[1:]) if z[p] and q - p >= SHORT]
     t = {(i, a): [int((x & (D[a][0] >= 0)).sum()), int((x & r & (D[a][0] >= 0)).sum())] for i, pr in enumerate(PAIRS) for a in pr}
-    return out, back, t, int((x & r).sum())
+    return out, back, known, t, int((x & r).sum())
 
 
 def draw(rng, V, n):
@@ -103,13 +104,13 @@ def sample(z):
     KEEP = None if not z.seqs else merged([(G.at[n], G.at[n] + G.len[n]) for n in z.seqs.split(",")]); get = lambda x: Rows(x["annotation"], G, library(x["library"]) if x["library"] != "-" else None)
     R = get(A[z.reference]); P = {n: get(A[n]) for n in sorted({x for p in PAIRS for x in p})}
     from bases import CHUNK
-    S = collections.defaultdict(list); back = []; tot = collections.defaultdict(lambda: [0, 0]); ref = 0
+    S = collections.defaultdict(list); back, known = [], []; tot = collections.defaultdict(lambda: [0, 0]); ref = 0
     with multiprocessing.get_context("fork").Pool(int(z.threads)) as pool:
-        for out, b, t, r in pool.imap(pieces, range((G.total - 1) // CHUNK + 1)):
+        for out, b, kn, t, r in pool.imap(pieces, range((G.total - 1) // CHUNK + 1)):
             for i, st, p, q, f, edge in out:
                 while p < q:                                            # not across two sequences
                     e = min(q, G.bounds(p)[1]); S[i, st].append((int(p), int(e), f, edge)); p = e
-            back += [(int(p), int(q), "") for p, q in b if G.bounds(p) == G.bounds(q - 1)]; ref += r
+            back += [(int(p), int(q), "") for p, q in b if G.bounds(p) == G.bounds(q - 1)]; known += kn; ref += r
             for k, v in t.items(): tot[k][0] += v[0]; tot[k][1] += v[1]
     rng = np.random.default_rng(z.seed); K, info = [], []
     for (i, st), V in sorted(S.items()):
@@ -117,8 +118,8 @@ def sample(z):
         info.append(dict(pair=i, stratum=st, bp=n(V), long_bp=n(long), edge_bp=n([v for v in V if v[3]]), families=len({v[2] for v in V})))
         if long: K += [(i, st, *x) for x in draw(rng, long, z.n)]
     L = [x[3] - x[2] for x in K]
-    a = R.a; keep = ~a["simple"] & (a["e"] - a["b"] >= SHORT) & (R.group[a["cls"]] != GID["Satellite"]); inside = lambda b, e: KEEP is None or fill(KEEP, b, e).all()
-    C = {"known": [(int(b), int(e), int(f)) for b, e, f in zip(a["b"][keep], a["e"][keep], a["name"][keep]) if inside(b, b + 1)], "background": back, "host": [x for x in host_exons(z.genes) if inside(x[0], x[0] + 1)] if z.genes != "-" else []}
+    a = R.a; inside = lambda b: KEEP is None or fill(KEEP, b, b + 1).all(); row = {(b, e): i for b, e, i in known}
+    C = {"known": [(b, e, int(a["name"][i])) for b, e, i in known if G.bounds(b) == G.bounds(e - 1)], "background": back, "host": [x for x in host_exons(z.genes) if inside(x[0])] if z.genes != "-" else []}
     for k, v in C.items(): K += [(-1, k, *x) for x in matched(rng, v, L, z.n)]
     o = rng.permutation(len(K)); names = [(P[a].names, P[b].names) for a, b in PAIRS]
     with open(z.out + "/loci.tsv", "w") as l, open(z.out + "/key.tsv", "w") as k:
@@ -126,7 +127,7 @@ def sample(z):
         for m, x in enumerate(o):
             i, st, b, e, w, v = K[x]; q, p = G.where(b); print(f"L{m + 1:05d}", q, p, p + e - b, sep="\t", file=l); f = v[2]; dv = "-"
             if i >= 0: f = names[i][0][f] if st in ("only_" + PAIRS[i][0], "both") else names[i][1][f] if st != "missed" else R.names[f]
-            elif st == "known": j = np.flatnonzero((a["b"] == v[0]) & (a["e"] == v[1]) & (a["name"] == f))[0]; dv = f"{a['div'][j]:.1f}"; f = R.names[f]
+            elif st == "known": j = row[v[0], v[1]]; dv = f"{a['div'][j]:.1f}"; f = R.names[f]
             print(f"L{m + 1:05d}", ",".join(PAIRS[i]) if i >= 0 else "control", st, f"{w:.1f}", v[1] - v[0], int(v[3]), f or "-", dv, sep="\t", file=k)
     json.dump(dict(pairs=PAIRS, strata=info, totals=[[i, n, *v] for (i, n), v in sorted(tot.items())], reference=ref, seed=z.seed, n=z.n), open(z.out + "/sample.json", "w"), indent=1)
     print(f"{len(K)} loci: " + ", ".join(f"{k[1]} {v}" for k, v in sorted(collections.Counter((x[0], x[1]) for x in K).items())))

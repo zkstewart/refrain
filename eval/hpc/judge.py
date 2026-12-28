@@ -11,11 +11,11 @@ with blastn, extends up to 24 copies in both directions until the resemblance en
   te, host     best transposon protein (EVIDENCE/te.hmm) in the locus or in what at least two copies share around it,
                best host protein (EVIDENCE/host.fa) in the locus; GENES (groups.bed of gene_groups.py without its groups 4 and 5,
                else GFF3 or GTF; '-' for none): share that is coding
-  tandem       array by Tandem Repeats Finder; or most copies have the same part of the locus again within 3 kb
+  tandem       array by Tandem Repeats Finder; or most copies have the same part of the locus three more times close by
 The rule, first match counts; fixed on rice and fly with known copies and known genes, before any sealed genome was judged:
   1 tandem array by Tandem Repeats Finder                                                              tandem
   2 transposon protein that fits better than any host protein, in the locus, or around it with an independent copy   repeat
-    (then: most copies next to one another                                                              tandem)
+    (then: most copies in arrays                                                                        tandem)
   3 host protein over 150 bp or half of the locus                                                      not
   4 coding by the gene annotation for half of its length, fewer than 8 independent copies, no tsd      not
   5 8 or more independent copies                                                                       repeat
@@ -193,19 +193,23 @@ if __name__ == "__main__":
         n, q, b, e = l.rstrip("\n").split("\t")
         if n != "id": X[n] = dict(b=G.at[q] + int(b), e=G.at[q] + int(e), hits=0, te="-", host="-", tb=0.0, hb=0.0, hn=0, inside=False)
     with open(out + "/loci.fa", "w") as o: o.writelines(f">{n}\n{G.text(d['b'], d['e'])}\n" for n, d in X.items())
+    # sequence rich in G and C (or A and T) resembles any other such sequence, most of all codons. What counts as a copy has to
+    # be 33 points above the identity of the locus with itself after shifts by whole codons, and at least 60 %.
+    for d in X.values():
+        c = CODE[np.asarray(G.seq[d["b"]:d["e"]])]; d["least"] = max(.6, .33 + float(np.mean([((c[k:] == c[:-k]) & (c[k:] < 4)).mean() for k in range(3, 61, 3)])))
     p = subprocess.Popen(["blastn", "-task", "blastn", "-query", out + "/loci.fa", "-db", db, "-word_size", "11", "-reward", "5", "-penalty", "-4", "-gapopen", "8", "-gapextend", "6", "-evalue", "1e-3",
-        "-dust", "yes", "-soft_masking", "true", "-max_target_seqs", "1000", "-max_hsps", "5", "-num_threads", T, "-mt_mode", "1", "-outfmt", "6 qseqid sseqid qstart qend sstart send bitscore"], stdout=subprocess.PIPE, text=True)
+        "-dust", "yes", "-soft_masking", "true", "-max_target_seqs", "1000", "-max_hsps", "5", "-num_threads", T, "-mt_mode", "1", "-outfmt", "6 qseqid sseqid qstart qend sstart send bitscore nident length"], stdout=subprocess.PIPE, text=True)
     H = collections.defaultdict(list)
     for l in p.stdout:
-        n, s, qs, qe, ss, se, bit = l.split("\t"); d = X[n]; w = d["e"] - d["b"]; qs, qe, s = int(qs) - 1, int(qe), int(s); mn = int(ss) > int(se); sb, se = sorted((int(ss), int(se))); sb += s - 1; se += s
-        if qe - qs >= max(50, .4 * w) and not (sb < d["e"] and se > d["b"]): H[n].append((-float(bit), sb, d["b"] + qs, d["b"] + qe, sb, se, mn))
+        n, s, qs, qe, ss, se, bit, idn, ln = l.split("\t"); d = X[n]; w = d["e"] - d["b"]; qs, qe, s = int(qs) - 1, int(qe), int(s); mn = int(ss) > int(se); sb, se = sorted((int(ss), int(se))); sb += s - 1; se += s
+        if qe - qs >= max(50, .4 * w) and int(idn) / int(ln) >= d["least"] and not (sb < d["e"] and se > d["b"]): H[n].append((-float(bit), sb, d["b"] + qs, d["b"] + qe, sb, se, mn))
     if p.wait(): raise SystemExit("blastn failed")
     B, cost = [[]], 0
     for n, d in X.items():
         h = sorted(H[n]); d["hits"] = len(h); z = sorted([(d["b"], False, d["b"], d["e"])] + [(x[1], x[-1], x[2], x[3]) for x in h])
-        # the same part of the locus again within 3 kb; pieces of one copy are other parts
-        same = lambda x, y: x is not y and y[1] == x[1] and abs(y[0] - x[0]) <= 3000 and min(x[3], y[3]) - max(x[2], y[2]) >= .5 * min(x[3] - x[2], y[3] - y[2])
-        side = sum(any(same(x, y) for y in z[max(0, i - 6):i + 7]) for i, x in enumerate(z)); d["beside"] = side / len(z) if len(z) > 3 else 0.0
+        # an array: the same part of the locus three more times close by; pieces of one copy are other parts
+        near = max(3000, 5 * (d["e"] - d["b"])); same = lambda x, y: x is not y and y[1] == x[1] and abs(y[0] - x[0]) <= near and min(x[3], y[3]) - max(x[2], y[2]) >= .5 * min(x[3] - x[2], y[3] - y[2])
+        d["beside"] = sum(sum(same(x, y) for y in z[max(0, i - 12):i + 13]) >= 3 for i, x in enumerate(z)) / len(z)
         if len(h) > COPIES: r = h[COPIES // 2:]; h = h[:COPIES // 2] + [r[int(i * len(r) / (COPIES // 2))] for i in range(COPIES // 2)]
         B[-1].append((n, d["b"], d["e"], [x[2:] for x in h])); cost += len(h) + 1
         if cost > 600: B.append([]); cost = 0
