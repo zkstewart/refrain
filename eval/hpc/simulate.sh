@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# simulate.sh STEP [ARG...]: simulated genomes with a known truth, made with other people's programs.
+#   install                 the programs, versions fixed, in $W/tools and $W/sim/src
+#   source KEY              fetch a source genome and measure what a simulated genome takes from it
+#   genome STYLE REP        one simulated genome: background, host genes, families, copies, insertion, truth, checks
+#   null STYLE REP          the same background and genes with no transposon at all, for false positives
+#   tegs STYLE REP          the same families planted by TEgenomeSimulator instead, as a check on the simulator
+#   novelty                 how far the families are from every published library, and whether their proteins are still
+#                           recognisable: the fairness check of measure 3
+#   all                     every genome of the table below
+# MB, GENS, THREADS, RECORDS and TRAIN_MB override the table, for trying things out on something smaller.
+# Genomes land in $W/genomes/KEY/KEY.fa with the truth beside them, so rm2.sh, mask.sh and the scoring need no change.
+# Nothing here reads any output of refrain or of RepeatModeler.
+set -euo pipefail
+. "$W/code/env.sh"
+S=$W/sim; C=$W/code; export TMPDIR=${TMPDIR:-$W/tmp}
+# style -> source genome, Mb of the simulated genome, percent of it in gene bodies, percent in whole and in fragmented
+# transposons at the start, mean age when no age distribution is measured, insertion/deletion rate of the later steps
+#        style    source  Mb   genes intact frag  ins,del        generations
+STYLES="compact  dpul    100  20    8      9     1e-9,5e-10     20000
+plant    sltu    200  12    25     22    1e-9,5e-10     20000
+mammal   btau    250  11    8      32    8e-10,4e-10    20000"
+# source genomes: species that no genome of the benchmark belongs to, so no library of the tested tools comes from them
+#      key   genome                                                        genes  proteins  repeats (RepeatMasker at NCBI, for the ages)
+SOURCE="dpul https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/021/134/715/GCF_021134715.1_ASM2113471v1/GCF_021134715.1_ASM2113471v1 - Daphnia pulex
+sltu https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/036/512/215/GCF_036512215.1_SLM_r2.1/GCF_036512215.1_SLM_r2.1 - Solanum lycopersicum
+btau https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/263/795/GCF_002263795.1_ARS-UCD1.2/GCF_002263795.1_ARS-UCD1.2 rm Bos taurus"
+PRINTE_REF=v1.0.4; TEGS_REF=v1.0.0; GARLIC_REF=0.3.1
+TRAIN_MB=${TRAIN_MB:-200}                       # how much of a source genome the background model is trained on
+style() { echo "$STYLES" | awk -v s="$1" '$1==s{print; f=1} END{if(!f) exit 1}'; }
+# a clean environment: the scripts must not see a python library of the benchmark's other environments
+sim() { env -i "HOME=$HOME" "TMPDIR=$TMPDIR" LANG=C LC_ALL=C "PATH=$S/env/bin:/usr/bin:/bin" "PYTHONPATH=${PP:-}" python3 -I "$@"; }
+
+install() {
+  mkdir -p "$S/src" "$S/dl" "$W/tools"; cd "$S"
+  [ -x "$W/tools/bin/micromamba" ] || { cd "$W/tools"; curl -sSfL https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba; cd "$S"; }
+  [ -d env ] || micromamba create -y -q -p "$S/env" --override-channels -c conda-forge -c bioconda \
+    python=3.11 biopython=1.85 numpy=2.2.6 pandas=2.2.3 scipy=1.15.2 matplotlib-base=3.10.3 seaborn-base=0.13.2 \
+    scikit-learn=1.6.1 pysam=0.23.3 pyyaml=6.0.2 iqtree=3.1.4 blast=2.17.0 trf=4.09.1 diamond=2.1.11 samtools=1.22 \
+    cxx-compiler=1.11.0 rust=1.88.0
+  micromamba list -p "$S/env" > env.versions
+  for x in "PrinTE https://github.com/cwb14/PrinTE $PRINTE_REF" "TEgenomeSimulator https://github.com/Plant-Food-Research-Open/TEgenomeSimulator $TEGS_REF" \
+           "rusted-garlic https://github.com/Dfam-consortium/rusted-garlic $GARLIC_REF"; do
+    set -- $x
+    [ -d "src/$1" ] || { git clone -q "$2" "src/$1.part"; git -C "src/$1.part" checkout -q "$3"; mv "src/$1.part" "src/$1"; }
+    echo -e "$1\t$3\t$(git -C "src/$1" rev-parse HEAD)" >> src/versions.tsv
+  done
+  sort -u src/versions.tsv -o src/versions.tsv
+  [ -x "$S/env/bin/rusted-garlic" ] || { cd src/rusted-garlic; CARGO_HOME=$S/cargo "$S/env/bin/cargo" build --release --locked -j 4; cp target/release/rusted-garlic "$S/env/bin/"; rm -rf target "$S/cargo"; cd "$S"; }
+  "$S/env/bin/python3" -m pip install -q --no-deps --no-build-isolation -e src/PrinTE
+  # the programs the simulation leans on, with their versions, for the record
+  { "$S/env/bin/iqtree" --version | head -1; "$S/env/bin/rusted-garlic" --help | head -1; "$S/env/bin/printe" --version;
+    "$S/env/bin/diamond" version; "$S/env/bin/blastn" -version | head -1; } > tools.versions 2>&1 || true
+  # Swiss-Prot tells host genes from transposon proteins; RepeatPeps comes with RepeatMasker
+  [ -s dl/uniprot_sprot.fasta.gz ] || { curl -sSfL -A genome-benchmark -o dl/uniprot_sprot.fasta.gz.part https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/uniprot_sprot.fasta.gz
+    curl -sSfL -A genome-benchmark -o dl/sprot.reldate.txt https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/reldate.txt
+    mv dl/uniprot_sprot.fasta.gz.part dl/uniprot_sprot.fasta.gz; }
+  cp "$(ls "$W"/tools/mamba/envs/tetools/share/RepeatMasker/Libraries/RepeatPeps.lib)" dl/RepeatPeps.lib
+  # Repbase holds the ancestors of the simulated families; it is uploaded, not fetched
+  [ -d dl/RepBase ] || { mkdir -p dl/RepBase; tar -xzf "$W/upload/RepBase31.11.fasta.tar.gz" -C dl/RepBase --strip-components=1; }
+  ls dl/RepBase/*.ref | wc -l; cat tools.versions; note "the simulation can run"
+}
+
+source_genome() {
+  local k=$1 u g p r
+  set -- $(echo "$SOURCE" | awk -v k="$k" '$1==k'); u=$2; r=$3
+  [ -n "${u:-}" ] || { echo "no source genome $k" >&2; exit 1; }
+  mkdir -p "$S/source/$k"; cd "$S/source/$k"
+  for f in genomic.fna.gz genomic.gff.gz protein.faa.gz; do [ -s "$f" ] || { curl -sSfL -A genome-benchmark --retry 3 -o "$f.part" "${u}_$f"; mv "$f.part" "$f"; }; done
+  [ "$r" != rm ] || [ -s rm.out.gz ] || { curl -sSfL -A genome-benchmark --retry 3 -o rm.out.gz.part "${u}_rm.out.gz"; mv rm.out.gz.part rm.out.gz; }
+  [ -s genes.tsv ] || sim "$C/sim_source.py" . genomic.fna.gz genomic.gff.gz protein.faa.gz "$S/dl/uniprot_sprot.fasta.gz" "$S/dl/RepBase" "$S/dl/RepeatPeps.lib" \
+      $([ -s rm.out.gz ] && echo rm.out.gz) --train "$TRAIN_MB" --threads "${THREADS:-4}" | tee source.log
+  [ -s model ] || "$S/env/bin/rusted-garlic" build --in_seq train.fa --model model.part --te_annot te.tsv --tandem_annot tandem.tsv --gene_annot bodies.tsv 2> build.log
+  [ -s model ] || mv model.part model
+  note "$k is ready"
+}
+
+background() {                                   # STYLE REP SOURCE MB SEED -> $S/bg/STYLE.rREP.fa
+  local st=$1 rep=$2 src=$3 mb=$4 seed=$5
+  mkdir -p "$S/bg"; local o=$S/bg/$st.r$rep
+  local n=$(( mb / 50 + 1 ))                      # several sequences, as a real assembly has; --seq_size is per sequence
+  [ -s "$o.fa" ] || { "$S/env/bin/rusted-garlic" emit --model "$S/source/$src/model" --out_seq "$o.fa.part" --seq_size "$(( mb * 1000000 / n ))" \
+      --num_seqs "$n" --sim_frac 1 --no_soft_mask --seed "$seed" 2> "$o.emit.log"
+    sed -i "s/^>artificial_sequence/>${st}_r${rep}_chr/" "$o.fa.part"; mv "$o.fa.part" "$o.fa"; }
+  grep -c '>' "$o.fa"
+}
+
+families() {                                     # STYLE REP -> $S/fam/STYLE.rREP.{fa,tsv} and the copies to plant
+  local st=$1 rep=$2 seed=$3 o=$S/fam/$st.r$rep
+  mkdir -p "$S/fam" "$S/lib"
+  [ -s "$o.tsv" ] || sim "$C/sim_families.py" "$st" "$rep" "$S/dl/RepBase" "$o" --threads "${THREADS:-4}" | tee "$o.log"
+  local l=$S/lib/$st.r$rep
+  [ -s "$l.printe.fa" ] || sim "$C/sim_lib.py" "$o.fa" "$o.tsv" "$st" "$l" --seed "$seed" --records "${RECORDS:-6000}" \
+      --threads "${THREADS:-4}" $([ -s "$S/source/$4/ages.tsv" ] && echo --ages "$S/source/$4/ages.tsv") | tee "$l.log"
+}
+
+genes() {                                        # background + host genes -> $S/gen/STYLE.rREP.fa and its BEDs
+  local st=$1 rep=$2 src=$3 share=$4 seed=$5 o=$S/gen/$st.r$rep
+  mkdir -p "$S/gen"
+  [ -s "$o.fa" ] || sim "$C/sim_genes.py" "$S/bg/$st.r$rep.fa" "$S/source/$src/genes.tsv" "$o" --share "$share" --seed "$seed" | tee "$o.genes.log"
+}
+
+finish() {                                       # KEY FASTA: where the benchmark looks for a genome
+  local key=$1 fa=$2 d=$W/genomes/$key
+  mkdir -p "$d"; cp "$fa" "$d/$key.fa.part"; mv "$d/$key.fa.part" "$d/$key.fa"
+  "$S/env/bin/samtools" faidx "$d/$key.fa"
+}
+
+one() {                                          # STYLE REP [null|tegs]
+  local st=$1 rep=$2 what=${3:-full}
+  set -- $(style "$st"); local src=$2 mb=${MB:-$3} share=$4 intact=$5 frag=$6 rate=$7 gens=${GENS:-$8}
+  local seed=$(( 1000 + 7 * rep + 100 * $(echo "$st" | cksum | cut -c1-3) ))
+  source_genome "$src" > /dev/null
+  background "$st" "$rep" "$src" "$mb" "$seed" > /dev/null
+  genes "$st" "$rep" "$src" "$share" "$seed"
+  local g=$S/gen/$st.r$rep key=sim_${st}_r$rep
+  if [ "$what" = null ]; then                    # the same sequence and genes, no transposon: every family found is false
+    key=sim_${st}_r${rep}_null; finish "$key" "$g.fa"
+    cp "$g.genes.bed" "$W/genomes/$key/t.genes.bed"; cp "$g.cds.bed" "$W/genomes/$key/t.cds.bed"; : > "$W/genomes/$key/t.truth.bed"
+    sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --real "$S/source/$src/train.fa" --self --exclude "$g.genes.bed" \
+        --threads "${THREADS:-4}" | tee "$W/genomes/$key/check.txt"
+    { echo -e "made\t$(date -I)\tno transposons"; echo -e "style\t$(style "$st")"; echo -e "seed\t$seed"; cat "$S/src/versions.tsv"; } > "$W/genomes/$key/source.tsv"
+    note "$key is ready (no transposons)"; return
+  fi
+  families "$st" "$rep" "$seed" "$src"
+  local l=$S/lib/$st.r$rep f=$S/fam/$st.r$rep r=$S/run/$st.r$rep
+  mkdir -p "$r"; cd "$r"
+  if [ "$what" = tegs ]; then                    # TEgenomeSimulator plants the same families: does the result depend on the simulator?
+    key=sim_${st}_r${rep}_tegs
+    [ -s "TEgenomeSimulator_${key}_result/${key}_repeat_annotation_out_final.gff" ] || \
+      PP=$S/src/TEgenomeSimulator sim -m TEgenomeSimulator.TEgenomeSimulator -M 1 -p "$key" -g "$g.fa" -r "$l.printe.fa" \
+        -m 1 -n 1 --maxidn 100 --minidn 100 --maxsd 1 --minsd 1 -i 0.3 -s "$seed" -o . > tegs.log 2>&1
+    local d=TEgenomeSimulator_${key}_result
+    finish "$key" "$d/${key}_genome_sequence_out_final.fasta"
+    sim "$C/sim_truth.py" "$d/${key}_repeat_annotation_out_final.gff" "$W/genomes/$key/$key.fa" "$f.fa" "$f.tsv" "$g" "$W/genomes/$key/t" \
+        --threads "${THREADS:-4}" --ages "$l.ages.tsv" | tee "$W/genomes/$key/truth.log"
+  else
+    # the copies are aged already (sim_lib.py), so the simulator is told to age nothing (-Mmax 0)
+    [ -s burnin.bed ] || sim -m printe.shared_ltr_inserter -genome "$g.fa" -TE "$l.printe.fa" -bed "$g.bed" \
+        -p_intact "$intact" -p_frag "$frag" -TE_ratio "$l.ratios.tsv" -Mmax 0 -TsTv 2.5 -seed "$seed" \
+        -output burnin -stat_out burnin.stat -pdf_out decay.pdf -m "${THREADS:-4}" > burnin.log 2>&1
+    grep -E "burn-in genome|INTACT:|FRAG  |Requested" burnin.log
+    [ -s burnin.ltr3.fasta ] || sim "$C/sim_ltr3.py" burnin.fasta burnin.bed "$l.printe.fa" burnin.ltr3.fasta
+    # the second phase nests elements in one another and in genes, cuts them, deletes them and leaves solo LTRs
+    [ -s "gen${gens}_final.bed" ] || env -i "HOME=$HOME" "TMPDIR=$TMPDIR" LANG=C LC_ALL=C "PATH=$S/env/bin:/usr/bin:/bin" \
+        printe -f burnin.ltr3.fasta -b burnin.bed -cl "$l.printe.fa" -r "$l.ratios.tsv" -F "$rate" -ge "$gens" -st "$(( gens / 2 ))" \
+        -m 1e-9 -TsTv 2.5 -sr 95 -t "${THREADS:-4}" --seed "$seed" --no_postproc > printe.log 2>&1
+    tail -3 printe.log; cat pipeline.report
+    finish "$key" "gen${gens}_final.fasta"
+    sim "$C/sim_truth.py" "gen${gens}_final.bed" "$W/genomes/$key/$key.fa" "$f.fa" "$f.tsv" "$g" "$W/genomes/$key/t" \
+        --threads "${THREADS:-4}" --ages "$l.ages.tsv" | tee "$W/genomes/$key/truth.log"
+  fi
+  cp "$f.tsv" "$W/genomes/$key/families.tsv"; cp "$l.copies.tsv" "$W/genomes/$key/copies.tsv"
+  sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --truth "$W/genomes/$key/t.truth.bed" \
+      $([ "$what" = tegs ] || echo --bed "$r/gen${gens}_final.bed") --real "$S/source/$src/train.fa" \
+      --threads "${THREADS:-4}" | tee "$W/genomes/$key/check.txt"
+  { echo -e "made\t$(date -I)\t$what"; echo -e "source\t$src\t$(sed -n 's/^sha256\t//p' "$S/source/$src/source.tsv" 2>/dev/null | head -1)";
+    echo -e "style\t$(style "$st")"; echo -e "seed\t$seed"; cat "$S/src/versions.tsv"; } > "$W/genomes/$key/source.tsv"
+  note "$key is ready"
+}
+
+novelty() {                                      # are the families new to both tools, and still recognisable as transposons?
+  local d=$S/novelty; mkdir -p "$d"; cd "$d"
+  if [ ! -s known.nin ]; then
+    : > known.fa
+    [ -s "$S/dl/Dfam-RepeatMasker.lib.gz" ] || curl -sSfL -A genome-benchmark -o "$S/dl/Dfam-RepeatMasker.lib.gz" https://www.dfam.org/releases/Dfam_4.0/families/Dfam-RepeatMasker.lib.gz
+    zcat "$S/dl/Dfam-RepeatMasker.lib.gz" | sed 's/ .*//' >> known.fa
+    for f in "$S"/dl/RepBase/*.ref; do case $f in *simple.ref) ;; *) tr '\t ' '__' < "$f" | sed '/^>/s/^>/>RB_/' >> known.fa ;; esac; done
+    [ ! -s "$W/upload/Citrus_repeatedSequences_library_v1.fasta" ] || cat "$W/upload/Citrus_repeatedSequences_library_v1.fasta" >> known.fa
+    awk '/^>/{print ">k" ++n; next} {print}' known.fa > k.fa
+    "$S/env/bin/makeblastdb" -in k.fa -dbtype nucl -out known > /dev/null; rm -f k.fa known.fa
+  fi
+  [ -s peps.dmnd ] || "$S/env/bin/diamond" makedb --in "$S/dl/RepeatPeps.lib" -d peps --quiet
+  for f in "$S"/fam/*.fa; do
+    local n=$(basename "$f" .fa)
+    "$S/env/bin/blastn" -task blastn -word_size 11 -query "$f" -db known -evalue 1e-5 -dust no -num_threads "${THREADS:-4}" \
+      -max_target_seqs 20 -outfmt "6 qseqid sseqid pident length" > "$n.nucleotide.tsv"
+    "$S/env/bin/diamond" blastx -q "$f" -d peps -p "${THREADS:-4}" --sensitive -e 1e-5 -k 1 --masking 0 --quiet \
+      -f 6 qseqid sseqid pident length > "$n.protein.tsv"
+    echo -e "$n\tfamilies $(grep -c '>' "$f")\tnucleotide match to a published library (>=80% over >=80 bp) $(awk '$3>=80&&$4>=80{print $1}' "$n.nucleotide.tsv" | sort -u | wc -l)\t(>=75%) $(awk '$3>=75&&$4>=80{print $1}' "$n.nucleotide.tsv" | sort -u | wc -l)\tprotein match in RepeatPeps $(cut -f1 "$n.protein.tsv" | sort -u | wc -l)\tmedian identity $(cut -f3 "$n.protein.tsv" | sort -n | awk '{a[NR]=$1} END{print (NR? a[int(NR/2)] : "-")}')"
+  done | tee novelty.tsv
+}
+
+case ${1:-} in
+  install) install ;;
+  source) shift; for k in "$@"; do source_genome "$k"; done ;;
+  genome) one "$2" "$3" full ;;
+  null) one "$2" "$3" null ;;
+  tegs) one "$2" "$3" tegs ;;
+  novelty) novelty ;;
+  all) while read -r st _; do for rep in 1 2; do one "$st" "$rep" full; done; one "$st" 1 null; done <<< "$STYLES"; novelty ;;
+  *) sed -n '2,12p' "$0"; exit 1 ;;
+esac
