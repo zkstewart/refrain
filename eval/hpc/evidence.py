@@ -13,7 +13,7 @@ import gzip, os, re, subprocess, sys
 D, O, T = sys.argv[1:4]; os.makedirs(O, exist_ok=True)
 FILES = ("REXdb_protein_database_viridiplantae_v4.0_plus_metazoa_v3.1.hmm", "GyDB2.hmm", "Yuan_and_Wessler.PNAS.TIR.hmm", "Kapitonov_et_al.GENE.LINE.hmm")
 KEEP = re.compile(r"(TPase|RT|INT|GAG|RNaseH|RH|YR|ENDO|ENV|POL|ATPase)(_|$)")
-WORDS = re.compile(r"transpos|retrotrans|retrovir|provirus|proviral|\bgag\b|\bpol\b|polyprotein|integrase|reverse transcript|copia|gypsy|\bLINE-?1|\bORF1p|\bERV|syncytin|mobile element|insertion element|helitron|jockey|\bTy[1-5]|^(putative )?uncharacterized|\bPIF[1-9]\b|long form homolog|\bMAIN\b|MAIN-LIKE|centromere (auto)?antigen B|centromere protein B", re.I)
+WORDS = re.compile(r"transpos|retrotrans|retrovir|provirus|proviral|\bgag\b|\bpol\b|polyprotein|integrase|reverse transcript|copia|gypsy|\bLINE-?1|\bORF1p|\bERV|syncytin|mobile element|insertion element|helitron|jockey|\bTy[1-5]|^(putative )?uncharacterized|\bPIF[1-9]\b|long form homolog|\bMAIN\b|MAIN-LIKE|MAINTENANCE OF MERISTEMS|centromere (auto)?antigen B|centromere protein B", re.I)
 if not os.path.exists(O + "/te.hmm"):
     n = k = 0
     with open(O + "/te.hmm.part", "w") as o, open(O + "/shared.hmm", "w") as sh:

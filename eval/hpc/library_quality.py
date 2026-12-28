@@ -15,7 +15,8 @@ ends         too far: at least 50 bp at an end that hardly any copy has (under a
              Not counted if another model takes over there (LTR and inner part kept apart) or for tandem units.
              A model that stops early can have the same cause as one split in two: 'continued' gives the number of ends where another model takes over.
 use          bases of the genome that each model explains, and how many models make 80 % of them
-Without an annotation only the first two and host are done. Best give RepeatMasker output for all libraries.
+Models under 11 bp (units of simple satellites) are counted, but cannot be compared by blastn. Without an annotation only the
+first two and host are done. Best give RepeatMasker output for all libraries.
 Writes quality.tsv (figures), models.tsv (one line per model), same_unit.tsv, contained.tsv, joined.tsv."""
 import argparse, collections, multiprocessing, os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
