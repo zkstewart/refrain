@@ -7,12 +7,12 @@ K=$1; T=$2; M=${3:-8}; . "$W/code/env.sh"; H=${CODE:-$W/code}; D=${DB:-$W/genes/
 [ ! -s "$O/hints.gff" ] || { echo "$O/hints.gff is there already"; exit 0; }
 mkdir -p "$O/hints.work"; cd "$O/hints.work"; note "$K: protein hints, $T threads"
 python3 -I - "$K" "$H/gene_sets.tsv" "$D" "$M" <<'PY'
-import collections, sys
+import re, sys
 k, sets, d, m = sys.argv[1:]; r = [l.rstrip("\n").split("\t") for l in open(sets) if l[0] != "#"]; c = {x[0]: dict(zip(r[0], x)) for x in r[1:]}[k]
 rel = f"{d}/{c['partition']}.fa"; T = [l.rstrip("\n").split("\t") for l in open(rel + ".tsv")]; no = set(c["without"].split(";"))    # species, genus, family, order, class
 T = [t for t in T if t[1] not in no]; L = {x[0]: x[1:] for x in (l.rstrip("\n").split("\t") for l in open(d + "/lineage.tsv"))}[k]      # family, order, class, phylum
 near = lambda t: 0 if t[2] == L[0] else 1 if t[3] == L[1] else 2 if t[4] == L[2] else 3
-take = sorted(range(len(T)), key=lambda i: (near(T[i]), i))[:int(m)]; want = {T[i][1] for i in take}
+take = sorted(range(len(T)), key=lambda i: (near(T[i]), i))[:int(m)]; want = {re.sub(r"[^A-Za-z0-9.\-]", "_", T[i][1]) for i in take}      # as gene_db.py writes names
 for i in take: print("proteins of", *T[i][:4], "nearness", near(T[i]))
 keep = False
 with open("p.fa", "w") as o:

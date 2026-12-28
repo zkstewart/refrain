@@ -21,8 +21,8 @@ for x in REXdb_protein_database_viridiplantae_v4.0_plus_metazoa_v3.1:9b71ad920ed
 [ -s te.hmm ] || python3 -I "$W/code/gene_db.py" te te.hmm "${f[@]}"
 # names of the tree of life, as of 1 December 2026
 if [ ! -s tax/rankedlineage.dmp ]; then
-  mkdir -p tax; curl -sSfL --retry 5 -A genome-benchmark -o tax/t.zip https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump_archive/new_taxdump_2026-12-01.zip
-  python3 -I -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); [z.extract(x, "tax") for x in ("merged.dmp", "rankedlineage.dmp")]' tax/t.zip; md5sum tax/t.zip | tee tax/md5; rm tax/t.zip
+  mkdir -p tax; curl -sSfL --retry 5 -A genome-benchmark -o tax/t.zip https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump_archive/new_taxdump_2026-12-01.zip; echo "964289d9a54d9066d420ddae5f1e0536  tax/t.zip" | md5sum -c
+  python3 -I -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); [z.extract(x, "tax") for x in ("merged.dmp", "rankedlineage.dmp")]' tax/t.zip; rm tax/t.zip
 fi
 [ -s lineage.tsv ] || python3 -I "$W/code/gene_db.py" lineage tax lineage.tsv
 # Swiss-Prot 2026_04; when it is no longer the current release, it lies among the previous ones
