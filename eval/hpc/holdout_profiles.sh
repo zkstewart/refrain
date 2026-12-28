@@ -13,7 +13,7 @@ V=$(awk '!/^#/ && NF {print $1; exit}' "$W/code/refrain.version"); X=$W/tools/re
 [ -x "$X/protein" ] && [ -s "$P/host.fa" ] || { echo "run 'refrain.sh build' and host_proteins.sh first" >&2; exit 1; }
 py() { "$B/python3" "$@"; }
 get() { # URL MD5 FILE
-  [ -s "$S/$3" ] || { curl -sSfL --retry 3 -A genome-benchmark -o "$S/$3.part" "$1"; [ "$2" = - ] || echo "$2  $S/$3.part" | md5sum -c -; mv "$S/$3.part" "$S/$3"; }; }
+  [ -s "$S/$3" ] || { curl -sSfL --retry 3 -A genome-benchmark -o "$S/$3.part" "$1"; echo "$2  $S/$3.part" | md5sum -c -; mv "$S/$3.part" "$S/$3"; }; }
 
 if [ "$G" = sources ]; then
   mkdir -p "$S"
@@ -30,9 +30,9 @@ if [ "$G" = sources ]; then
   [ "$(grep -c ^NAME "$S/pfam_all.hmm")" = "$(sort -u "$S/pfam.names" | wc -l)" ] || { echo "Pfam families are missing" >&2; exit 1; }
   # genes of plants and of the fly, against which new profiles are tested as DNA; those that RepeatPeps knows are transposons
   R=https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF
-  get $R/034/140/825/GCF_034140825.1_ASM3414082v1/GCF_034140825.1_ASM3414082v1_cds_from_genomic.fna.gz - cds.Poales.fna.gz
-  get $R/022/201/045/GCF_022201045.2_DVS_A1.0/GCF_022201045.2_DVS_A1.0_cds_from_genomic.fna.gz - cds.Sapindales.fna.gz
-  get $R/000/001/215/GCF_000001215.4_Release_6_plus_ISO1_MT/GCF_000001215.4_Release_6_plus_ISO1_MT_cds_from_genomic.fna.gz - cds.Diptera.fna.gz
+  get $R/034/140/825/GCF_034140825.1_ASM3414082v1/GCF_034140825.1_ASM3414082v1_cds_from_genomic.fna.gz 05c840a159baa58b08f593d81dc7df65 cds.Poales.fna.gz
+  get $R/022/201/045/GCF_022201045.2_DVS_A1.0/GCF_022201045.2_DVS_A1.0_cds_from_genomic.fna.gz 83e0606bb8e71115bdc8c0b612178c3d cds.Sapindales.fna.gz
+  get $R/000/001/215/GCF_000001215.4_Release_6_plus_ISO1_MT/GCF_000001215.4_Release_6_plus_ISO1_MT_cds_from_genomic.fna.gz c3ea3177b4f55f92fa0fd0f6a89468ce cds.Diptera.fna.gz
   makeblastdb -in "$S/RepeatPeps.lib" -dbtype prot -out "$S/te" > /dev/null
   for o in Poales Sapindales Diptera; do
     [ ! -s "$S/genes.$o.fa" ] || continue
