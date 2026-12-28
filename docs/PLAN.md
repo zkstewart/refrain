@@ -1,6 +1,6 @@
 # Plan
 
-Revised 26 December 2026, after the complete human genome and a review of all code and of the former plan by Fable 5.2, each finding checked by a second reviewer. Step 1 was finished on 27 December; the rest is open. Codes such as (core-1) refer to the review's findings.
+Revised 26 December 2026, after the complete human genome and a review of all code and of the former plan by Fable 5.2, each finding checked by a second reviewer. Step 1 was finished on 27 December and step 2 on 28 December, with part of step 3; the rest is open. Codes such as (core-1) refer to the review's findings.
 
 **What changed.** The former plan went straight to naming. The human run shows that refrain hides whole host genes, the worst error for gene prediction, so that comes first. Two naming steps are dropped because they failed when tried on refrain's own families.
 
@@ -24,7 +24,11 @@ How it was, for the record. Target: no more coding sequence masked than the cura
 - After that, look again at how the confidence model weighs many places against gene-like sequence (judge-annotate-6).
 - **Checks:** both figures of `eval/cds.py`; human chr1 and chr19 as standing benchmarks; a list of genes that must stay visible (polyubiquitin, zinc fingers, CENPB, telomerase, HP1); simulated zinc finger clusters, gene arrays and a tamed transposase. The present simulations contain none of these.
 
-## 2. Sensitivity
+## 2. Sensitivity: done
+
+**Outcome.** Sensitivity rose by 0.4 to 1.6 points in six of eight genomes, stayed level on human chr21 + 22 and fell by 0.5 points on chr1. F1 rose in six, did not change in Citrus and fell from 0.875 to 0.872 on chr1. Fewer genes are hidden by half in six genomes, as many on chr1, three more in Citrus. The faults that the change brought out in host genes and names were repaired with it. The price in processor time is up to 48 % (chr1). Figures are in [RESULTS.md](RESULTS.md).
+
+How it was, for the record:
 
 - **Search budget** (core-3): chance matches use it up beyond about 1 kb of consensus in human and 3.5 kb in rice. With 6 copies of 3 kb at human density, 7 of 20 simulated families were found whole, and 20 of 20 with a budget that allows for chance. The loss on real genomes is unknown; measure it on rice and human.
 - **Families that share a core** (library-3): the smaller one is dropped with all it has of its own; on rice Chr1 that is about 0.3 points of sensitivity.
@@ -33,7 +37,7 @@ How it was, for the record. Target: no more coding sequence masked than the cura
 
 1. **Record the source of every name and every end**, and compute the published name in a last pass that cannot change what is masked. Today the class name also steers confidence and three other stages.
 2. **Own ends**, the largest error in human (37 % of bases wrong): recognise a consensus that joins two elements; do not read a fixed duplication length out of a variable one; name a DNA transposon superfamily only with an inverted repeat or a clear motif. When unsure say `Unknown`, not the order, because most wrong names are wrong in the order.
-3. **Who may testify:** proteins and complete LTR elements, never an inherited name (46 % of names passed on by an inherited name are wrong in human, under 1 % from a direct witness). Decide per end, not per family. State how many names this costs.
+3. **Who may testify (done with step 2, by family, not by end):** a learned name passes on at most three times, and only between accepted families that are alike over at least half of their length. Wrong names on chr19 fell from 3.8 to 0.7 Mb. The original item: proteins and complete LTR elements, never an inherited name (46 % of names passed on by an inherited name are wrong in human, under 1 % from a direct witness). Decide per end, not per family. State how many names this costs.
 4. **LINE/I** (protein-eval-6): its profiles also count for I-Jockey, so 98 % of fly LINE/I ends as `LINE/Unknown`. Small fix.
 5. **Judge names** on human and rice, the best references; settle disputed families elsewhere one by one against Repbase.
 6. **Tc4** (duplication of three bases, now called PIF-Harbinger): add that length with 2.

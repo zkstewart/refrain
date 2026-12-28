@@ -46,7 +46,7 @@ Twelve sealed genomes from plants, animals and fungi allow a paired test: six in
 - The claim to be tested: on the sealed genomes refrain hides less coding sequence of groups 1 to 3 than the median run of RepeatModeler2, with a sensitivity at most 0.03 lower. If either part fails, that is the result.
 
 ## Known faults of the present scoring, to be repaired first
-- `eval/library_eval.py` splits LTR elements only in refrain's libraries.
+- Repaired: `eval/library_eval.py` split LTR elements only in refrain's libraries. It now splits those of every library by comparing each element with itself.
 - `eval/gene_set.py` drops genes that the reference covers by half, so that the reference looks better than it is.
 - `eval/independent.py` lets RepeatModeler2 confirm refrain but not the reverse.
 
