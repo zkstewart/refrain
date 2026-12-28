@@ -10,7 +10,7 @@ Does a simulated genome hold what it should? Everything is measured from the fil
                 the background without transposons this must be near zero, since many simulators copy real sequence,
                 which holds repeats nobody annotated.
 Needs blastn in PATH for --self. Prints one block per check; a line beginning with "WARNING" is a failed expectation."""
-import argparse, collections, math, os, re, subprocess, sys, tempfile
+import argparse, collections, math, os, re, subprocess, sys, tempfile, zlib
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from references import fasta
@@ -34,7 +34,7 @@ def kmers(e, k):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("genome"); p.add_argument("--truth"); p.add_argument("--bed"); p.add_argument("--real"); p.add_argument("--lib")
-    p.add_argument("--self", action="store_true"); p.add_argument("--exclude", help="BED of places left out of the self comparison, such as the host genes, whose families really are repeated"); p.add_argument("--sample", type=float, default=10, help="Mb of the genome used in the self comparison")
+    p.add_argument("--self", action="store_true"); p.add_argument("--exclude", help="BED of places left out of the self comparison, such as the host genes, whose families really are repeated"); p.add_argument("--sample", type=float, default=5, help="Mb of the genome used in the self comparison")
     p.add_argument("--threads", default="4"); a = p.parse_args()
     G = {n: s for n, s in fasta(a.genome)}; L = sum(map(len, G.values()))
     e = np.concatenate([code(s) for s in G.values()])
@@ -128,13 +128,18 @@ def main():
                 if ln < 100 or float(pid) < 80: continue
                 if hidden(q, qs - 1, qe) or hidden(s, min(ss, se) - 1, max(ss, se)): left += 1; continue
                 iv[q].append((qs - 1, qe)); pairs += 1
-            u = 0
+            u = low = 0
             for q, v in iv.items():
                 last = 0
-                for x, y in sorted(v): x = max(x, last); u += max(0, y - x); last = max(last, y)
+                for x, y in sorted(v):
+                    x = max(x, last)
+                    if y > x:
+                        u += y - x; last = max(last, y)
+                        z = part[q][x:y].encode()                 # tandem and low complexity sequence compresses well
+                        if len(zlib.compress(z, 6)) < len(z) / 2: low += y - x
             s = sum(map(len, part.values()))
             print(f"-- self comparison of {s / 1e6:.1f} Mb against the whole sequence: {pairs} matches of at least 100 bp at 80 %, covering {u / 1e3:.1f} kb "
-                  f"({100 * u / s:.3f}% of the sample); {left} matches left out as host genes"
+                  f"({100 * u / s:.3f}% of the sample, {100 * low / max(1, u):.0f}% of it low complexity); {left} matches left out as host genes"
                   + ("" if u < .005 * s else "   WARNING: repeated sequence in what should hold none"))
 
 

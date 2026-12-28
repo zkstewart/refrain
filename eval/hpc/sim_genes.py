@@ -7,8 +7,9 @@ The genes, their exons, introns and families come from a real genome (sim_source
 are filled with background sequence, so that transposons can later be inserted into them like anywhere else.
 
 Writes OUT_PREFIX.fa (background with the genes), OUT_PREFIX.bed (gene bodies, the start of a PrinTE run),
-OUT_PREFIX.genes.bed (name, kind "host", as eval/gene_set.py writes it), OUT_PREFIX.cds.bed (coding parts) and
-OUT_PREFIX.genes.tsv (one row per planted gene: where, family, how many copies of its family, source gene)."""
+OUT_PREFIX.bodies.bed (gene bodies with the kind "host"), OUT_PREFIX.genes.bed (one row per coding exon, as
+eval/gene_set.py writes it, which eval/cds.py reads), OUT_PREFIX.cds.bed (the same coding parts, four columns, for
+eval/evaluate.py --cds) and OUT_PREFIX.genes.tsv (one row per planted gene: where, family, copies, source gene)."""
 import argparse, collections, os, random, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sim_families import rc
@@ -77,14 +78,17 @@ def main():
             o.write(f">{q}\n"); s = out[q]
             for i in range(0, len(s), 80): o.write(s[i:i + 80] + "\n")
     rows.sort(key=lambda x: (x[0], x[1]))
-    with open(a.out + ".bed", "w") as o, open(a.out + ".genes.bed", "w") as h, open(a.out + ".genes.tsv", "w") as t:
+    strand = {r[3]: r[5] for r in rows}
+    with open(a.out + ".bed", "w") as o, open(a.out + ".bodies.bed", "w") as h, open(a.out + ".genes.tsv", "w") as t:
         print("gene", "sequence", "start", "end", "strand", "family", "copies", "product", "source", sep="\t", file=t)
-        for q, b, e, name, f, strand, cp, prod, src in rows:
+        for q, b, e, name, f, st, cp, prod, src in rows:
             print(q, b, e, name, sep="\t", file=o)                   # PrinTE reads this as the genes of its start genome
-            print(q, b, e, name, "host", ".", sep="\t", file=h)
-            print(name, q, b, e, strand, f, cp, prod or "-", src, sep="\t", file=t)
-    with open(a.out + ".cds.bed", "w") as o:
-        for q, b, e, name in sorted(cds): print(q, b, e, name, sep="\t", file=o)
+            print(q, b, e, name, "host", st, sep="\t", file=h)
+            print(name, q, b, e, st, f, cp, prod or "-", src, sep="\t", file=t)
+    with open(a.out + ".cds.bed", "w") as o, open(a.out + ".genes.bed", "w") as h:
+        for q, b, e, name in sorted(cds):
+            print(q, b, e, name, sep="\t", file=o)
+            print(q, b, e, name, "host", strand[name], sep="\t", file=h)   # eval/gene_set.py's form: one row per coding exon
     os.replace(a.out + ".fa.part", a.out + ".fa")
     big = sum(1 for q, b, e, *_ in rows if e - b > 0)
     print(f"{a.out}: {len(rows)} genes of {len({x[4] for x in rows})} families in {sum(map(len, out.values())) / 1e6:.1f} Mb "

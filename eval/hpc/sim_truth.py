@@ -7,8 +7,9 @@ TEgenomeSimulator run, and writes
   OUT.truth.bed   sequence, start, end, class, family, strand, divergence, completeness   (eval/evaluate.py, eval/library_score.py)
   OUT.truth.out   the same as a RepeatMasker .out, with the measured divergence           (eval/errors.py, eval/evaluate.py)
   OUT.lib.fasta   the families as they were handed to the simulator                       (eval/library_eval.py --whole)
-  OUT.genes.bed   host genes in the finished genome, as eval/gene_set.py writes them       (eval/cds.py)
-  OUT.cds.bed     their coding parts, moved by what was inserted into the genes            (eval/evaluate.py --cds)
+  OUT.genes.bed   their coding parts in the finished genome, as eval/gene_set.py writes them (eval/cds.py)
+  OUT.bodies.bed  the host genes themselves, whole                                          (what lies in introns)
+  OUT.cds.bed     the coding parts again, four columns                                      (eval/evaluate.py --cds)
   OUT.summary.tsv per family: copies, bases, divergence, how complete, nested, solo
 Divergence and completeness of every copy are measured by aligning it to its own family with blastn, so the truth states
 what the sequence really holds, not what was asked for. Copies whose alignment is missing are reported and kept with
@@ -39,7 +40,8 @@ def main():
             if not l.strip() or l[0] == "#": continue
             t = l.rstrip("\n").split("\t"); at = dict(x.split("=", 1) for x in t[8].split(";") if "=" in x)
             name = at.get("ID", "?"); eid = re.sub(r"_[12]$", "", name)
-            k = (t[0], eid); rows[k].append((int(t[3]) - 1, int(t[4]), name + "#" + at.get("Classification", "Unknown") +
+            frag = "_FRAG" if float(at.get("Integrity", 1)) < 0.95 else ""      # that program keeps how complete a copy is here
+            k = (t[0], eid); rows[k].append((int(t[3]) - 1, int(t[4]), name + frag + "#" + at.get("Classification", "Unknown") +
                                              (";NESTED_IN:x" if "Nest_in" in at else ""), "NA", t[6]))
             if len(rows[k]) == 1: order.append(k)
     else:
@@ -92,24 +94,25 @@ def main():
         for q, s, e, fam, strand, kind, nested, eid, L, div, comp in piece:
             c = cls.get(fam, "Unknown"); n[kind] += 1; n["nested"] += nested
             print(q, s, e, c, fam, strand, f"{div:.2f}", f"{comp:.1f}", sep="\t", file=b)
-            print(f"{int(10 * L / 100) * 10:>5} {max(div, 0):>5.1f}  0.0  0.0  {q:<20} {s + 1:>9} {e:>9} ({len(G[q]) - e:>9}) {'+' if strand == '+' else 'C'} "
+            left = f"({len(G[q]) - e})"             # no space inside the brackets: a reader splits the line on spaces
+            print(f"{int(10 * L / 100) * 10:>5} {max(div, 0):>5.1f}  0.0  0.0  {q:<20} {s + 1:>9} {e:>9} {left:>12} {'+' if strand == '+' else 'C'} "
                   f"{fam:<20} {c:<20} {1:>6} {L:>6} {0:>6} {eid:>6}", file=o)
             p_ = per[fam]; p_[0] += 1; p_[1] += L; p_[3][kind] += 1
             if div >= 0: p_[2].append(div)
     # the genes, with their coding parts moved by whatever was inserted into them
     if not genes:
         print(f"   no genes in {a.bed}: the gene files are not written", file=sys.stderr)
-    loc = {}
-    for l in open(a.genes + ".genes.bed"):
-        t = l.rstrip("\n").split("\t"); loc[t[3]] = (t[0], int(t[1]))
+    loc = {}; sense = {}
+    for l in open(a.genes + ".bodies.bed"):
+        t = l.rstrip("\n").split("\t"); loc[t[3]] = (t[0], int(t[1])); sense[t[3]] = t[5]
     bad = 0
-    with open(a.out + ".genes.bed.part", "w") as h, open(a.out + ".cds.bed.part", "w") as c:
+    with open(a.out + ".genes.bed.part", "w") as h, open(a.out + ".cds.bed.part", "w") as c, open(a.out + ".bodies.bed.part", "w") as y:
         cds = collections.defaultdict(list)
         for l in open(a.genes + ".cds.bed"):
             t = l.rstrip("\n").split("\t"); cds[t[3]].append((int(t[1]) - loc[t[3]][1], int(t[2]) - loc[t[3]][1]))
         for g, v in sorted(genes.items()):
             v.sort(); q = v[0][0]
-            print(q, v[0][1], v[-1][2], g, "host", ".", sep="\t", file=h)
+            print(q, v[0][1], v[-1][2], g, "host", sense.get(g, "."), sep="\t", file=y)
             at = 0; m = []                                   # local position -> (piece, offset in the finished genome)
             for _, b, e in v: m.append((at, b, e - b)); at += e - b
             if g in loc and at != sum(e - b for b, e in cds[g]) + 0:
@@ -117,8 +120,10 @@ def main():
             for b, e in sorted(cds[g]):
                 if e > at: bad += 1; continue
                 for lo, gb, ln in m:                         # a coding part can be cut in two by an insertion
-                    x, y = max(b, lo), min(e, lo + ln)
-                    if x < y: print(q, gb + x - lo, gb + y - lo, g, sep="\t", file=c)
+                    x, z = max(b, lo), min(e, lo + ln)
+                    if x < z:
+                        print(q, gb + x - lo, gb + z - lo, g, sep="\t", file=c)
+                        print(q, gb + x - lo, gb + z - lo, g, "host", sense.get(g, "."), sep="\t", file=h)
     with open(a.out + ".summary.tsv", "w") as o:
         print("family", "class", "copies", "bases", "median_div", "full", "frag", "solo", "piece", sep="\t", file=o)
         for f in sorted(per, key=lambda f: -per[f][1]):
@@ -126,7 +131,7 @@ def main():
             print(f, cls.get(f, "Unknown"), k, b, f"{dv[len(dv) // 2]:.1f}" if dv else "-", kk["full"], kk["frag"], kk["solo"], kk["piece"], sep="\t", file=o)
     with open(a.out + ".lib.fasta.part", "w") as o:
         for h, s in fasta(a.lib): o.write(f">{h}\n{s}\n")
-    for x in (".truth.bed", ".truth.out", ".genes.bed", ".cds.bed", ".lib.fasta"): os.replace(a.out + x + ".part", a.out + x)
+    for x in (".truth.bed", ".truth.out", ".genes.bed", ".bodies.bed", ".cds.bed", ".lib.fasta"): os.replace(a.out + x + ".part", a.out + x)
     ask = {}
     if a.ages:
         for l in open(a.ages):
@@ -139,7 +144,7 @@ def main():
     if ask:
         v = [(ask[c], d) for c, d in asked_vs if c in ask and d >= 0]
         if v:
-            mx = sum(x for x, _ in v) / len(v); my = sum(y for _, y in v) / len(y and v)
+            mx = sum(x for x, _ in v) / len(v); my = sum(y for _, y in v) / len(v)
             cov = sum((x - mx) * (y - my) for x, y in v); sx = sum((x - mx) ** 2 for x, _ in v) ** .5; sy = sum((y - my) ** 2 for _, y in v) ** .5
             print(f"   age asked against age measured on {len(v)} whole copies: mean {mx:.2f}% and {my:.2f}%, correlation {cov / max(1e-9, sx * sy):.3f}")
 

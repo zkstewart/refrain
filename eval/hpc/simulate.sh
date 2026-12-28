@@ -4,7 +4,9 @@
 #   source KEY              fetch a source genome and measure what a simulated genome takes from it
 #   genome STYLE REP        one simulated genome: background, host genes, families, copies, insertion, truth, checks
 #   null STYLE REP          the same background and genes with no transposon at all, for false positives
-#   tegs STYLE REP          the same families planted by TEgenomeSimulator instead, as a check on the simulator
+#   tegs STYLE REP          the same families planted by TEgenomeSimulator, which ages them its own way, as a check on
+#                           whether a result depends on the simulator. No host genes: that program moves what is already
+#                           in the sequence and does not say by how much, so their coordinates could not be followed.
 #   novelty                 how far the families are from every published library, and whether their proteins are still
 #                           recognisable: the fairness check of measure 3
 #   all                     every genome of the table below
@@ -15,11 +17,13 @@ set -euo pipefail
 . "$W/code/env.sh"
 S=$W/sim; C=$W/code; export TMPDIR=${TMPDIR:-$W/tmp}
 # style -> source genome, Mb of the simulated genome, percent of it in gene bodies, percent in whole and in fragmented
-# transposons at the start, mean age when no age distribution is measured, insertion/deletion rate of the later steps
+# transposons at the start, insertion and deletion rate per bp per generation of the later steps, and their generations.
+# The background also holds about 1 % simple repeats, which rusted-garlic takes from the real genome's tandem repeats;
+# they are not in the truth, because the scoring leaves simple repeats out on both sides.
 #        style    source  Mb   genes intact frag  ins,del        generations
-STYLES="compact  dpul    100  20    8      9     1e-9,5e-10     20000
-plant    sltu    200  12    25     22    1e-9,5e-10     20000
-mammal   btau    250  11    8      32    8e-10,4e-10    20000"
+STYLES="compact  dpul    100  20    8      9     1e-9,1e-9      20000
+plant    sltu    200  12    26     24    2e-9,2e-9      20000
+mammal   btau    250  11    8      34    1e-9,1e-9      20000"
 # source genomes: species that no genome of the benchmark belongs to, so no library of the tested tools comes from them
 #      key   genome                                                        genes  proteins  repeats (RepeatMasker at NCBI, for the ages)
 SOURCE="dpul https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/021/134/715/GCF_021134715.1_ASM2113471v1/GCF_021134715.1_ASM2113471v1 - Daphnia pulex
@@ -29,7 +33,9 @@ PRINTE_REF=v1.0.4; TEGS_REF=v1.0.0; GARLIC_REF=0.3.1
 TRAIN_MB=${TRAIN_MB:-200}                       # how much of a source genome the background model is trained on
 style() { echo "$STYLES" | awk -v s="$1" '$1==s{print; f=1} END{if(!f) exit 1}'; }
 # a clean environment: the scripts must not see a python library of the benchmark's other environments
-sim() { env -i "HOME=$HOME" "TMPDIR=$TMPDIR" LANG=C LC_ALL=C "PATH=$S/env/bin:/usr/bin:/bin" "PYTHONPATH=${PP:-}" python3 -I "$@"; }
+sim() { env -i "HOME=$HOME" "TMPDIR=$TMPDIR" LANG=C LC_ALL=C "PATH=$S/env/bin:/usr/bin:/bin" PYTHONPATH= python3 -I "$@"; }
+# the same for a program that has to find its own package: -I would drop PYTHONPATH
+simp() { env -i "HOME=$HOME" "TMPDIR=$TMPDIR" LANG=C LC_ALL=C "PATH=$S/env/bin:/usr/bin:/bin" "PYTHONPATH=$1" python3 -s "${@:2}"; }
 
 install() {
   mkdir -p "$S/src" "$S/dl" "$W/tools"; cd "$S"
@@ -116,8 +122,8 @@ one() {                                          # STYLE REP [null|tegs]
   local g=$S/gen/$st.r$rep key=sim_${st}_r$rep
   if [ "$what" = null ]; then                    # the same sequence and genes, no transposon: every family found is false
     key=sim_${st}_r${rep}_null; finish "$key" "$g.fa"
-    cp "$g.genes.bed" "$W/genomes/$key/t.genes.bed"; cp "$g.cds.bed" "$W/genomes/$key/t.cds.bed"; : > "$W/genomes/$key/t.truth.bed"
-    sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --real "$S/source/$src/train.fa" --self --exclude "$g.genes.bed" \
+    for x in genes.bed bodies.bed cds.bed; do cp "$g.$x" "$W/genomes/$key/t.$x"; done; : > "$W/genomes/$key/t.truth.bed"
+    sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --real "$S/source/$src/train.fa" --self --exclude "$g.bodies.bed" \
         --threads "${THREADS:-4}" | tee "$W/genomes/$key/check.txt"
     { echo -e "made\t$(date -I)\tno transposons"; echo -e "style\t$(style "$st")"; echo -e "seed\t$seed"; cat "$S/src/versions.tsv"; } > "$W/genomes/$key/source.tsv"
     note "$key is ready (no transposons)"; return
@@ -127,13 +133,15 @@ one() {                                          # STYLE REP [null|tegs]
   mkdir -p "$r"; cd "$r"
   if [ "$what" = tegs ]; then                    # TEgenomeSimulator plants the same families: does the result depend on the simulator?
     key=sim_${st}_r${rep}_tegs
+    # its own aging and fragmentation, from the families themselves: one copy per record would be lost, since it takes
+    # the nested share off the copy number of every family and rounds down
     [ -s "TEgenomeSimulator_${key}_result/${key}_repeat_annotation_out_final.gff" ] || \
-      PP=$S/src/TEgenomeSimulator sim -m TEgenomeSimulator.TEgenomeSimulator -M 1 -p "$key" -g "$g.fa" -r "$l.printe.fa" \
-        -m 1 -n 1 --maxidn 100 --minidn 100 --maxsd 1 --minsd 1 -i 0.3 -s "$seed" -o . > tegs.log 2>&1
+      simp "$S/src/TEgenomeSimulator" -m TEgenomeSimulator.TEgenomeSimulator -M 1 -p "$key" -g "$S/bg/$st.r$rep.fa" -r "$f.fa" \
+        -n 5 -m 60 -i 0.3 -s "$seed" -o . > tegs.log 2>&1
     local d=TEgenomeSimulator_${key}_result
     finish "$key" "$d/${key}_genome_sequence_out_final.fasta"
     sim "$C/sim_truth.py" "$d/${key}_repeat_annotation_out_final.gff" "$W/genomes/$key/$key.fa" "$f.fa" "$f.tsv" "$g" "$W/genomes/$key/t" \
-        --threads "${THREADS:-4}" --ages "$l.ages.tsv" | tee "$W/genomes/$key/truth.log"
+        --threads "${THREADS:-4}" | tee "$W/genomes/$key/truth.log"
   else
     # the copies are aged already (sim_lib.py), so the simulator is told to age nothing (-Mmax 0)
     [ -s burnin.bed ] || sim -m printe.shared_ltr_inserter -genome "$g.fa" -TE "$l.printe.fa" -bed "$g.bed" \
