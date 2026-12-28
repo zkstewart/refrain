@@ -36,7 +36,8 @@ PAIRS=${PAIRS:-$(default_pairs arms.tsv)}; echo "$PAIRS" > pairs.txt
 if [ -n "$PAIRS" ]; then
   note "disputed sequence: $PAIRS, coding sequence from $GENES"
   $P/disputed.py sample "$G" "$K" arms.tsv "$K/tandem.bed" "$GENES" disputed "$T" --pairs "$PAIRS" --n "$LOCI" --reference $REF
-  $P/judge.py "$G" "$K" disputed/loci.tsv "$K/tandem.bed" "$GENES" "$EV" disputed "$T"; $P/disputed.py estimate disputed disputed/verdict.tsv
+  if [ "$(wc -l < disputed/loci.tsv)" -gt 1 ]; then $P/judge.py "$G" "$K" disputed/loci.tsv "$K/tandem.bed" "$GENES" "$EV" disputed "$T"; $P/disputed.py estimate disputed disputed/verdict.tsv
+  else echo "nothing to judge: these arms mask nothing"; fi
 fi
 
 # one look at each library, on its RepeatMasker output if there is one, so that all are measured with the same ruler

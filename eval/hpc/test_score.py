@@ -67,6 +67,18 @@ def bases():
             same(f"bases, view {v}, arm {k}", got[v, k], (str(n[0]), str(n[1]), f"{n[2] / n[0]:.4f}", f"{n[2] / n[1]:.4f}"))
 
 
+def nothing():
+    """an arm that masks nothing against one that masks one place, and two such arms; a library of units under 11 bp; a genome exchanged behind its cache"""
+    s = rs(100_000); write("g6.fa", f">c\n{s}\n"); write("l6.fa", f">m#DNA\n{s[5000:6000]}\n"); write("s6.fa", ">s#Satellite\nACGTTGCA\n"); write("no.out", ""); write("one.out", "900 1.0 0.0 0.0 c 5001 6000 (94000) + m DNA 1 1000 (0) 1\n"); write("no.bed", "")
+    write("arms6.tsv", "arm\tkind\tannotation\tlibrary\tmasked\ttime\ncurated\tmask\tone.out\tl6.fa\t-\t-\nx\tmask\tone.out\tl6.fa\t-\t-\ny\tmask\tno.out\t-\t-\t-\nz\tmask\tno.out\ts6.fa\t-\t-\n")
+    for ref in ("curated", "none"):
+        run("disputed.py", "sample", "g6.fa", "c6", "arms6.tsv", "no.bed", "-", "n_" + ref, 1, "--pairs", "x,y", "--n", 5, "--reference", ref); write("v6.tsv", "id\tverdict\n" + "".join(f"{r['id']}\trepeat\n" for r in table(f"n_{ref}/loci.tsv"))); run("disputed.py", "estimate", "n_" + ref, "v6.tsv")
+        same(f"judged, an arm that masks nothing, reference {ref}", {(r["arm"], r["measure"]): r["low"] for r in table(f"n_{ref}/judged.tsv")}, {("x", "precision"): "1.0000", ("x", "sensitivity"): "1.0000", ("y", "precision"): "-", ("y", "sensitivity"): "0.0000"} if ref != "none" else {("x", "precision_all_judged"): "1.0000", ("y", "precision_all_judged"): "-"})
+    run("disputed.py", "sample", "g6.fa", "c6", "arms6.tsv", "no.bed", "-", "n2", 1, "--pairs", "y,z", "--n", 5, "--reference", "none"); same("judged, two arms that mask nothing", table("n2/loci.tsv"), [])
+    run("library_quality.py", "s6.fa", "q6", 1, "--genome", "g6.fa", "--cache", "c6", "--annotation", "no.out", "--tandem", "no.bed"); same("library, only units under 11 bp", (table("q6/models.tsv"), open("q6/quality.tsv").readline()), ([], "models\t1\n"))
+    write("g6.fa", f">c\n{rs(100_000)}\n"); same("another genome than the cache holds", subprocess.run([sys.executable, HERE + "/bases.py", "g6.fa", "c6", "arms6.tsv", "no.bed", "b6", "1"], capture_output=True).returncode, 1)
+
+
 def library():
     """one satellite in many shapes; units too short for blastn; ordinary duplicates; LTR element beside its parts"""
     rot = lambda s, k: s[k:] + s[:k]; u, a, l, i, y, z = rs(181), rs(1000), rs(400), rs(3000), rs(40), rs(25); s = "ACTGGACTTGAC"
@@ -176,5 +188,5 @@ def arrays():
 
 ev = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
 with tempfile.TemporaryDirectory() as d:
-    os.chdir(d); names(); bases(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); arrays(); os.chdir("/")
+    os.chdir(d); names(); bases(); nothing(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); arrays(); os.chdir("/")
 sys.exit(f"{len(bad)} wrong: {', '.join(bad)}" if bad else 0)

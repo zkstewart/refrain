@@ -15,7 +15,7 @@ disputed.py sample GENOME.fa CACHE ARMS.tsv TANDEM.bed HOSTGENES OUTDIR THREADS 
 disputed.py estimate OUTDIR VERDICTS.tsv
   joins both and writes controls.tsv, strata.tsv and judged.tsv. VERDICTS.tsv is verdict.tsv of judge.py, or a table of a person with the columns id and verdict
   (repeat, not, unclear, tandem). judged.tsv gives, for each arm of a pair, precision and sensitivity
-    low, high  after judging; what is unclear or under 80 bp counts as wrong (low) or as right (high). This range is the result.
+    low, high  after judging; what is unclear or under 80 bp counts as wrong (low) or as right (high). This range is the result; of sensitivity the second end may be the smaller.
     as_is      against the reference as it stands
     if_as_easy_as_known  what it would be if disputed copies were as easy to recognise as known ones, and short pieces like the rest: the share
                called repeat, set right by the rates of the judge on known copies and on sequence that nobody reports (this contains
@@ -97,7 +97,7 @@ def matched(rng, V, L, n):
     """n windows with lengths drawn from L in items (start, end, family) drawn by their bases, at most three per family"""
     V = sorted(V); s = np.array([b - a for a, b, _ in V], float); o = np.argsort(s, kind="stable"); so = s[o]; c = np.cumsum(so); out, seen = [], collections.Counter()
     for _ in range(60 * n):
-        if len(out) == n or not V: break
+        if len(out) == n or not V or not L: break
         w = int(L[rng.integers(len(L))]); i = int(np.searchsorted(so, w)); lo = c[i - 1] if i else 0
         if i >= len(V): continue
         j = o[min(len(V) - 1, int(np.searchsorted(c, lo + rng.random() * (c[-1] - lo), "right")))]; v = V[j]
@@ -165,7 +165,7 @@ def estimate(z):
         for n, q in sets:
             if q: s, b = shares(q); print(n, len(q), f(s[0]), *ci(b[:, 0]), f(s[1]), sep="\t", file=o)
     sn, bs = ctl["known"][0][0], ctl["known"][1][:, 0]; fp, bf = ctl["background"][0][0], ctl["background"][1][:, 0]
-    fix = lambda x, a, b: np.clip((x - b) / np.maximum(a - b, .05), 0, 1)
+    np.seterr(divide="ignore", invalid="ignore"); fix = lambda x, a, b: np.clip((x - b) / np.maximum(a - b, .05), 0, 1)
     with open(z.out + "/strata.tsv", "w") as o, open(z.out + "/judged.tsv", "w") as c:
         print("pair\tstratum\tbp\tunder_80bp\tbeside_reference_bp\tfamilies\tloci\trepeat\tunclear\tnot\ttandem\tshare_repeat\tlow\thigh\tshare_if_as_easy_as_known\tlow\thigh", file=o); print("pair\tarm\tmeasure\tlow\tlow_from\tlow_to\thigh\thigh_from\thigh_to\tas_is\tif_as_easy_as_known\tif_as_easy_as_known_from\tif_as_easy_as_known_to", file=c)
         for i, p in enumerate(J["pairs"]):
@@ -176,14 +176,15 @@ def estimate(z):
                 T[s["stratum"]] = dict(bp=s["bp"], low=(m[0] * g, b[:, 0] * g), high=((m[0] + m[1]) * g + sh, (b[:, 0] + b[:, 1]) * g + sh), alike=(x * s["bp"], bx * s["bp"]))
                 print(",".join(p), s["stratum"], s["bp"], sh, s["edge_bp"], s["families"], len(q), n["repeat"], n["unclear"], n["not"], n["tandem"], f(m[0]), *ci(b[:, 0]), f(x), *ci(bx), sep="\t", file=o)
             z0 = dict(bp=0, low=(0, 0), high=(0, 0), alike=(0, 0)); get = lambda k: T.get(k, z0); tot = {n: (a, b) for j, n, a, b in J["totals"] if j == i}; ref = J["reference"]
+            part = lambda x, y: np.divide(x, y, dtype=float)      # an arm that masks nothing has no precision (0 of 0), and that is no error
             for a, other in (p, p[::-1]):
                 M, tp = tot[a]; E = {}
                 for k in ("low", "high", "alike"):
-                    E[k] = [((tp + get("only_" + a)[k][y] + get("both")[k][y]) / M, (tp + get("only_" + a)[k][y] + get("both")[k][y]) / ((ref or 0) + get("only_" + a)[k][y] + get("only_" + other)[k][y] + get("both")[k][y])) for y in (0, 1)]
+                    E[k] = [(part(tp + get("only_" + a)[k][y] + get("both")[k][y], M), part(tp + get("only_" + a)[k][y] + get("both")[k][y], (ref or 0) + get("only_" + a)[k][y] + get("only_" + other)[k][y] + get("both")[k][y])) for y in (0, 1)]
                 for y, n in ((0, "precision"), (1, "sensitivity")) if ref is not None else ((0, "precision_all_judged"),):
                     v = [n]
                     for k in ("low", "high", "alike"): v += [f(E[k][0][y]), *ci(np.broadcast_to(E[k][1][y], (N,)))]
-                    v.insert(7, f(tp / M if y == 0 else tp / ref) if ref is not None else "-")
+                    v.insert(7, f(part(tp, M if y == 0 else ref)) if ref is not None else "-")
                     print(",".join(p), a, *v, sep="\t", file=c)
 
 
