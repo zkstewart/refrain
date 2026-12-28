@@ -36,7 +36,9 @@ def made(arm, lib):
     if m[3]:
         c = f"{W}/clean/{N}.{m[1]}.{m[2]}.fa"
         if not os.path.exists(c + ".tsv"): sys.exit(f"{arm}: no {c}.tsv")
-        if table(c + ".tsv")["library_md5"] != md(raw): sys.exit(f"{c} was not made from {raw}")
+        t = table(c + ".tsv")
+        if t["library_md5"] != md(raw): sys.exit(f"{c} was not made from {raw}")
+        if t["protexcluder"] != "repaired": sys.exit(f"{c} was made by the published ProtExcluder; arm E is the repaired one, the stronger rival")
         raw = c; steps.append(("cleaning", c + ".tsv"))
     if md(raw) != md(lib): sys.exit(f"{arm}: {lib} is not {raw}")
     return steps

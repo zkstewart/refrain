@@ -6,6 +6,7 @@
 # The set of protein profiles is given by name, so that no job can get that of another genome: --holdout is the one made without the
 # order of this genome (the main result), --none the one made again with nothing left out (holdout_profiles.sh), --shipped, also
 # without any of them, the one built in. A TAG that begins with one of these names has to have that set; run.tsv names it.
+# These runs are the arms of the plan and take no options of refrain; for trials with options choose another TAG.
 # A genome without any repeat is a result, too: library.fa is empty then.
 # --disturb runs on the genome with its sequences in another order and strand (disturb.py) and brings the results back.
 # A sealed genome is refused unless $W/code/frozen names the same commit: it is written when everything is fixed.
@@ -31,6 +32,7 @@ for x in "$@"; do [[ $x != --profiles* ]] || { echo "the profiles are named by -
 case ${1:-} in --holdout|--none|--shipped) SET=${1#--}; shift;; esac
 for x in "$@"; do [[ ! $x =~ ^--(disturb|holdout|none|shipped)$ ]] || { echo "$x has to stand before the options of refrain, and only one set can be taken" >&2; exit 1; }; done
 [[ ! ${K%%.*} =~ ^(holdout|none|shipped)$ ]] || [ "${K%%.*}" = $SET ] || { echo "a run called $K must not take the profiles \"$SET\"" >&2; exit 1; }
+[[ ! ${K%%.*} =~ ^(holdout|none|shipped)$ ]] || [ $# = 0 ] || { echo "a run called $K takes no options of refrain: $*" >&2; exit 1; }
 [[ ! $K =~ \.d([0-9]+)$ ]] || [ "$X" = "${BASH_REMATCH[1]}" ] || { echo "a run called $K wants --disturb ${BASH_REMATCH[1]}" >&2; exit 1; }
 [[ $K =~ \.d[0-9]+$ ]] || [ -z "$X" ] || { echo "a disturbed run is called $K.d$X" >&2; exit 1; }
 if [ $SET != shipped ]; then
