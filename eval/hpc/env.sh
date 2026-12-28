@@ -37,7 +37,7 @@ job_group() {
     done
   done < /proc/self/cgroup; }
 kernel_peak() { cat "$1/memory.peak" 2> /dev/null || cat "$1/memory.max_usage_in_bytes" 2> /dev/null || echo 0; }
-# watch_memory FILE: until this script ends, FILE holds the most that all processes of the job had together, looked at every second.
+# watch_memory FILE: until job_memory is called or this script ends, FILE holds the most that all processes of the job had together, looked at every second.
 # The kernel's own peak counts the files that it keeps in memory while there is room, so it says little about what a program needs
 watch_memory() {
   JOB=$(job_group); SEEN=$1; rm -f "$1"; [ -n "$JOB" ] || return 0; PEAK=$(kernel_peak "$JOB")
@@ -46,8 +46,8 @@ watch_memory() {
       n=0; while read -r k v; do [[ $want != *" $k "* ]] || n=$((n + v)); done < "$JOB/memory.stat"
       [ "$n" -le "$top" ] || { top=$n; echo $((n / 1024)) > "$SEEN.new"; mv "$SEEN.new" "$SEEN"; }
       sleep 1
-    done ) & }
+    done ) & WATCH=$!; disown; }
 # job_memory: that number and the kernel's peak in kB, "-" for what is not known or was reached before this step
 job_memory() {
-  local a=- b=-; [ -z "$JOB" ] || { [ ! -s "$SEEN" ] || a=$(cat "$SEEN"); b=$(kernel_peak "$JOB"); [ "$b" -gt "$PEAK" ] && b=$((b / 1024)) || b=-; }
+  local a=- b=-; [ -z "$JOB" ] || { kill "$WATCH" 2> /dev/null || true; [ ! -s "$SEEN" ] || a=$(cat "$SEEN"); b=$(kernel_peak "$JOB"); [ "$b" -gt "$PEAK" ] && b=$((b / 1024)) || b=-; }
   printf '%s\t%s' "$a" "$b"; }
