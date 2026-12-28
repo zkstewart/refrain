@@ -13,6 +13,8 @@
 # MB, GENS, THREADS and TRAIN_MB override the table, for trying things out on something smaller.
 # Genomes land in $W/genomes/KEY/KEY.fa with the truth beside them, so rm2.sh, mask.sh and the scoring need no change.
 # Nothing here reads any output of refrain or of RepeatModeler.
+# Jobs may run side by side, two replicates of one style as well: what they share (source genomes, databases of proteins, the
+# background and genes of a genome and of its twin without transposons) is made by the first one while the others wait.
 set -euo pipefail
 . "$W/code/env.sh"
 S=$W/sim; C=$W/code; export TMPDIR=${TMPDIR:-$W/tmp}
@@ -33,6 +35,8 @@ btau https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/002/263/795/GCF_002263795.1_AR
 PRINTE_REF=v1.0.4; TEGS_REF=196a8206380dcba1e8bf9627d30653d76ed5e8ee; GARLIC_REF=0.3.1
 TRAIN_MB=${TRAIN_MB:-200}                       # how much of a source genome the background model is trained on
 style() { echo "$STYLES" | awk -v s="$1" '$1==s{print; f=1} END{if(!f) exit 1}'; }
+# held NAME COMMAND...: one job at a time on what several share; a second one waits and then finds it finished
+held() { local l=$S/locks/$1; shift; mkdir -p "$S/locks"; (flock 9; "$@") 9> "$l"; }
 # a clean environment: the scripts must not see a python library of the benchmark's other environments
 sim() { env -i "HOME=$HOME" "TMPDIR=$TMPDIR" LANG=C LC_ALL=C "PATH=$S/env/bin:/usr/bin:/bin" PYTHONPATH= python3 -I "$@"; }
 # the same for a program that has to find its own package: -I would drop PYTHONPATH
@@ -74,6 +78,11 @@ install() {
   ls dl/RepBase/*.ref | wc -l; cat tools.versions; note "the simulation can run"
 }
 
+databases() {                                    # sim_source.py would build them beside the proteins, which all source genomes share
+  [ -s "$S/dl/uniprot_sprot.dmnd" ] || { "$S/env/bin/diamond" makedb --in "$S/dl/uniprot_sprot.fasta.gz" -d "$S/dl/sprot.part" --quiet; mv "$S/dl/sprot.part.dmnd" "$S/dl/uniprot_sprot.dmnd"; }
+  [ -s "$S/dl/RepeatPeps.dmnd" ] || { "$S/env/bin/diamond" makedb --in "$S/dl/RepeatPeps.lib" -d "$S/dl/peps.part" --quiet; mv "$S/dl/peps.part.dmnd" "$S/dl/RepeatPeps.dmnd"; }
+}
+
 source_genome() {
   local k=$1 u g p r
   set -- $(echo "$SOURCE" | awk -v k="$k" '$1==k'); u=$2; r=$3
@@ -82,6 +91,7 @@ source_genome() {
   for f in genomic.fna.gz genomic.gff.gz protein.faa.gz; do [ -s "$f" ] || { curl -sSfL -A genome-benchmark --retry 3 -o "$f.part" "${u}_$f"; mv "$f.part" "$f"; }; done
   [ "$r" != rm ] || [ -s rm.out.gz ] || { curl -sSfL -A genome-benchmark --retry 3 -o rm.out.gz.part "${u}_rm.out.gz"; mv rm.out.gz.part rm.out.gz; }
   [ -s source.tsv ] || { sha256sum *.gz | awk '{print "sha256\t" $2 "\t" $1}' > source.tsv.part; mv source.tsv.part source.tsv; }
+  [ -s genes.tsv ] || held databases databases
   [ -s genes.tsv ] || sim "$C/sim_source.py" . genomic.fna.gz genomic.gff.gz protein.faa.gz "$S/dl/uniprot_sprot.fasta.gz" "$S/dl/RepBase" "$S/dl/RepeatPeps.lib" \
       $([ -s rm.out.gz ] && echo rm.out.gz) --train "$TRAIN_MB" --threads "${THREADS:-4}" | tee source.log
   [ -s model ] || "$S/env/bin/rusted-garlic" build --in_seq train.fa --model model.part --te_annot te.tsv --tandem_annot tandem.tsv --gene_annot bodies.tsv 2> build.log
@@ -123,22 +133,23 @@ finish() {                                       # KEY FASTA: where the benchmar
 one() {                                          # STYLE REP [null|tegs]
   local st=$1 rep=$2 what=${3:-full}
   local key=sim_${st}_r$rep; [ "$what" = full ] || key=${key}_$what
+  mkdir -p "$S/locks"; exec 8> "$S/locks/$key"; flock -n 8 || { echo "another job is making $key" >&2; exit 1; }
   [ ! -s "$W/genomes/$key/source.tsv" ] || { echo "$key is finished already"; return; }       # written last
   set -- $(style "$st"); local src=$2 mb=${MB:-$3} share=$4 intact=$5 frag=$6 rate=$7 gens=${GENS:-$8}
   local seed=$(( 1000 + 7 * rep + 100 * $(echo "$st" | cksum | cut -c1-3) ))
-  source_genome "$src" > /dev/null
-  background "$st" "$rep" "$src" "$mb" "$seed" > /dev/null
-  genes "$st" "$rep" "$src" "$share" "$seed"
+  held "source.$src" source_genome "$src" > /dev/null
+  held "$st.r$rep" background "$st" "$rep" "$src" "$mb" "$seed" > /dev/null
+  held "$st.r$rep" genes "$st" "$rep" "$src" "$share" "$seed"
   local g=$S/gen/$st.r$rep
   if [ "$what" = null ]; then                    # the same sequence and genes, no transposon: every family found is false
     finish "$key" "$g.fa"
-    for x in genes.bed bodies.bed cds.bed; do cp "$g.$x" "$W/genomes/$key/t.$x"; done; : > "$W/genomes/$key/t.truth.bed"
+    for x in genes.bed bodies.bed cds.bed; do cp "$g.$x" "$W/genomes/$key/t.$x"; done; cp "$g.genes.tsv" "$W/genomes/$key/t.hosts.tsv"; : > "$W/genomes/$key/t.truth.bed"
     sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --real "$S/source/$src/train.fa" --self --exclude "$g.cds.bed" --genes "$g.cds.bed" "$g.genes.tsv" "$S/source/$src/genes.tsv" \
         --threads "${THREADS:-4}" | tee "$W/genomes/$key/check.txt"
     { echo -e "made\t$(date -I)\tno transposons"; echo -e "style\t$(style "$st")"; echo -e "seed\t$seed"; cat "$S/src/versions.tsv"; } > "$W/genomes/$key/source.tsv"
     note "$key is ready (no transposons)"; return
   fi
-  families "$st" "$rep" "$seed" "$src" "$mb" "$intact" "$frag"
+  held "$st.r$rep" families "$st" "$rep" "$seed" "$src" "$mb" "$intact" "$frag"
   local l=$S/lib/$st.r$rep f=$S/fam/$st.r$rep r=$S/run/$st.r$rep
   mkdir -p "$r"; cd "$r"
   if [ "$what" = tegs ]; then                    # TEgenomeSimulator plants the same families: does the result depend on the simulator?
@@ -167,6 +178,7 @@ one() {                                          # STYLE REP [null|tegs]
     sim "$C/sim_truth.py" "gen${gens}_final.bed" "$W/genomes/$key/$key.fa" "$f.fa" "$f.tsv" "$g" "$W/genomes/$key/t" \
         --threads "${THREADS:-4}" --ages "$l.ages.tsv" | tee "$W/genomes/$key/truth.log"
   fi
+  cp "$g.genes.tsv" "$W/genomes/$key/t.hosts.tsv"      # of the host genes, for score_sim.sh
   cp "$f.tsv" "$W/genomes/$key/families.tsv"; [ "$what" = tegs ] || cp "$l.copies.tsv" "$W/genomes/$key/copies.tsv"
   sim "$C/sim_check.py" "$W/genomes/$key/$key.fa" --truth "$W/genomes/$key/t.truth.bed" \
       $([ "$what" = tegs ] || echo --bed "$r/gen${gens}_final.bed" --genes "$W/genomes/$key/t.cds.bed" "$g.genes.tsv" "$S/source/$src/genes.tsv") --real "$S/source/$src/train.fa" \
@@ -200,11 +212,11 @@ novelty() {                                      # are the families new to both 
 
 case ${1:-} in
   install) install ;;
-  source) shift; for k in "$@"; do source_genome "$k"; done ;;
+  source) shift; for k in "$@"; do held "source.$k" source_genome "$k"; done ;;
   genome) one "$2" "$3" full ;;
   null) one "$2" "$3" null ;;
   tegs) one "$2" "$3" tegs ;;
   novelty) novelty ;;
-  all) while read -r st _; do for rep in 1 2; do one "$st" "$rep" full; done; one "$st" 1 null; done <<< "$STYLES"; novelty ;;
+  all) while read -r st _; do for rep in 1 2; do for x in full null; do one "$st" "$rep" "$x" < /dev/null; done; done; done <<< "$STYLES"; novelty ;;
   *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

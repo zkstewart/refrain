@@ -1,4 +1,6 @@
-# order (NCBI taxonomy) of each genome, left out of the profiles that refrain uses for it
+# order (NCBI taxonomy) of each genome, left out of the profiles that refrain uses for it (runs "holdout", arms "refrain.holdout" and "holdout.own").
+# Simulated genomes: "shipped", the profiles as published, since their families descend from elements of many orders and no order could be
+# left out. Their runs are called "shipped" and made without --holdout, their arms "refrain.shipped" and "shipped.own".
 yeast	Saccharomycetales
 plasmodium	Haemosporida
 zymoseptoria	Mycosphaerellales
@@ -24,3 +26,15 @@ arabidopsis	Brassicales
 rice	Poales
 citrus	Sapindales
 human	Primates
+sim_compact_r1	shipped
+sim_compact_r1_null	shipped
+sim_compact_r2	shipped
+sim_compact_r2_null	shipped
+sim_plant_r1	shipped
+sim_plant_r1_null	shipped
+sim_plant_r2	shipped
+sim_plant_r2_null	shipped
+sim_mammal_r1	shipped
+sim_mammal_r1_null	shipped
+sim_mammal_r2	shipped
+sim_mammal_r2_null	shipped

@@ -1,5 +1,6 @@
 # Genomes of the benchmark. role: seen = used while developing refrain; open = new, may be looked at from now on; sealed = refrain runs once, after
 # it is frozen; control = hardly any transposons. "upload:" files are brought to $W/upload.
+# sim_open, sim_sealed = made by simulate.sh, replicate 1 to look at, replicate 2 under the same lock as sealed; species = where background and genes come from.
 key	role	species	assembly	genome	genes	proteins	repbase
 yeast	control	Saccharomyces cerevisiae S288C	GCF_000146045.2	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/146/045/GCF_000146045.2_R64/GCF_000146045.2_R64_genomic.fna.gz	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/146/045/GCF_000146045.2_R64/GCF_000146045.2_R64_genomic.gff.gz	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/146/045/GCF_000146045.2_R64/GCF_000146045.2_R64_protein.faa.gz	-
 plasmodium	control	Plasmodium falciparum 3D7	GCF_000002765.6	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/765/GCF_000002765.6_GCA_000002765/GCF_000002765.6_GCA_000002765_genomic.fna.gz	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/765/GCF_000002765.6_GCA_000002765/GCF_000002765.6_GCA_000002765_genomic.gff.gz	https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/765/GCF_000002765.6_GCA_000002765/GCF_000002765.6_GCA_000002765_protein.faa.gz	-
@@ -26,3 +27,15 @@ arabidopsis	seen	Arabidopsis thaliana	TAIR10	upload:tair.fa.gz	-	-	Arabidopsis t
 rice	seen	Oryza sativa	MSU7	upload:MSU7_all.con.fa.gz	-	-	Oryza sativa;Oryza
 citrus	seen	Citrus sinensis	14Q044.hap1	upload:14Q044.hap1.fasta.gz	-	-	-
 human	seen	Homo sapiens	T2T-CHM13v2.0	https://hgdownload.soe.ucsc.edu/goldenPath/hs1/bigZips/hs1.fa.gz	-	-	Homo sapiens
+sim_compact_r1	sim_open	Daphnia pulex (simulated)	sim_compact_r1	simulate.sh	-	-	-
+sim_compact_r1_null	sim_open	Daphnia pulex (simulated, no transposons)	sim_compact_r1_null	simulate.sh	-	-	-
+sim_compact_r2	sim_sealed	Daphnia pulex (simulated)	sim_compact_r2	simulate.sh	-	-	-
+sim_compact_r2_null	sim_sealed	Daphnia pulex (simulated, no transposons)	sim_compact_r2_null	simulate.sh	-	-	-
+sim_plant_r1	sim_open	Solanum lycopersicum (simulated)	sim_plant_r1	simulate.sh	-	-	-
+sim_plant_r1_null	sim_open	Solanum lycopersicum (simulated, no transposons)	sim_plant_r1_null	simulate.sh	-	-	-
+sim_plant_r2	sim_sealed	Solanum lycopersicum (simulated)	sim_plant_r2	simulate.sh	-	-	-
+sim_plant_r2_null	sim_sealed	Solanum lycopersicum (simulated, no transposons)	sim_plant_r2_null	simulate.sh	-	-	-
+sim_mammal_r1	sim_open	Bos taurus (simulated)	sim_mammal_r1	simulate.sh	-	-	-
+sim_mammal_r1_null	sim_open	Bos taurus (simulated, no transposons)	sim_mammal_r1_null	simulate.sh	-	-	-
+sim_mammal_r2	sim_sealed	Bos taurus (simulated)	sim_mammal_r2	simulate.sh	-	-	-
+sim_mammal_r2_null	sim_sealed	Bos taurus (simulated, no transposons)	sim_mammal_r2_null	simulate.sh	-	-	-

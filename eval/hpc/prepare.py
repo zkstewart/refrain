@@ -23,6 +23,7 @@ def text(p):
     return gzip.open(p, "rt") if open(p, "rb").read(2) == b"\x1f\x8b" else open(p)
 
 for k in sys.argv[1:]:
+    if T[k]["genome"] == "simulate.sh": print(k, "is made by simulate.sh, there is nothing to fetch"); continue
     t, d = T[k], f"{W}/genomes/{k}"; fa = f"{d}/{k}.fa"
     if os.path.exists(fa): print(k, "is there already"); continue
     os.makedirs(d, exist_ok=True); log = []
