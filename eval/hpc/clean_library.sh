@@ -21,6 +21,8 @@ note "$N: $(grep -c '>' lib.fa) models against $(grep -c '>' host.fa) proteins, 
 sed 's/^>\([^ ]\)/> \1/' raw.txt > hits.txt; rm raw.txt
 if grep -q '^> ' hits.txt; then
   PATH=$P/ProtExcluder:$B:$PATH "$B/perl" "$P/ProtExcluder/ProtExcluder.pl" hits.txt lib.fa > pe.log 2>&1
+  # it goes on when one of its programs fails, and what could not be cut would then be missing altogether
+  ! grep -qiE 'fail|not found|no such|denied' pe.log || { echo "ProtExcluder failed" >&2; head pe.log >&2; exit 1; }
   [ -s lib.fanoProtFinal ] || { echo "ProtExcluder left nothing" >&2; tail pe.log; exit 1; }
 else cp lib.fa lib.fanoProtFinal; fi
 "$B/python3" - "$L" lib.fanoProtFinal "$O" <<'Y'

@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """trace_profiles.py table TAXDUMP_DIR dfam.fa te.fa MEMBERS.tsv PROFILES.tsv OUT.tsv [ORDER]
        from which orders of species the sequences of each own profile come. MEMBERS.tsv gives profile and sequence; te.fa is
-       of te_proteins.py. With ORDER it fails if any sequence is from there or from a larger group around it.
-   trace_profiles.py guess HITS.tbl PROFILES.tsv te.fa OUT.tsv
-       members of the second set as shipped, whose lists were not kept: PROFILES.tsv still gives their number and
-       sources, so the best so many matches (hmmsearch --tblout against te.fa) from these sources stand for them
+       of te_proteins.py (for the second set as shipped, listed in profile_members.tsv.gz, without its rule on
+       non-autonomous elements, which is younger). With ORDER it fails if any sequence is from there or from a larger group around it.
    trace_profiles.py drop TABLE.tsv ORDER SHARE PROFILES.hmm.gz PROFILES.tsv OUT.hmm.gz
        the simple alternative to building again: leave out each profile with more than SHARE of its sequences from ORDER"""
 import collections, gzip, os, re, sys
@@ -36,16 +34,6 @@ def table(tax, dfam, te, members, prof, out, order=None):
             if n in M: k = collections.Counter(map(place, M[n])); print(n, c, r, len(M[n]), "; ".join(f"{a} {b}" for a, b in sorted(k.items(), key=lambda x: (-x[1], x[0]))), sep="\t", file=o)
     print(len(M), "profiles traced")
 
-def guess(tbl, prof, te, out):
-    want = {r[0]: (int(r[-1].split()[0]), r[-1].split(": ")[1].split("+")) for r in rows(prof) if "orphans" in r[-1]}; H = collections.defaultdict(list)
-    for l in open(tbl):
-        if l[0] != "#": f = l.split(); H[f[2]].append((-float(f[5]), f[0]))
-    with open(out, "w") as o:
-        for p, (n, src) in want.items():
-            v = [i for _, i in sorted(H[p]) if i.split(":")[0] in src][:n]
-            if len(v) < n: print(p, "only", len(v), "of", n)
-            for i in v: print(p, i, sep="\t", file=o)
-
 def drop(tab, order, share, hmm, tsv, out):
     bad = set()
     for p, _, _, n, o in rows(tab):
@@ -56,6 +44,6 @@ def drop(tab, order, share, hmm, tsv, out):
     with open(out + ".tsv", "w") as o: o.writelines(l for l in open(tsv) if l.split("\t")[0] not in bad)
     print(len(bad), "profiles left out,", len(keep), "kept")
 
-f = {"table": table, "guess": guess, "drop": drop}.get(sys.argv[1] if len(sys.argv) > 1 else "")
+f = {"table": table, "drop": drop}.get(sys.argv[1] if len(sys.argv) > 1 else "")
 if not f: sys.exit(__doc__)
 f(*sys.argv[2:])

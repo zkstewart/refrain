@@ -1,5 +1,5 @@
-# Orders of the species whose sequences are in each own profile of assets/profiles.tsv, by trace_profiles.py. The first set (names without .x or .c)
-# is exact, from building it again; for the second set the best matches stand for the members, whose lists were not kept.
+# Orders of the species whose sequences are in each own profile of assets/profiles.tsv, by trace_profiles.py: the first set (names without .x or .c)
+# from building it again, the second set from the lists of its members in profile_members.tsv.gz.
 #profile	class	role	sequences	orders
 TPase.DNA_Academ.1	DNA/Academ	TPase	59	Venerida 31; Mytilida 8; Myida 5; Adapedonta 3; Arcoida 3; Cardiida 3; Pectinida 3; Testudines 2; Ostreida 1
 TPase.DNA_Academ.2	DNA/Academ	TPase	7	Coleoptera 6; Pectinida 1
@@ -279,250 +279,250 @@ HEL.RC_Helitron.3	RC/Helitron	HEL	5	Chiroptera 5
 HEL.RC_Helitron.4	RC/Helitron	HEL	5	Chiroptera 5
 HEL.RC_Helitron.5	RC/Helitron	HEL	4	Chiroptera 4
 HEL.RC_Helitron.6	RC/Helitron	HEL	3	Rhabditida 2; Lepidoptera 1
-ORF3.LINE_CR1.x2	LINE	ORF3	137	Rhabditida 60; Amphioxiformes 16; Venerida 10; Anthoathecata 5; Mytilida 5; Actiniaria 4; Camarodonta 4; Decapoda 4; Sphenodontia 4; Testudines 4; larger: Capitella teleta 4; Ostreida 3; Rhynchobdellida 3; Squamata 3; Chimaeriformes 2; Rajiformes 2; Adapedonta 1; Coelacanthiformes 1; Myida 1; larger: Amniota 1
-ORF.LTR_Pao.x18	LTR/Pao	ORF	32	Lepidoptera 22; Rhabditida 4; Hemiptera 3; Leucosolenida 1; Venerida 1; larger: Ptychodera flava 1
-GAG.LTR_Pao.x3	LTR/Pao	GAG	180	Cypriniformes 39; Perciformes 27; Beloniformes 19; Actiniaria 14; Anguilliformes 11; Cyprinodontiformes 11; Characiformes 8; Rajiformes 7; Venerida 7; Cichliformes 6; Ostreida 5; Balanomorpha 4; Camarodonta 4; Heteronemertea 3; Temnopleuroida 3; larger: Ptychodera flava 3; Salmoniformes 2; Scleractinia 2; Valvatida 2; Malacalcyonacea 1; Phlebobranchia 1; Spariformes 1
-ORF.LINE_RTE.x57	LINE	ORF	14	Sphenodontia 12; Squamata 2
-ORF.LINE_I.x2	LINE	ORF	90	Ixodida 42; Cypriniformes 15; Aplysiida 4; Pectinida 4; Venerida 4; larger: Capitella teleta 4; Mytilida 3; Orthoptera 3; Arcoida 2; Cardiida 2; larger: Biomphalaria glabrata 2; larger: Lottia gigantea 2; Decapoda 1; Scorpiones 1; Unionida 1
-ORF2.DNA_Kolobok.x2	DNA/Kolobok	ORF2	60	Mytilida 10; Amphioxiformes 9; Venerida 8; Sabellida 7; Pectinida 5; Neomphalida 3; Unionida 3; Lepetellida 2; Ostreida 2; Valvatida 2; larger: Patella pellucida 2; Adapedonta 1; Cardiida 1; Heteronemertea 1; Myida 1; Pterioida 1; Trochida 1; larger: Ptychodera flava 1
-ORF.LINE_L1.x18	LINE/L1	ORF	20	Cypriniformes 14; Salmoniformes 5; Beloniformes 1
+ORF3.LINE_CR1.x2	LINE	ORF3	137	Rhabditida 62; Actiniaria 11; Amphioxiformes 8; Decapoda 7; Ixodida 7; Venerida 7; larger: Capitella teleta 5; Coleoptera 4; Lepidoptera 3; Strigeidida 3; Adapedonta 2; Anthoathecata 2; Cardiida 2; Ostreida 2; Siphonostomatoida 2; larger: Ptychodera flava 2; Amphipoda 1; Balanomorpha 1; Camarodonta 1; Diptera 1; Myida 1; Mytilida 1; Rajiformes 1; Rhynchobdellida 1
+ORF.LTR_Pao.x18	LTR/Pao	ORF	32	Rhabditida 11; Lepidoptera 8; Hemiptera 4; Leucosolenida 3; Actiniaria 1; Cypriniformes 1; Heteronemertea 1; Siphonostomatoida 1; Venerida 1; larger: Ptychodera flava 1
+GAG.LTR_Pao.x3	LTR/Pao	GAG	180	Balanomorpha 27; Lepidoptera 23; Actiniaria 13; Cypriniformes 13; Heteronemertea 10; Leucosolenida 10; Phlebobranchia 9; Beloniformes 6; Anguilliformes 5; Diptera 5; Ostreida 5; Valvatida 5; Diplostraca 4; Scleractinia 4; Venerida 4; Cichliformes 3; Cyprinodontiformes 3; Perciformes 3; Plagiorchiida 3; Temnopleuroida 3; Anura 2; Coleoptera 2; Decapoda 2; Strigeidida 2; Trichoptera 2; Anthoathecata 1; Camarodonta 1; Chitonida 1; Entomobryomorpha 1; Opisthorchiida 1; Rajiformes 1; Salmoniformes 1; Symphypleona 1; Tricladida 1; larger: Capitella teleta 1; larger: Lottia gigantea 1; larger: Ptychodera flava 1
+ORF.LINE_RTE.x57	LINE	ORF	14	Sphenodontia 10; Squamata 2; Hemiptera 1; Mytilida 1
+ORF.LINE_I.x2	LINE	ORF	90	Ixodida 16; Decapoda 10; Hemiptera 10; Cypriniformes 9; Coleoptera 5; Diptera 5; Venerida 5; Orthoptera 4; Amphipoda 3; larger: Lottia gigantea 3; Arcoida 2; Balanomorpha 2; Crassiclitellata 2; larger: Capitella teleta 2; Aplysiida 1; Camarodonta 1; Cardiida 1; Diplostraca 1; Esociformes 1; Lepidoptera 1; Pectinida 1; Rajiformes 1; Salmoniformes 1; Scorpiones 1; Sphenodontia 1; larger: Biomphalaria glabrata 1
+ORF2.DNA_Kolobok.x2	DNA/Kolobok	ORF2	60	Amphioxiformes 10; Mytilida 9; Venerida 8; Sabellida 6; Cardiida 4; Ostreida 3; Heteronemertea 2; Myida 2; Neomphalida 2; Pectinida 2; Trochida 2; Adapedonta 1; Arcoida 1; Aspidochirotida 1; Cheilostomatida 1; Lepetellida 1; Pterioida 1; Temnopleuroida 1; Unionida 1; Valvatida 1; larger: Patella pellucida 1
+ORF.LINE_L1.x18	LINE/L1	ORF	20	Cypriniformes 11; Salmoniformes 4; Anura 3; Beloniformes 1; Coelacanthiformes 1
 ORF.LINE_CR1.x123	LINE	ORF	5	Coleoptera 3; Amphioxiformes 1; Lepidoptera 1
-GAG.LINE_I-Jockey.x2	LINE	GAG	53	Diptera 51; Agaricales 2
-ENV.LTR_Gypsy.x37	LTR	ENV	11	Amphilepidida 3; Diptera 2; Anguilliformes 1; Arcoida 1; Beloniformes 1; Ostreida 1; Plecoptera 1; Semionotiformes 1
-ORF1.LINE_Tad1.x6	LINE	ORF1	37	Helotiales 37
-GAG.LTR_Pao.x6	LTR/Pao	GAG	79	Coleoptera 35; Lepidoptera 27; Hemiptera 6; Odonata 5; Hymenoptera 2; Raphidioptera 2; Megaloptera 1; Zygentoma 1
-ORF2.DNA_hAT.x43	DNA/hAT	ORF2	6	Siphonostomatoida 3; Anthoathecata 2; Cardiida 1
-ORF3.LINE_R2.x5	LINE	ORF3	30	Hymenoptera 12; Testudines 6; Crocodylia 5; Coleoptera 2; Diptera 2; Lepidoptera 2; Squamata 1
-ORF3.LINE_L2.x7	LINE	ORF3	59	Diptera 39; Camarodonta 8; Cichliformes 3; Actiniaria 2; Cypriniformes 2; Anthoathecata 1; Beloniformes 1; Perciformes 1; Phlebobranchia 1; larger: Saccoglossus kowalevskii 1
-GAG.LINE_I-Jockey.x38	LINE/I-Jockey	GAG	5	Diptera 4; Hymenoptera 1
-HEL.RC_Helitron.x14	RC/Helitron	HEL	16	Fabales 12; Brassicales 4
-GAG.LINE_L2.x26	LINE	GAG	13	Diptera 13
-ORF.LINE_Tad1.x17	LINE	ORF	16	Mycosphaerellales 8; Helotiales 2; Onygenales 2; Hypocreales 1; Pleosporales 1; Sordariales 1; unknown 1
-HEL.RC_Helitron.x24	RC/Helitron	HEL	9	Fabales 4; Solanales 3; Pezizales 1; Poales 1
-ORF.DNA_Maverick.x8	DNA/Maverick	ORF	13	Hymenoptera 5; Anthoathecata 2; Hemiptera 2; Ostreida 2; Sabellida 2
+GAG.LINE_I-Jockey.x2	LINE	GAG	53	Diptera 43; Agaricales 3; Lepidoptera 3; Coleoptera 2; Hemiptera 1; Hymenoptera 1
+ENV.LTR_Gypsy.x37	LTR	ENV	11	Arcoida 2; Amphilepidida 1; Balanomorpha 1; Beloniformes 1; Diptera 1; Hymenoptera 1; Lepidoptera 1; Ostreida 1; Plecoptera 1; Semionotiformes 1
+ORF1.LINE_Tad1.x6	LINE	ORF1	37	Helotiales 33; Eurotiales 1; Glomerellales 1; Microascales 1; Onygenales 1
+GAG.LTR_Pao.x6	LTR/Pao	GAG	79	Coleoptera 50; Lepidoptera 13; Hemiptera 5; Hymenoptera 3; Plecoptera 3; Diptera 2; Megaloptera 1; Odonata 1; Raphidioptera 1
+ORF2.DNA_hAT.x43	DNA/hAT	ORF2	6	Siphonostomatoida 4; Anthoathecata 1; Hemiptera 1
+ORF3.LINE_R2.x5	LINE	ORF3	30	Hymenoptera 5; Peronosporales 4; Phlebobranchia 3; Pythiales 2; Rhabditida 2; Trichinellida 2; Camarodonta 1; Coleoptera 1; Crocodylia 1; Diptera 1; Eucoccidiorida 1; Geophilomorpha 1; Ixodida 1; Lepidoptera 1; Longamoebia 1; Odonata 1; Saprolegniales 1; Squamata 1
+ORF3.LINE_L2.x7	LINE	ORF3	59	Diptera 28; Anthoathecata 5; Coleoptera 5; Camarodonta 4; Phlebobranchia 3; Cichliformes 2; Cypriniformes 2; Ixodida 2; larger: Saccoglossus kowalevskii 2; Actiniaria 1; Beloniformes 1; Hymenoptera 1; Perciformes 1; Petromyzontiformes 1; larger: Capitella teleta 1
+GAG.LINE_I-Jockey.x38	LINE/I-Jockey	GAG	5	Diptera 3; Hemiptera 1; Hymenoptera 1
+HEL.RC_Helitron.x14	RC/Helitron	HEL	16	Fabales 8; Brassicales 4; Poales 2; Diptera 1; Solanales 1
+GAG.LINE_L2.x26	LINE	GAG	13	Diptera 8; Coleoptera 2; Hymenoptera 2; Anthoathecata 1
+ORF.LINE_Tad1.x17	LINE	ORF	16	Mycosphaerellales 7; Onygenales 2; Sordariales 2; Agaricales 1; Helotiales 1; Hypocreales 1; Pleosporales 1; unknown 1
+HEL.RC_Helitron.x24	RC/Helitron	HEL	9	Fabales 2; Poales 2; Diptera 1; Funariales 1; Pezizales 1; Solanales 1; Vitales 1
+ORF.DNA_Maverick.x8	DNA/Maverick	ORF	13	Hymenoptera 4; Anthoathecata 2; Diptera 2; Hemiptera 2; Ixodida 1; Sabellida 1; Tricladida 1
 ORF2.DNA_CMC-EnSpm.x71	DNA/CMC-EnSpm	ORF2	6	Poales 4; Brassicales 1; Solanales 1
-ORF2.DNA_Academ.x2	DNA/Academ	ORF2	32	Venerida 13; Cardiida 6; Pectinida 4; Adapedonta 2; Arcoida 2; Decapoda 2; Ostreida 2; Camarodonta 1
-GAG.LTR_ERVL.x7	LTR	GAG	10	Primates 5; Dermoptera 2; Pholidota 2; Galliformes 1
-ORF2.DNA_TcMar.x11	DNA/TcMar	ORF2	14	Diversisporales 7; Agaricales 4; Glomerales 2; Boletales 1
-ORF.LINE_I-Jockey.x6	LINE	ORF	29	Diptera 28; Agaricales 1
-ORF2.DNA_PIF-Harbinger.x34	DNA/PIF-Harbinger	ORF2	8	Cypriniformes 3; Ostreida 3; Cichliformes 1; Mytilida 1
+ORF2.DNA_Academ.x2	DNA/Academ	ORF2	32	Venerida 8; Decapoda 7; Orthoptera 4; Pectinida 3; Adapedonta 2; Cardiida 2; Anthoathecata 1; Arcoida 1; Camarodonta 1; Hemiptera 1; Ostreida 1; Sphenodontia 1
+GAG.LTR_ERVL.x7	LTR	GAG	10	Primates 2; Anura 1; Dermoptera 1; Galliformes 1; Pholidota 1; Rodentia 1; Squamata 1; Tubulidentata 1; larger: Eutheria 1
+ORF2.DNA_TcMar.x11	DNA/TcMar	ORF2	14	Agaricales 8; Boletales 1; Diversisporales 1; Glomerales 1; Hymenochaetales 1; Perkinsida 1; Pucciniales 1
+ORF.LINE_I-Jockey.x6	LINE	ORF	29	Diptera 27; Agaricales 1; Hymenoptera 1
+ORF2.DNA_PIF-Harbinger.x34	DNA/PIF-Harbinger	ORF2	8	Ostreida 4; Cichliformes 1; Cypriniformes 1; Mytilida 1; Venerida 1
 ORF2.DNA_hAT.x37	DNA/hAT	ORF2	7	Anthoathecata 5; Siphonostomatoida 1; larger: Bracoviriform congregatae 1
-ORF2.DNA_P.x6	DNA/P	ORF2	10	Anthoathecata 7; Diplostraca 2; larger: Ptychodera flava 1
-ORF.DNA_Maverick.x25	DNA/Maverick	ORF	7	Coleoptera 2; Hymenoptera 2; Diptera 1; Hemiptera 1; Rhabditida 1
-ORF3.LINE_I-Jockey.x3	LINE	ORF3	49	Diptera 45; Agaricales 2; Hemiptera 2
-ORF2.DNA_Dada.x2	DNA/Dada	ORF2	17	Cypriniformes 6; Perciformes 3; Acropomatiformes 1; Beloniformes 1; Carangiformes 1; Gadiformes 1; Labriformes 1; Spariformes 1; larger: Larimichthys crocea 1; larger: Parambassis ranga 1
-ORF.LINE_L1.x1	LINE	ORF	182	Cypriniformes 73; Anura 31; Beloniformes 16; Salmoniformes 13; Artiodactyla 8; Carnivora 8; Rajiformes 8; Sphenodontia 7; Rodentia 6; Coelacanthiformes 5; Cichliformes 3; Perissodactyla 2; Rhinopristiformes 2
-ORF3.PLE.x3	PLE	ORF3	98	Hymenoptera 26; Orthoptera 22; Coleoptera 6; Squamata 6; Hemiptera 5; Sabellida 5; Amphioxiformes 4; Cichliformes 4; Petromyzontiformes 4; Tetraodontiformes 4; Beloniformes 3; Anura 2; Camarodonta 2; Lepidoptera 2; Diptera 1; Opisthorchiida 1; Perciformes 1
-ORF2.DNA_CMC-EnSpm.x44	DNA	ORF2	8	Anthoathecata 8
-ORF2.DNA_TcMar.x23	DNA/TcMar	ORF2	10	Lepidoptera 6; Araneae 1; Coleoptera 1; Haplosclerida 1; Mytilida 1
-ORF2.DNA_Sola-2.x1	DNA	ORF2	28	Anthoathecata 21; Orthoptera 3; Siphonostomatoida 3; larger: Capitella teleta 1
-ORF2.DNA_CMC-EnSpm.x30	DNA/CMC-EnSpm	ORF2	11	Brassicales 7; Solanales 2; Fabales 1; Lamiales 1
-GAG.LTR_ERVL.x6	LTR/ERVL	GAG	11	Anura 4; Beloniformes 3; Gymnophiona 2; Diprotodontia 1; Perissodactyla 1
-ORF.DNA_Maverick.x21	DNA/Maverick	ORF	7	Ostreida 4; Pythiales 1; Sabellida 1; Venerida 1
-ENV.LTR_Gypsy.x7	LTR/Gypsy	ENV	23	Anura 3; Scleractinia 3; Anthoathecata 2; Beloniformes 2; Chitonida 1; Clupeiformes 1; Coleoptera 1; Ixodida 1; Lucinida 1; Osteoglossiformes 1; Phasmatodea 1; Phyllodocida 1; Plecoptera 1; Sabellida 1; Sphenodontia 1; Squamata 1; Trochida 1
-ORF3.LINE_R2.x3	LINE	ORF3	41	Passeriformes 4; Beloniformes 3; Crocodylia 3; Cypriniformes 3; Perciformes 3; Beryciformes 2; Blattodea 2; Coelacanthiformes 2; Hymenoptera 2; Salmoniformes 2; Xiphosura 2; Acipenseriformes 1; Amiiformes 1; Apterygiformes 1; Camarodonta 1; Clupeiformes 1; Cyprinodontiformes 1; Gadiformes 1; Labriformes 1; Lutjaniformes 1; Petromyzontiformes 1; Squamata 1; Tinamiformes 1; larger: Squatina japonica 1
-ORF2.DNA_CMC-EnSpm.x3	DNA/CMC-EnSpm	ORF2	39	Anthoathecata 19; Cypriniformes 6; Ostreida 6; Diptera 3; Anguilliformes 2; Anura 1; Decapoda 1; Ixodida 1
-ORF3.LINE_RTE.x3	LINE	ORF3	162	Venerida 98; Ostreida 37; larger: Ptychodera flava 14; larger: Saccoglossus kowalevskii 6; Decapoda 3; Amphioxiformes 2; Adapedonta 1; Mytilida 1
-GAG.PLE.x8	PLE	GAG	22	Anura 22
-ORF.PLE.x13	PLE	ORF	18	Coleoptera 4; Hemiptera 3; Hymenoptera 3; Amphioxiformes 2; Beloniformes 2; Cichliformes 2; Scleractinia 2
-HEL.RC_Helitron.x8	RC/Helitron	HEL	20	Ostreida 14; Sabellida 5; Phlebobranchia 1
-ORF3.LINE_CR1.x17	LINE/CR1	ORF3	39	Cypriniformes 12; Beloniformes 8; Rajiformes 3; larger: Ptychodera flava 3; Cichliformes 2; Perciformes 2; Petromyzontiformes 2; Salmoniformes 2; Anura 1; Esociformes 1; Semionotiformes 1; Squamata 1; Tetraodontiformes 1
-GAG.LINE_R1.x10	LINE	GAG	23	Diptera 23
-ENV.LTR_DIRS.x1	LTR/DIRS	ENV	77	Anura 51; Actiniaria 5; Camarodonta 4; Squamata 3; Testudines 3; larger: Amniota 3; larger: Sauropsida 3; Amphioxiformes 1; Coelacanthiformes 1; Coleoptera 1; Hymenoptera 1; larger: Lottia gigantea 1
-ORF2.DNA_PIF-Harbinger.x1	DNA/PIF-Harbinger	ORF2	39	Ostreida 30; Venerida 4; Hemiptera 2; Hymenoptera 1; Mytilida 1; Sabellida 1
+ORF2.DNA_P.x6	DNA/P	ORF2	10	Anthoathecata 6; Diplostraca 3; larger: Ptychodera flava 1
+ORF.DNA_Maverick.x25	DNA/Maverick	ORF	7	Coleoptera 2; Diptera 1; Hemiptera 1; Hymenoptera 1; Ostreida 1; Rhabditida 1
+ORF3.LINE_I-Jockey.x3	LINE	ORF3	49	Diptera 32; Hemiptera 6; Coleoptera 3; Lepidoptera 3; Orthoptera 3; Agaricales 1; Hymenoptera 1
+ORF2.DNA_Dada.x2	DNA/Dada	ORF2	17	Cypriniformes 7; Perciformes 3; Beloniformes 2; Gadiformes 2; Acropomatiformes 1; Labriformes 1; Spariformes 1
+ORF.LINE_L1.x1	LINE	ORF	182	Anura 82; Cypriniformes 19; Squamata 15; Beloniformes 13; Poales 10; Sphenodontia 10; Gymnophiona 7; Coelacanthiformes 6; Salmoniformes 5; Amphioxiformes 2; Cichliformes 2; Ixodida 2; Brassicales 1; Camarodonta 1; Carnivora 1; Crocodylia 1; Phlebobranchia 1; Pimascovirales 1; Primates 1; Rajiformes 1; Ustilaginales 1
+ORF3.PLE.x3	PLE	ORF3	98	Orthoptera 24; Hymenoptera 14; Coleoptera 10; Hemiptera 9; Diptera 5; Decapoda 4; Opisthorchiida 4; Squamata 4; Anthoathecata 3; Entomobryomorpha 3; Sabellida 3; Amphioxiformes 2; Beloniformes 2; Lepidoptera 2; larger: Ptychodera flava 2; Camarodonta 1; Cichliformes 1; Perciformes 1; Petromyzontiformes 1; Phlebobranchia 1; Scleractinia 1; Strigeidida 1
+ORF2.DNA_CMC-EnSpm.x44	DNA	ORF2	8	Anthoathecata 6; Diptera 2
+ORF2.DNA_TcMar.x23	DNA/TcMar	ORF2	10	Lepidoptera 3; Amphilepidida 1; Araneae 1; Coleoptera 1; Haplosclerida 1; Mytilida 1; Poduromorpha 1; Venerida 1
+ORF2.DNA_Sola-2.x1	DNA	ORF2	28	Anthoathecata 12; Orthoptera 5; Siphonostomatoida 3; Decapoda 2; Diplostraca 2; Actiniaria 1; Rhynchobdellida 1; Venerida 1; larger: Capitella teleta 1
+ORF2.DNA_CMC-EnSpm.x30	DNA/CMC-EnSpm	ORF2	11	Brassicales 5; Fabales 2; Solanales 2; Lamiales 1; Rosales 1
+GAG.LTR_ERVL.x6	LTR/ERVL	GAG	11	Anura 3; Beloniformes 3; Gymnophiona 2; Diprotodontia 1; Perissodactyla 1; Sphenodontia 1
+ORF.DNA_Maverick.x21	DNA/Maverick	ORF	7	Ostreida 3; Peronosporales 1; Pythiales 1; Sabellida 1; Venerida 1
+ENV.LTR_Gypsy.x7	LTR/Gypsy	ENV	23	Coleoptera 4; Scleractinia 4; Anura 3; Actiniaria 1; Anthoathecata 1; Camarodonta 1; Chitonida 1; Ixodida 1; Phasmatodea 1; Phyllodocida 1; Plecoptera 1; Sabellida 1; Squamata 1; Trochida 1; larger: Larimichthys crocea 1
+ORF3.LINE_R2.x3	LINE	ORF3	41	Hymenoptera 4; Coleoptera 3; Perciformes 3; Blattodea 2; Acipenseriformes 1; Actiniaria 1; Amiiformes 1; Apterygiformes 1; Araneae 1; Beloniformes 1; Beryciformes 1; Camarodonta 1; Clupeiformes 1; Coelacanthiformes 1; Crocodylia 1; Cypriniformes 1; Cyprinodontiformes 1; Gadiformes 1; Gobiiformes 1; Hemiptera 1; Ixodida 1; Labriformes 1; Lutjaniformes 1; Ostreida 1; Passeriformes 1; Petromyzontiformes 1; Phlebobranchia 1; Salmoniformes 1; Siphonostomatoida 1; Squamata 1; Strigiformes 1; Xiphosura 1; larger: Squatina japonica 1
+ORF2.DNA_CMC-EnSpm.x3	DNA/CMC-EnSpm	ORF2	39	Anthoathecata 16; Cypriniformes 6; Diptera 5; Ostreida 5; Anguilliformes 2; Hemiptera 2; Decapoda 1; Ixodida 1; Strigeidida 1
+ORF3.LINE_RTE.x3	LINE	ORF3	162	Venerida 52; Ostreida 28; larger: Ptychodera flava 23; larger: Saccoglossus kowalevskii 12; Mytilida 11; Decapoda 8; Actiniaria 5; Cypriniformes 5; Amphioxiformes 4; Camarodonta 2; Hemiptera 2; Adapedonta 1; Anura 1; Arcoida 1; Beloniformes 1; Diplostraca 1; Myida 1; Sabellida 1; Salmoniformes 1; Squamata 1; larger: Lottia gigantea 1
+GAG.PLE.x8	PLE	GAG	22	Anura 18; Squamata 2; Cypriniformes 1; Salmoniformes 1
+ORF.PLE.x13	PLE	ORF	18	Coleoptera 6; Hemiptera 4; Hymenoptera 3; Amphioxiformes 2; Beloniformes 2; Scleractinia 1
+HEL.RC_Helitron.x8	RC/Helitron	HEL	20	Ostreida 9; Hymenoptera 3; Sabellida 3; Entomobryomorpha 2; Hemiptera 1; Heteronemertea 1; Phlebobranchia 1
+ORF3.LINE_CR1.x17	LINE/CR1	ORF3	39	Cypriniformes 13; larger: Ptychodera flava 7; Beloniformes 5; Rajiformes 5; Esociformes 2; Anura 1; Cichliformes 1; Decapoda 1; Salmoniformes 1; Semionotiformes 1; Squamata 1; larger: Capitella teleta 1
+GAG.LINE_R1.x10	LINE	GAG	23	Diptera 19; Hemiptera 2; Agaricales 1; Coleoptera 1
+ENV.LTR_DIRS.x1	LTR/DIRS	ENV	77	Anura 24; Actiniaria 7; Rhabditida 6; Squamata 5; Diplostraca 4; Cypriniformes 3; Hymenoptera 3; Amphioxiformes 2; Blastocladiales 2; Camarodonta 2; Coelacanthiformes 2; Lepidoptera 2; Acrasida 1; Aplysiida 1; Arbacioida 1; Cichliformes 1; Coleoptera 1; Dictyosteliales 1; Gigartinales 1; Longamoebia 1; Mucorales 1; Ostreida 1; Testudines 1; larger: Capitella teleta 1; larger: Lottia gigantea 1; larger: Saccoglossus kowalevskii 1; larger: Sauropsida 1
+ORF2.DNA_PIF-Harbinger.x1	DNA/PIF-Harbinger	ORF2	39	Ostreida 19; Hemiptera 6; Hymenoptera 6; Pectinida 2; Sabellida 2; Mesostigmata 1; Mytilida 1; Strepsiptera 1; Trombidiformes 1
 GAG.LTR_ERV.x4	LTR/ERV	GAG	11	Crocodylia 11
-ORF3.LINE_I.x7	LINE	ORF3	35	Ixodida 35
-ORF2.DNA_Sola-3.x5	DNA/Sola-3	ORF2	5	Peronosporales 4; Diplostraca 1
+ORF3.LINE_I.x7	LINE	ORF3	35	Ixodida 33; Diplostraca 1; Hemiptera 1
+ORF2.DNA_Sola-3.x5	DNA/Sola-3	ORF2	5	Peronosporales 3; Diplostraca 1; Gigartinales 1
 ORF.LTR_ERVK.x13	LTR/ERVK	ORF	8	Rodentia 6; Hyracoidea 2
-ORF2.DNA_Dada.x1	DNA/Dada	ORF2	17	Cypriniformes 6; Gadiformes 2; Perciformes 2; Anabantiformes 1; Anguilliformes 1; Cichliformes 1; Clupeiformes 1; Salmoniformes 1; Scombriformes 1; Spariformes 1
-ORF.LINE_L1.x51	LINE/L1	ORF	10	Malvales 3; Poales 3; Fabales 2; Rosales 2
-ORF.DNA_Maverick.x28	DNA/Maverick	ORF	6	Diptera 4; Lepidoptera 1; Orthoptera 1
-ORF2.DNA_CMC-EnSpm.x9	DNA/CMC-EnSpm	ORF2	22	Pucciniales 22
-ORF2.DNA_CMC-Chapaev.x2	DNA	ORF2	10	Anthoathecata 7; Amphioxiformes 2; Aplysiida 1
-ORF1.LINE_R2.x6	LINE/R2	ORF1	24	Diptera 7; Hymenoptera 6; Phlebobranchia 4; Ixodida 2; Notostraca 2; Actiniaria 1; Coleoptera 1; Trombidiformes 1
-ORF2.DNA_hAT.x8	DNA/hAT	ORF2	15	Amphioxiformes 5; Anthoathecata 5; larger: Ptychodera flava 3; Ostreida 2
-ORF2.DNA_Zisupton.x1	DNA/Zisupton	ORF2	17	Russulales 9; Polyporales 4; Agaricales 2; Auriculariales 1; Boletales 1
-ORF2.DNA_TcMar.x2	DNA/TcMar	ORF2	26	Artiodactyla 10; Crocodylia 7; larger: Eutheria 3; Primates 2; Testudines 2; Didelphimorphia 1; larger: Metatheria 1
-ORF2.DNA_PIF-Harbinger.x26	DNA/PIF-Harbinger	ORF2	9	Pucciniales 6; Brassicales 3
-ORF2.DNA_Kolobok.x10	DNA/Kolobok	ORF2	9	Haplosclerida 3; Coelacanthiformes 2; Anura 1; Hemiptera 1; Ostreida 1; larger: Capitella teleta 1
-ORF2.DNA_Sola-3.x1	DNA/Sola-3	ORF2	11	Ostreida 4; Scleractinia 4; Amphioxiformes 2; Actiniaria 1
+ORF2.DNA_Dada.x1	DNA/Dada	ORF2	17	Cypriniformes 4; Cichliformes 2; Clupeiformes 2; Perciformes 2; Anabantiformes 1; Gadiformes 1; Ostreida 1; Phlebobranchia 1; Salmoniformes 1; Scombriformes 1; Spariformes 1
+ORF.LINE_L1.x51	LINE/L1	ORF	10	Fabales 3; Malvales 2; Poales 2; Rosales 2; Caryophyllales 1
+ORF.DNA_Maverick.x28	DNA/Maverick	ORF	6	Diptera 3; Orthoptera 2; Lepidoptera 1
+ORF2.DNA_CMC-EnSpm.x9	DNA/CMC-EnSpm	ORF2	22	Pucciniales 20; Agaricales 2
+ORF2.DNA_CMC-Chapaev.x2	DNA	ORF2	10	Anthoathecata 5; Aplysiida 3; Amphioxiformes 2
+ORF1.LINE_R2.x6	LINE/R2	ORF1	24	Hymenoptera 6; Diptera 4; Ixodida 2; Phlebobranchia 2; Actiniaria 1; Coelacanthiformes 1; Coleoptera 1; Dermaptera 1; Hemiptera 1; Lepidoptera 1; Lobata 1; Notostraca 1; Opisthorchiida 1; Trombidiformes 1
+ORF2.DNA_hAT.x8	DNA/hAT	ORF2	15	larger: Ptychodera flava 5; Ostreida 4; Anthoathecata 3; Amphioxiformes 2; Camarodonta 1
+ORF2.DNA_Zisupton.x1	DNA/Zisupton	ORF2	17	Russulales 8; Polyporales 4; Agaricales 3; Auriculariales 1; Boletales 1
+ORF2.DNA_TcMar.x2	DNA/TcMar	ORF2	26	Tricladida 5; Testudines 4; Artiodactyla 3; Crocodylia 3; Decapoda 3; Didelphimorphia 2; Primates 2; Chiroptera 1; Coleoptera 1; Monotremata 1; larger: Eutheria 1
+ORF2.DNA_PIF-Harbinger.x26	DNA/PIF-Harbinger	ORF2	9	Pucciniales 7; Brassicales 2
+ORF2.DNA_Kolobok.x10	DNA/Kolobok	ORF2	9	Haplosclerida 3; Ostreida 2; Anura 1; Coelacanthiformes 1; Hemiptera 1; larger: Capitella teleta 1
+ORF2.DNA_Sola-3.x1	DNA/Sola-3	ORF2	11	Ostreida 3; Amphioxiformes 2; Rhabditida 2; Scleractinia 2; Actiniaria 1; larger: Lottia gigantea 1
 ORF2.DNA_TcMar.x31	DNA/TcMar	ORF2	8	larger: Ptychodera flava 5; Ostreida 1; Pterioida 1; Scleractinia 1
-ORF3.LINE_Tad1.x16	LINE	ORF3	17	Helotiales 15; Eurotiales 2
-GAG.LINE_L1.x41	LINE/L1	GAG	11	Tubulidentata 4; Chiroptera 2; Perissodactyla 2; Pilosa 1; Primates 1; larger: Eutheria 1
-ORF2.DNA_Crypton.x1	DNA/Crypton	ORF2	18	Coleoptera 12; Diptera 4; Hemiptera 2
-ORF2.DNA_CMC-EnSpm.x86	DNA/CMC-EnSpm	ORF2	6	Agaricales 3; Boletales 2; Hymenochaetales 1
+ORF3.LINE_Tad1.x16	LINE	ORF3	17	Helotiales 10; Eurotiales 2; Glomerellales 1; Hypocreales 1; Microascales 1; Onygenales 1; Pezizales 1
+GAG.LINE_L1.x41	LINE/L1	GAG	11	Chiroptera 2; Perissodactyla 2; Artiodactyla 1; Eulipotyphla 1; Hyracoidea 1; Primates 1; Scandentia 1; Tubulidentata 1; larger: Eutheria 1
+ORF2.DNA_Crypton.x1	DNA/Crypton	ORF2	18	Coleoptera 14; Diptera 2; Hemiptera 1; Hymenoptera 1
+ORF2.DNA_CMC-EnSpm.x86	DNA/CMC-EnSpm	ORF2	6	Boletales 3; Agaricales 2; Hymenochaetales 1
 ORF.LINE_L1.x39	LINE	ORF	11	Cypriniformes 10; Salmoniformes 1
-ORF3.LINE_Tad1.x11	LINE	ORF3	23	Agaricales 14; Eurotiales 3; Polyporales 2; Russulales 2; Boletales 1; Hypocreales 1
-ORF.LTR_ERVL.x8	LTR/ERVL	ORF	10	Passeriformes 8; Accipitriformes 2
+ORF3.LINE_Tad1.x11	LINE	ORF3	23	Agaricales 10; Eurotiales 5; Polyporales 2; Russulales 2; Boletales 1; Helotiales 1; Hypocreales 1; Pucciniales 1
+ORF.LTR_ERVL.x8	LTR/ERVL	ORF	10	Passeriformes 9; Accipitriformes 1
 ORF.LTR_ERV1.x84	LTR	ORF	5	Cichliformes 2; Anura 1; Rajiformes 1; Salmoniformes 1
-ORF2.DNA_TcMar.x68	DNA/TcMar	ORF2	5	Salmoniformes 3; Anguilliformes 1; Cypriniformes 1
+ORF2.DNA_TcMar.x68	DNA/TcMar	ORF2	5	Salmoniformes 2; Anguilliformes 1; Cypriniformes 1; Esociformes 1
 ORF.LINE_RTE.x168	LINE/RTE	ORF	5	Rajiformes 2; Beloniformes 1; Cichliformes 1; larger: Capitella sp. 1 1
-ORF2.DNA_P.x20	DNA/P	ORF2	5	Cypriniformes 3; Anthoathecata 1; larger: Lottia gigantea 1
-ENV.LTR_Gypsy.x50	LTR/Gypsy	ENV	9	Beloniformes 2; Cypriniformes 2; Scleractinia 2; Chitonida 1; Gadiformes 1; Ostreida 1
-GAG.LTR_DIRS.x7	LTR/DIRS	GAG	8	Cypriniformes 5; Beloniformes 1; Cichliformes 1; Perciformes 1
-ORF.LINE_Tad1.x10	LINE/Tad1	ORF	23	Helotiales 23
-ORF2.DNA_Sola-1.x1	DNA/Sola-1	ORF2	16	Venerida 5; Hemiptera 4; Orthoptera 3; Ostreida 2; Mytilida 1; larger: Ptychodera flava 1
+ORF2.DNA_P.x20	DNA/P	ORF2	5	Anthoathecata 1; Cypriniformes 1; Esociformes 1; Phlebobranchia 1; larger: Lottia gigantea 1
+ENV.LTR_Gypsy.x50	LTR/Gypsy	ENV	9	Scleractinia 2; Beloniformes 1; Chitonida 1; Cypriniformes 1; Gadiformes 1; Hirudinida 1; Lepidoptera 1; Ostreida 1
+GAG.LTR_DIRS.x7	LTR/DIRS	GAG	8	Cypriniformes 4; Cichliformes 2; Beloniformes 1; Perciformes 1
+ORF.LINE_Tad1.x10	LINE/Tad1	ORF	23	Helotiales 19; Pleosporales 3; Mycosphaerellales 1
+ORF2.DNA_Sola-1.x1	DNA/Sola-1	ORF2	16	Hemiptera 5; Venerida 4; Aplysiida 2; Orthoptera 2; Anthoathecata 1; Mytilida 1; larger: Ptychodera flava 1
 ENV.LTR_Copia.x85	LTR	ENV	6	Poales 6
-ORF.Pararetrovirus.x14	Pararetrovirus	ORF	6	Rosales 2; Solanales 2; Malpighiales 1; Myrtales 1
-GAG.LTR_Pao.x61	LTR/Pao	GAG	13	Cypriniformes 7; Beloniformes 2; Anguilliformes 1; Characiformes 1; Cichliformes 1; Rajiformes 1
+ORF.Pararetrovirus.x14	Pararetrovirus	ORF	6	Rosales 2; Amborellales 1; Malpighiales 1; Myrtales 1; Solanales 1
+GAG.LTR_Pao.x61	LTR/Pao	GAG	13	Cypriniformes 3; Actiniaria 2; Anguilliformes 1; Beloniformes 1; Cichliformes 1; Ostreida 1; Perciformes 1; Rajiformes 1; Venerida 1; larger: Ptychodera flava 1
 ORF2.DNA_CMC-EnSpm.x5	DNA/CMC-EnSpm	ORF2	29	Pucciniales 29
 ORF2.DNA_PIF-Harbinger.x44	DNA/PIF-Harbinger	ORF2	7	Ostreida 5; Arcoida 1; Mytilida 1
-ORF.DNA_Maverick.x5	DNA/Maverick	ORF	20	Anura 3; Cypriniformes 3; Sphenodontia 3; Anguilliformes 2; Camarodonta 2; Phlebobranchia 2; Squamata 2; Coelacanthiformes 1; Esociformes 1; Testudines 1
+ORF.DNA_Maverick.x5	DNA/Maverick	ORF	20	Entomobryomorpha 3; Anura 2; Camarodonta 2; Phlebobranchia 2; Sphenodontia 2; Anguilliformes 1; Cichliformes 1; Coelacanthiformes 1; Cypriniformes 1; Diplostraca 1; Esociformes 1; Hymenoptera 1; Testudines 1; larger: Ptychodera flava 1
 ORF2.DNA_MULE-MuDR.x13	DNA/MULE-MuDR	ORF2	8	Poales 8
 ORF2.DNA_CMC-Transib.x1	DNA/CMC-Transib	ORF2	12	Diptera 10; Coleoptera 1; Lepidoptera 1
 ORF.PLE.x48	PLE	ORF	6	Rhabditida 3; Carybdeida 1; Leptothecata 1; larger: Ptychodera flava 1
-ORF2.DNA_CMC-EnSpm.x6	DNA/CMC-EnSpm	ORF2	27	Boletales 14; Agaricales 6; Polyporales 4; Hymenochaetales 2; Atheliales 1
-ORF2.DNA_CMC-EnSpm.x42	DNA/CMC-EnSpm	ORF2	9	Cypriniformes 5; Phlebobranchia 2; Anguilliformes 1; Beloniformes 1
-ORF2.DNA_P.x11	DNA/P	ORF2	8	Siphonostomatoida 7; Rhynchobdellida 1
+ORF2.DNA_CMC-EnSpm.x6	DNA/CMC-EnSpm	ORF2	27	Boletales 11; Agaricales 9; Hymenochaetales 2; Polyporales 2; Atheliales 1; Auriculariales 1; Russulales 1
+ORF2.DNA_CMC-EnSpm.x42	DNA/CMC-EnSpm	ORF2	9	Cypriniformes 5; Anthoathecata 1; Beloniformes 1; Diptera 1; Phlebobranchia 1
+ORF2.DNA_P.x11	DNA/P	ORF2	8	Siphonostomatoida 6; Coleoptera 1; Rhynchobdellida 1
 ORF.DNA_Maverick.x33	DNA/Maverick	ORF	5	Ostreida 2; Phlebobranchia 1; Sabellida 1; larger: Ptychodera flava 1
-ORF2.DNA_P.x9	DNA/P	ORF2	8	Decapoda 3; Siphonostomatoida 3; Anthoathecata 2
-ORF2.DNA_Ginger.x1	DNA	ORF2	15	Hemiptera 6; Orthoptera 2; Trichinellida 2; Trichoplacea 2; Decapoda 1; Glomerales 1; Littorinimorpha 1
-ORF2.DNA_CMC-EnSpm.x7	DNA/CMC-EnSpm	ORF2	26	Pucciniales 26
-ENV.LTR_Gypsy.x33	LTR/Gypsy	ENV	13	Diptera 5; Trochida 2; Chitonida 1; Notacanthiformes 1; Plecoptera 1; Scleractinia 1; Venerida 1; larger: Ptychodera flava 1
+ORF2.DNA_P.x9	DNA/P	ORF2	8	Decapoda 3; Siphonostomatoida 3; Anthoathecata 1; Coleoptera 1
+ORF2.DNA_Ginger.x1	DNA	ORF2	15	Hemiptera 6; Anthoathecata 1; Chimaeriformes 1; Decapoda 1; Glomerales 1; Littorinimorpha 1; Pezizales 1; Siphonostomatoida 1; Trichinellida 1; Trichoplacea 1
+ORF2.DNA_CMC-EnSpm.x7	DNA/CMC-EnSpm	ORF2	26	Pucciniales 24; Agaricales 2
+ENV.LTR_Gypsy.x33	LTR/Gypsy	ENV	13	Diptera 6; Venerida 2; Chitonida 1; Lepidoptera 1; Plecoptera 1; Scleractinia 1; Trochida 1
 ORF2.DNA_MULE-MuDR.x10	DNA/MULE-MuDR	ORF2	8	Brassicales 8
-ORF.LTR_ERVL.x4	LTR/ERVL	ORF	12	Rodentia 4; Primates 2; larger: Boreoeutheria 2; larger: Eutheria 2; Sirenia 1; Tubulidentata 1
-ORF.Pararetrovirus.x3	Pararetrovirus	ORF	20	Brassicales 5; Amborellales 4; Vitales 4; Rosales 3; Cucurbitales 2; Malpighiales 2
-ORF.Pararetrovirus.x8	Pararetrovirus	ORF	11	Vitales 8; Myrtales 2; Malpighiales 1
+ORF.LTR_ERVL.x4	LTR/ERVL	ORF	12	Rodentia 4; Pilosa 2; Primates 2; larger: Eutheria 2; Tubulidentata 1; larger: Boreoeutheria 1
+ORF.Pararetrovirus.x3	Pararetrovirus	ORF	20	Rosales 3; Vitales 3; Amborellales 2; Brassicales 2; Cucurbitales 2; Malpighiales 2; Asparagales 1; Fabales 1; Lamiales 1; Laurales 1; Malvales 1; Sapindales 1
+ORF.Pararetrovirus.x8	Pararetrovirus	ORF	11	Vitales 3; Myrtales 2; Solanales 2; Asterales 1; Cucurbitales 1; Fabales 1; Malpighiales 1
 HEL.RC_Helitron.x45	RC/Helitron	HEL	6	Chiroptera 6
 ORF.LINE_I-Jockey.x16	LINE	ORF	11	Decapoda 10; Amphipoda 1
-ORF2.DNA_PIF-Harbinger.x51	DNA/PIF-Harbinger	ORF2	6	Diptera 2; Anura 1; Cichliformes 1; Coleoptera 1; Hemiptera 1
-GAG.LTR_Copia.x135	LTR/Copia	GAG	5	Poales 3; Brassicales 2
-ENV.LTR_Copia.x7	LTR/Copia	ENV	19	Helotiales 10; Eurotiales 7; Gigartinales 2
+ORF2.DNA_PIF-Harbinger.x51	DNA/PIF-Harbinger	ORF2	6	Anura 2; Cichliformes 1; Coleoptera 1; Diptera 1; Hemiptera 1
+GAG.LTR_Copia.x135	LTR/Copia	GAG	5	Poales 4; Brassicales 1
+ENV.LTR_Copia.x7	LTR/Copia	ENV	19	Gigartinales 8; Eurotiales 5; Helotiales 4; Amphioxiformes 1; Ostreida 1
 ORF2.DNA_MULE-MuDR.x25	DNA/MULE-MuDR	ORF2	6	Poales 6
-ORF2.DNA_CMC-EnSpm.x49	DNA/CMC-EnSpm	ORF2	8	Cypriniformes 4; Anguilliformes 2; Beloniformes 1; Cichliformes 1
-ENV.LTR_Gypsy.x74	LTR/Gypsy	ENV	6	Cypriniformes 2; Anura 1; Comatulida 1; Forcipulatida 1; Venerida 1
-ORF.DNA_Maverick.x9	DNA/Maverick	ORF	13	Hymenoptera 5; Hemiptera 4; Diptera 3; Coleoptera 1
-ORF2.DNA_CMC-EnSpm.x112	DNA/CMC-EnSpm	ORF2	5	Boletales 3; Agaricales 2
-ORF.LTR_Gypsy.x6	LTR/Gypsy	ORF	27	Ostreida 6; Venerida 5; Phlebobranchia 4; Mytilida 3; Cardiida 2; Pectinida 2; Arcoida 1; Aspidochirotida 1; Lucinida 1; Scleractinia 1; larger: Arenicola marina 1
+ORF2.DNA_CMC-EnSpm.x49	DNA/CMC-EnSpm	ORF2	8	Cypriniformes 3; Anguilliformes 2; Beloniformes 2; Cichliformes 1
+ENV.LTR_Gypsy.x74	LTR/Gypsy	ENV	6	Anura 1; Beloniformes 1; Comatulida 1; Cypriniformes 1; Forcipulatida 1; Venerida 1
+ORF.DNA_Maverick.x9	DNA/Maverick	ORF	13	Hymenoptera 6; Hemiptera 4; Coleoptera 1; Diptera 1; Lepidoptera 1
+ORF2.DNA_CMC-EnSpm.x112	DNA/CMC-EnSpm	ORF2	5	Agaricales 3; Boletales 2
+ORF.LTR_Gypsy.x6	LTR/Gypsy	ORF	27	Balanomorpha 4; Cardiida 3; Ostreida 3; Phlebobranchia 3; Anura 1; Arcoida 1; Aspidochirotida 1; Beloniformes 1; Hemiptera 1; Mytilida 1; Odonata 1; Pectinida 1; Scleractinia 1; Tricladida 1; Venerida 1; larger: Arenicola marina 1; larger: Lottia gigantea 1; larger: Ptychodera flava 1
 ORF2.DNA_hAT.x24	DNA/hAT	ORF2	9	Decapoda 5; Anthoathecata 2; Phlebobranchia 1; Siphonostomatoida 1
 ORF2.DNA_hAT.x45	DNA/hAT	ORF2	6	Decapoda 4; Lepidoptera 1; Rhynchobdellida 1
-ORF.LINE_L1.x60	LINE/L1	ORF	8	Mytilida 4; Ostreida 2; Amphioxiformes 1; Pectinida 1
+ORF.LINE_L1.x60	LINE/L1	ORF	8	Mytilida 3; Ostreida 2; Amphioxiformes 1; Pectinida 1; Venerida 1
 ORF.LTR_ERVL.x19	LTR/ERVL	ORF	5	Rodentia 5
-ORF.LINE_I.x13	LINE	ORF	27	Lepidoptera 8; Diptera 6; Coleoptera 5; Hemiptera 5; Orthoptera 2; Hymenoptera 1
-ORF.PLE.x9	PLE	ORF	22	Orthoptera 11; Petromyzontiformes 6; Hymenoptera 2; Squamata 2; Coleoptera 1
+ORF.LINE_I.x13	LINE	ORF	27	Diptera 8; Lepidoptera 7; Hemiptera 6; Coleoptera 3; Orthoptera 2; Hymenoptera 1
+ORF.PLE.x9	PLE	ORF	22	Orthoptera 7; Entomobryomorpha 3; Coleoptera 2; Petromyzontiformes 2; Amphipoda 1; Diptera 1; Hymenoptera 1; Lepidoptera 1; Opisthorchiida 1; Phlebobranchia 1; Strigeidida 1; larger: Ptychodera flava 1
 ORF2.DNA_CMC-EnSpm.x11	DNA/CMC-EnSpm	ORF2	21	Boletales 12; Agaricales 8; Hymenochaetales 1
-ORF3.LINE_CRE.x2	LINE/CRE	ORF3	21	Lepidoptera 18; Entomobryomorpha 2; Crassiclitellata 1
-ORF2.DNA_Academ.x1	DNA/Academ	ORF2	38	Decapoda 16; Mytilida 8; Venerida 6; Arcoida 2; larger: Ptychodera flava 2; Anguilliformes 1; Ostreida 1; Sabellida 1; Sphenodontia 1
+ORF3.LINE_CRE.x2	LINE/CRE	ORF3	21	Lepidoptera 10; Crassiclitellata 4; Entomobryomorpha 3; Rhynchobdellida 3; Decapoda 1
+ORF2.DNA_Academ.x1	DNA/Academ	ORF2	38	Decapoda 15; Venerida 6; Mytilida 4; Arcoida 3; larger: Ptychodera flava 3; Sabellida 2; Anguilliformes 1; Anthoathecata 1; Camarodonta 1; Phlebobranchia 1; larger: Saccoglossus kowalevskii 1
 HEL.RC_Helitron.x49	RC/Helitron	HEL	5	Chiroptera 5
-ORF2.DNA_IS3EU.x3	DNA/IS3EU	ORF2	9	Cypriniformes 2; Anguilliformes 1; Anura 1; Beloniformes 1; Camarodonta 1; Ostreida 1; Venerida 1; larger: Saccoglossus kowalevskii 1
-ORF2.DNA_Kolobok.x22	DNA/Kolobok	ORF2	5	Pterioida 2; Cardiida 1; Hymenoptera 1; Ostreida 1
-ORF2.DNA_CMC-EnSpm.x39	DNA/CMC-EnSpm	ORF2	9	Glomerales 9
-ORF.LTR_ERV1.x81	LTR/ERV1	ORF	5	Cypriniformes 2; Rajiformes 1; Salmoniformes 1; larger: Larimichthys crocea 1
-ORF.LINE_RTE.x9	LINE	ORF	40	Sphenodontia 31; Squamata 9
-ORF3.LINE_L2.x4	LINE	ORF3	74	Cypriniformes 35; Beloniformes 16; Esociformes 5; Cichliformes 3; Actiniaria 2; Perciformes 2; Rajiformes 2; larger: Capitella teleta 2; larger: Ptychodera flava 2; Anguilliformes 1; Tetraodontiformes 1; larger: Amniota 1; larger: Dicentrarchus labrax 1; larger: Parambassis ranga 1
+ORF2.DNA_IS3EU.x3	DNA/IS3EU	ORF2	9	Ostreida 2; Venerida 2; Anguilliformes 1; Anura 1; Beloniformes 1; Cypriniformes 1; larger: Saccoglossus kowalevskii 1
+ORF2.DNA_Kolobok.x22	DNA/Kolobok	ORF2	5	Cardiida 1; Hymenoptera 1; Mytilida 1; Ostreida 1; Pterioida 1
+ORF2.DNA_CMC-EnSpm.x39	DNA/CMC-EnSpm	ORF2	9	Glomerales 7; Ostreida 1; larger: Ptychodera flava 1
+ORF.LTR_ERV1.x81	LTR/ERV1	ORF	5	Rajiformes 2; Cypriniformes 1; Salmoniformes 1; larger: Larimichthys crocea 1
+ORF.LINE_RTE.x9	LINE	ORF	40	Sphenodontia 33; Squamata 7
+ORF3.LINE_L2.x4	LINE	ORF3	74	larger: Capitella teleta 11; Rhynchobdellida 10; larger: Ptychodera flava 7; Sphenodontia 5; Anura 4; Beloniformes 4; Cypriniformes 4; Squamata 4; Lepidoptera 3; Salmoniformes 3; Chimaeriformes 2; Cichliformes 2; Hymenoptera 2; Actiniaria 1; Camarodonta 1; Cardiida 1; Coleoptera 1; Crocodylia 1; Mytilida 1; Testudines 1; Tetraodontiformes 1; Venerida 1; larger: Amniota 1; larger: Mammalia 1; larger: Saccoglossus kowalevskii 1; larger: Sauria 1
 ORF.DNA_Maverick.x13	DNA/Maverick	ORF	9	Cichliformes 2; Anguilliformes 1; Anura 1; Crocodylia 1; Cypriniformes 1; Esociformes 1; Salmoniformes 1; Testudines 1
 ORF2.DNA_Sola-2.x4	DNA	ORF2	10	Venerida 7; Ostreida 3
-ORF2.DNA_Zator.x1	DNA/Zator	ORF2	13	Anthoathecata 4; Diptera 3; Diplostraca 2; Petromyzontiformes 2; Coelacanthiformes 1; Unionida 1
-ORF2.DNA_MULE-MuDR.x15	DNA/MULE-MuDR	ORF2	7	Rosales 7
-ORF3.LINE_R1.x1	LINE	ORF3	132	Diptera 108; Hymenoptera 10; Coleoptera 7; Hemiptera 5; Dermaptera 1; Mesostigmata 1
-ORF2.DNA_Academ.x49	DNA/Academ	ORF2	5	Camarodonta 2; Anthoathecata 1; Rajiformes 1; larger: Ptychodera flava 1
-ORF.DNA_Maverick.x16	DNA/Maverick	ORF	9	Camarodonta 2; Coleoptera 2; larger: Ptychodera flava 2; Hymenoptera 1; Lepidoptera 1; Venerida 1
-ORF2.DNA_P.x7	DNA/P	ORF2	10	Diptera 9; Agaricales 1
-GAG.LTR_Gypsy.x35	LTR/Gypsy	GAG	12	Rosales 3; Brassicales 2; Fabales 2; Solanales 2; Lamiales 1; Vitales 1; Zingiberales 1
+ORF2.DNA_Zator.x1	DNA/Zator	ORF2	13	Anthoathecata 4; Unionida 3; Diptera 2; Glomerales 2; Coelacanthiformes 1; Rhynchobdellida 1
+ORF2.DNA_MULE-MuDR.x15	DNA/MULE-MuDR	ORF2	7	Rosales 6; Cucurbitales 1
+ORF3.LINE_R1.x1	LINE	ORF3	132	Diptera 43; Coleoptera 28; Hemiptera 20; Hymenoptera 17; Lepidoptera 14; Mesostigmata 5; Orthoptera 2; Agaricales 1; Dermaptera 1; Psocodea 1
+ORF2.DNA_Academ.x49	DNA/Academ	ORF2	5	Amphioxiformes 1; Anthoathecata 1; Camarodonta 1; Rajiformes 1; larger: Ptychodera flava 1
+ORF.DNA_Maverick.x16	DNA/Maverick	ORF	9	Phlebobranchia 2; Camarodonta 1; Coleoptera 1; Diplostraca 1; Hymenoptera 1; Lepidoptera 1; Venerida 1; larger: Ptychodera flava 1
+ORF2.DNA_P.x7	DNA/P	ORF2	10	Diptera 8; Agaricales 1; Coleoptera 1
+GAG.LTR_Gypsy.x35	LTR/Gypsy	GAG	12	Poales 3; Brassicales 2; Solanales 2; Fabales 1; Lamiales 1; Rosales 1; Vitales 1; Zingiberales 1
 ORF2.DNA_P.x5	DNA/P	ORF2	11	Ostreida 4; Venerida 4; larger: Ptychodera flava 3
-GAG.LINE_I.x14	LINE	GAG	26	Cypriniformes 23; Beloniformes 1; Rajiformes 1; Salmoniformes 1
+GAG.LINE_I.x14	LINE	GAG	26	Cypriniformes 9; Salmoniformes 4; Rajiformes 3; Camarodonta 2; Mytilida 2; Beloniformes 1; Decapoda 1; Diplostraca 1; Lepidoptera 1; Orthoptera 1; Pectinida 1
 ORF.LINE_R2.x32	LINE/R2	ORF	6	Lepidoptera 6
-ORF2.DNA_Zator.x2	DNA/Zator	ORF2	9	Ostreida 2; larger: Ptychodera flava 2; Amphioxiformes 1; Diptera 1; Glomerales 1; Venerida 1; larger: Lottia gigantea 1
-GAG.LTR_Gypsy.x59	LTR/Gypsy	GAG	8	Cyprinodontiformes 2; Beloniformes 1; Blenniiformes 1; Elopiformes 1; Kurtiformes 1; Perciformes 1; Siluriformes 1
-ORF1.LINE_CRE.x3	LINE/CRE	ORF1	17	Lepidoptera 17
+ORF2.DNA_Zator.x2	DNA/Zator	ORF2	9	Ostreida 3; Amphioxiformes 1; Diptera 1; Glomerales 1; Venerida 1; larger: Lottia gigantea 1; larger: Ptychodera flava 1
+GAG.LTR_Gypsy.x59	LTR/Gypsy	GAG	8	Cyprinodontiformes 2; Actiniaria 1; Anura 1; Arcoida 1; Beloniformes 1; Camarodonta 1; Siluriformes 1
+ORF1.LINE_CRE.x3	LINE/CRE	ORF1	17	Lepidoptera 11; Crassiclitellata 4; Decapoda 1; Rhynchobdellida 1
 GAG.LTR_Copia.x51	LTR/Copia	GAG	8	Eurotiales 5; Helotiales 2; Hypocreales 1
-ORF2.DNA_P.x1	DNA/P	ORF2	18	Anthoathecata 15; Phlebobranchia 2; Siphonostomatoida 1
+ORF2.DNA_P.x1	DNA/P	ORF2	18	Anthoathecata 11; Siphonostomatoida 4; Phlebobranchia 2; Decapoda 1
 ORF2.DNA_CMC-EnSpm.x65	DNA/CMC-EnSpm	ORF2	7	Beloniformes 2; Cypriniformes 2; Salmoniformes 2; Anguilliformes 1
-ORF3.LINE_I-Jockey.x7	LINE	ORF3	27	Crocodylia 9; Coelacanthiformes 5; Orthoptera 5; Coleoptera 4; Eulipotyphla 1; Lepidoptera 1; Petromyzontiformes 1; Testudines 1
+ORF3.LINE_I-Jockey.x7	LINE	ORF3	27	Crocodylia 9; Orthoptera 5; Coleoptera 4; Coelacanthiformes 3; Amphioxiformes 2; Camarodonta 2; Lepidoptera 1; Petromyzontiformes 1
 ORF.LINE_CRE.x13	LINE	ORF	5	Actiniaria 1; Anthoathecata 1; Bacillariales 1; Decapoda 1; Lepidoptera 1
-HEL.RC_Helitron.x18	RC/Helitron	HEL	14	Poales 5; Fabales 4; Diptera 3; Orthoptera 1; Petromyzontiformes 1
-ORF2.DNA_Kolobok.x3	DNA/Kolobok	ORF2	41	Anthoathecata 35; Actiniaria 4; Orthoptera 2
-ORF3.LINE_I.x1	LINE	ORF3	129	Ixodida 66; Orthoptera 24; Diptera 21; Decapoda 7; Amphipoda 2; Hemiptera 2; Pectinida 2; larger: Capitella teleta 2; Scorpiones 1; Unionida 1; Venerida 1
+HEL.RC_Helitron.x18	RC/Helitron	HEL	14	Poales 6; Diptera 3; Fabales 3; Orthoptera 1; Peronosporales 1
+ORF2.DNA_Kolobok.x3	DNA/Kolobok	ORF2	41	Anthoathecata 25; Orthoptera 6; Aplysiida 3; Hymenoptera 3; Actiniaria 2; Camarodonta 1; Diptera 1
+ORF3.LINE_I.x1	LINE	ORF3	129	Diptera 41; Ixodida 17; Decapoda 12; Orthoptera 11; Cypriniformes 8; Hemiptera 7; Coleoptera 5; Amphipoda 4; Balanomorpha 3; Venerida 3; Lepidoptera 2; larger: Capitella teleta 2; larger: Lottia gigantea 2; Aplysiida 1; Arcoida 1; Camarodonta 1; Crassiclitellata 1; Esociformes 1; Pectinida 1; Phlebobranchia 1; Rajiformes 1; Rhynchobdellida 1; Salmoniformes 1; Sphenodontia 1; larger: Biomphalaria glabrata 1
 ORF2.DNA_CMC-EnSpm.x32	DNA/CMC-EnSpm	ORF2	11	Boletales 7; Agaricales 3; Russulales 1
-GAG.LINE_I.x12	LINE	GAG	28	Diptera 27; Agaricales 1
+GAG.LINE_I.x12	LINE	GAG	28	Diptera 23; Ixodida 2; Orthoptera 2; Hemiptera 1
 ORF2.DNA_CMC-EnSpm.x85	DNA/CMC-EnSpm	ORF2	6	Agaricales 4; Boletales 2
-ENV.LTR_Gypsy.x31	LTR	ENV	13	Diptera 8; Decapoda 2; Odonata 2; Lepidoptera 1
-ORF3.PLE.x1	PLE	ORF3	164	Anura 152; Salmoniformes 9; Cypriniformes 3
-ORF2.DNA_Zator.x7	DNA/Zator	ORF2	5	Anthoathecata 2; Diptera 2; Unionida 1
-GAG.LTR_Gypsy.x10	LTR	GAG	21	Ixodida 5; Characiformes 2; Hemiptera 2; Odonata 2; Actiniaria 1; Cardiida 1; Chitonida 1; Crocodylia 1; Gadiformes 1; Pectinida 1; Perciformes 1; Symphypleona 1; Syngnathiformes 1; larger: Ptychodera flava 1
-GAG.LTR_Copia.c85	LTR/Copia	GAG	43	Poales 27; Brassicales 8; Rosales 3; Malpighiales 2; Malvales 1; Peronosporales 1; Solanales 1
-ORF.LTR_Pao.c26	LTR/Pao	ORF	64	Lepidoptera 34; Rhabditida 7; Coleoptera 5; Diptera 5; Heteronemertea 3; Scleractinia 2; Venerida 2; Actiniaria 1; Hemiptera 1; Hymenoptera 1; Ostreida 1; Raphidioptera 1; unknown 1
-ENV.LTR_Gypsy.c543	LTR/Gypsy	ENV	19	Petromyzontiformes 15; Ostreida 4
-GAG.LTR_Gypsy.c477	LTR/Gypsy	GAG	25	Poales 24; Pinales 1
+ENV.LTR_Gypsy.x31	LTR	ENV	13	Diptera 3; Ixodida 2; Lepidoptera 2; Decapoda 1; Hemiptera 1; Hymenoptera 1; Odonata 1; Phlebobranchia 1; Strigeidida 1
+ORF3.PLE.x1	PLE	ORF3	164	Anura 128; Sphenodontia 6; Salmoniformes 5; Squamata 5; Actiniaria 3; Cypriniformes 3; larger: Ptychodera flava 3; Ostreida 2; Crocodylia 1; Heteronemertea 1; Rajiformes 1; Rhabditida 1; Rhinopristiformes 1; Scleractinia 1; Siphonostomatoida 1; Testudines 1; larger: Tetrapoda 1
+ORF2.DNA_Zator.x7	DNA/Zator	ORF2	5	Anthoathecata 3; Diptera 1; Unionida 1
+GAG.LTR_Gypsy.x10	LTR	GAG	21	Ixodida 3; Balanomorpha 2; Hemiptera 2; Actiniaria 1; Cardiida 1; Characiformes 1; Crocodylia 1; Diplostraca 1; Diptera 1; Gadiformes 1; Lepidoptera 1; Odonata 1; Siphonostomatoida 1; Symphypleona 1; Venerida 1; larger: Larimichthys crocea 1; larger: Ptychodera flava 1
+GAG.LTR_Copia.c85	LTR/Copia	GAG	43	Diptera 8; Poales 8; Peronosporales 7; Brassicales 5; Agaricales 4; Rosales 2; Tremellales 2; Vitales 2; Amborellales 1; Asterales 1; Fabales 1; Hemiptera 1; Malpighiales 1
+ORF.LTR_Pao.c26	LTR/Pao	ORF	64	Lepidoptera 14; Diptera 11; Rhabditida 11; Actiniaria 4; Leucosolenida 3; Balanomorpha 2; Hymenoptera 2; Malacalcyonacea 2; Anguilliformes 1; Cichliformes 1; Coleoptera 1; Entomobryomorpha 1; Hemiptera 1; Heteronemertea 1; Ixodida 1; Neuroptera 1; Odonata 1; Ostreida 1; Raphidioptera 1; Scleractinia 1; Symphypleona 1; larger: Ptychodera flava 1; unknown 1
+ENV.LTR_Gypsy.c543	LTR/Gypsy	ENV	19	Petromyzontiformes 12; Ostreida 3; Crassiclitellata 2; Coleoptera 1; Semaeostomeae 1
+GAG.LTR_Gypsy.c477	LTR/Gypsy	GAG	25	Poales 14; Pinales 2; Rosales 2; Saccharomycetales 2; Tremellales 2; Fabales 1; Pucciniales 1; Selaginellales 1
 GAG.LINE_CR1.c36	LINE/CR1	GAG	29	Diptera 29
-ORF.LINE_CR1.c10	LINE	ORF	80	Amphioxiformes 11; Beloniformes 9; Cypriniformes 8; Actiniaria 7; Anura 7; Rajiformes 6; Tetraodontiformes 6; Mytilida 4; Ostreida 4; Pectinida 3; Arcoida 2; Camarodonta 2; Cichliformes 2; Orthoptera 2; Petromyzontiformes 2; Squamata 2; Adapedonta 1; Semionotiformes 1; Venerida 1
-ENV.LTR_Gypsy.c168	LTR/Gypsy	ENV	80	Diptera 47; Hymenoptera 11; Lepidoptera 7; Coleoptera 3; Siphonaptera 3; Arcoida 2; Heteronemertea 2; Ostreida 2; Hemiptera 1; Hirudinida 1; Trichoptera 1
-GAG.LTR_Gypsy.c171	LTR/Gypsy	GAG	80	Ostreida 19; Arcoida 11; Sabellida 11; Scleractinia 5; Venerida 4; Cardiida 3; Phyllodocida 3; Terebellida 3; Actiniaria 2; Aspidochirotida 2; Cyprinodontiformes 2; larger: Ptychodera flava 2; Beloniformes 1; Blenniiformes 1; Chitonida 1; Clupeiformes 1; Cypriniformes 1; Eunicida 1; Heteronemertea 1; Lucinida 1; Neomphalida 1; Paxillosida 1; Pectinida 1; Syngnathiformes 1; larger: Capitella teleta 1
-ORF3.LINE_RTE.c15	LINE/RTE	ORF3	42	Lepidoptera 22; Rhabditida 7; Ixodida 5; Testudines 5; larger: Capitella teleta 2; Scorpiones 1
-ENV.LTR_Gypsy.c238	LTR/Gypsy	ENV	80	Cypriniformes 62; Beloniformes 6; Anura 3; Gonorynchiformes 2; Salmoniformes 2; Siluriformes 2; Perciformes 1; Solanales 1; Spariformes 1
-GAG.LINE_L1.c34	LINE	GAG	80	Anura 80
-GAG.LTR_DIRS.c9	LTR/DIRS	GAG	44	Squamata 15; Anura 10; Testudines 9; Coelacanthiformes 3; larger: Amniota 3; larger: Sauropsida 3; Diplostraca 1
-GAG.LTR_Gypsy.c491	LTR/Gypsy	GAG	23	Pucciniales 14; Agaricales 5; Polyporales 4
-GAG.LTR_ERV1.c1	LTR	GAG	80	Crocodylia 26; Primates 10; Testudines 6; Carnivora 5; Chiroptera 5; Hyracoidea 4; Sphenodontia 4; larger: Larimichthys crocea 3; Anura 2; Coelacanthiformes 2; Passeriformes 2; Sirenia 2; Squamata 2; Apodiformes 1; Didelphimorphia 1; Musophagiformes 1; Perissodactyla 1; Pholidota 1; Pilosa 1; Salmoniformes 1
-GAG.LTR_Gypsy.c150	LTR/Gypsy	GAG	80	Coleoptera 41; Plecoptera 11; Hemiptera 9; Hymenoptera 8; Odonata 7; Diptera 3; Phasmatodea 1
-ORF.DNA_Maverick.c8	DNA/Maverick	ORF	73	Diptera 23; Hymenoptera 16; Hemiptera 6; Anthoathecata 4; Coleoptera 4; Lepidoptera 4; Rhabditida 4; Actiniaria 3; Orthoptera 3; Anguilliformes 2; larger: Ptychodera flava 2; Amphipoda 1; Tricladida 1
-ORF.LINE_L1.c2	LINE	ORF	149	Poales 62; Proteales 27; Brassicales 13; Fabales 13; Solanales 11; Vitales 10; Amborellales 6; Rosales 3; Malpighiales 2; Caryophyllales 1; Pinales 1
-GAG.LTR_Gypsy.c259	LTR/Gypsy	GAG	73	Diptera 70; Agaricales 3
-ORF.LTR_Copia.c12	LTR/Copia	ORF	80	Pucciniales 11; Diptera 8; Fabales 8; Myrtales 6; Malvales 5; Rosales 5; Agaricales 4; Amborellales 4; Mycosphaerellales 3; Arecales 2; Corticiales 2; Dioscoreales 2; Peronosporales 2; Poales 2; Solanales 2; Vitales 2; Zingiberales 2; Brassicales 1; Cichliformes 1; Coleoptera 1; Diplostraca 1; Ericales 1; Lepidoptera 1; Malpighiales 1; Orthoptera 1; Proteales 1; Squamata 1
-GAG.LTR_Gypsy.c134	LTR/Gypsy	GAG	80	Lepidoptera 49; Diptera 21; Coleoptera 10
-GAG.LTR_Pao.c81	LTR/Pao	GAG	12	Diptera 8; Coleoptera 1; Lepidoptera 1; Odonata 1; Symphypleona 1
-GAG.LTR_Gypsy.c419	LTR/Gypsy	GAG	32	Hymenoptera 29; Coleoptera 2; Orthoptera 1
-GAG.LTR_Gypsy.c3	LTR	GAG	82	Helotiales 29; Cypriniformes 20; Perciformes 7; Anura 5; Tetraodontiformes 5; Squamata 4; Salmoniformes 2; Tremellales 2; Agaricales 1; Auriculariales 1; Boletales 1; Eurotiales 1; Magnaporthales 1; Mycosphaerellales 1; Pleosporales 1; Polyporales 1
-ENV.LTR_Gypsy.c95	LTR/Gypsy	ENV	80	Pucciniales 47; Malvales 14; Fabales 12; Malpighiales 7
+ORF.LINE_CR1.c10	LINE	ORF	80	Actiniaria 10; Diptera 10; Beloniformes 9; Ostreida 6; Rajiformes 6; Amphioxiformes 5; Venerida 4; Mytilida 3; Tetraodontiformes 3; Anura 2; Arcoida 2; Camarodonta 2; Cypriniformes 2; Lepidoptera 2; larger: Ptychodera flava 2; Adapedonta 1; Crocodylia 1; Decapoda 1; Ixodida 1; Orthoptera 1; Pectinida 1; Petromyzontiformes 1; Rhinopristiformes 1; Semionotiformes 1; Strigeidida 1; larger: Capitella teleta 1; larger: Parambassis ranga 1
+ENV.LTR_Gypsy.c168	LTR/Gypsy	ENV	80	Diptera 38; Lepidoptera 10; Hymenoptera 6; Coleoptera 3; Gigartinales 3; Heteronemertea 3; Ostreida 3; Siphonaptera 3; Arcoida 2; Actiniaria 1; Anthoathecata 1; Eunicida 1; Hemiptera 1; Hirudinida 1; Scleralcyonacea 1; Terebellida 1; Trichoptera 1; Venerida 1
+GAG.LTR_Gypsy.c171	LTR/Gypsy	GAG	80	Ostreida 21; Arcoida 11; Sabellida 9; Scleractinia 4; Cardiida 3; Cyprinodontiformes 3; Phyllodocida 3; Ixodida 2; Terebellida 2; Venerida 2; Actiniaria 1; Beloniformes 1; Blenniiformes 1; Chitonida 1; Cichliformes 1; Coleoptera 1; Comatulida 1; Cypriniformes 1; Eunicida 1; Heteronemertea 1; Hymenoptera 1; Lucinida 1; Mytilida 1; Neomphalida 1; Pectinida 1; Perciformes 1; Scleralcyonacea 1; Syngnathiformes 1; larger: Capitella teleta 1; larger: Ptychodera flava 1
+ORF3.LINE_RTE.c15	LINE/RTE	ORF3	42	Rhabditida 19; Lepidoptera 12; Ixodida 4; Camarodonta 2; Testudines 2; Cardiida 1; Hemiptera 1; larger: Capitella teleta 1
+ENV.LTR_Gypsy.c238	LTR/Gypsy	ENV	80	Anura 28; Cypriniformes 17; Agaricales 9; Tremellales 6; Synbranchiformes 3; Microbotryales 2; Perciformes 2; Poales 2; Sphenodontia 2; Beloniformes 1; Boletales 1; Characiformes 1; Fabales 1; Gonorynchiformes 1; Gymnophiona 1; Protosteliida 1; Semionotiformes 1; Tetraodontiformes 1
+GAG.LINE_L1.c34	LINE	GAG	80	Anura 68; Squamata 9; Cypriniformes 3
+GAG.LTR_DIRS.c9	LTR/DIRS	GAG	44	Squamata 10; Testudines 9; Anura 8; Coelacanthiformes 4; Cypriniformes 3; larger: Amniota 3; Diplostraca 2; larger: Sauropsida 2; Actiniaria 1; Cichliformes 1; Rhabditida 1
+GAG.LTR_Gypsy.c491	LTR/Gypsy	GAG	23	Pucciniales 11; Agaricales 4; Polyporales 3; Pezizales 2; Beloniformes 1; Funariales 1; Venerida 1
+GAG.LTR_ERV1.c1	LTR	GAG	80	Crocodylia 14; Testudines 10; Carnivora 6; Anura 5; Sphenodontia 5; Squamata 4; Chimaeriformes 3; Chiroptera 3; Sirenia 3; larger: Larimichthys crocea 3; Apodiformes 2; Artiodactyla 2; Coelacanthiformes 2; Passeriformes 2; Perissodactyla 2; Anabantiformes 1; Blenniiformes 1; Cypriniformes 1; Didelphimorphia 1; Esociformes 1; Musophagiformes 1; Perciformes 1; Pilosa 1; Primates 1; Proboscidea 1; Psittaciformes 1; Rajiformes 1; Salmoniformes 1; Synbranchiformes 1
+GAG.LTR_Gypsy.c150	LTR/Gypsy	GAG	80	Coleoptera 19; Hymenoptera 16; Hemiptera 11; Odonata 11; Diptera 10; Plecoptera 9; Ixodida 2; Orthoptera 1; Phasmatodea 1
+ORF.DNA_Maverick.c8	DNA/Maverick	ORF	73	Diptera 23; Hymenoptera 16; Hemiptera 6; Anthoathecata 4; Coleoptera 4; Lepidoptera 4; Rhabditida 4; Actiniaria 3; Orthoptera 3; Tricladida 2; Amphipoda 1; Anguilliformes 1; Ostreida 1; larger: Ptychodera flava 1
+ORF.LINE_L1.c2	LINE	ORF	149	Poales 51; Fabales 25; Brassicales 19; Proteales 13; Rosales 11; Solanales 8; Vitales 6; Amborellales 5; Caryophyllales 2; Malpighiales 2; Malvales 2; Arecales 1; Diptera 1; Liliales 1; Myrtales 1; larger: Saccoglossus kowalevskii 1
+GAG.LTR_Gypsy.c259	LTR/Gypsy	GAG	73	Diptera 65; Coleoptera 6; Hymenoptera 2
+ORF.LTR_Copia.c12	LTR/Copia	ORF	80	Pucciniales 13; Poales 11; Surirellales 10; Zingiberales 7; Agaricales 4; Ericales 3; Rosales 3; Thalassiosirales 3; Bacillariales 2; Cichliformes 2; Diptera 2; Fabales 2; Malvales 2; Squamata 2; Amborellales 1; Auriculariales 1; Beloniformes 1; Boletales 1; Coleoptera 1; Eurotiales 1; Hymenoptera 1; Isochrysidales 1; Lepidoptera 1; Myrtales 1; Orthoptera 1; Peronosporales 1; Prymnesiales 1; Solanales 1
+GAG.LTR_Gypsy.c134	LTR/Gypsy	GAG	80	Diptera 30; Lepidoptera 26; Coleoptera 13; Hymenoptera 6; Siphonaptera 3; Hemiptera 1; Trichoptera 1
+GAG.LTR_Pao.c81	LTR/Pao	GAG	12	Diptera 7; Coleoptera 1; Lepidoptera 1; Odonata 1; Raphidioptera 1; Symphypleona 1
+GAG.LTR_Gypsy.c419	LTR/Gypsy	GAG	32	Hymenoptera 23; Coleoptera 6; Lepidoptera 2; Orthoptera 1
+GAG.LTR_Gypsy.c3	LTR	GAG	82	Helotiales 29; Cypriniformes 19; Anura 5; Perciformes 4; Squamata 4; Pucciniales 3; Tetraodontiformes 3; Eurotiales 2; Pleosporales 2; Salmoniformes 2; Tremellales 2; Agaricales 1; Boletales 1; Hypocreales 1; Magnaporthales 1; Pezizales 1; Polyporales 1; unknown 1
+ENV.LTR_Gypsy.c95	LTR/Gypsy	ENV	80	Pucciniales 30; Poales 13; Fabales 5; Polyporales 5; Funariales 3; Malpighiales 3; Agaricales 2; Brassicales 2; Malvales 2; Proteales 2; Rosales 2; Serinales 2; Solanales 2; Vitales 2; Amborellales 1; Boletales 1; Caryophyllales 1; Helotiales 1; Pinales 1
 GAG.LTR_Copia.c58	LTR/Copia	GAG	58	Pucciniales 58
-GAG.LTR_Gypsy.c796	LTR/Gypsy	GAG	8	Agaricales 3; Hymenochaetales 3; Corticiales 2
-ORF3.LINE_L1.c93	LINE/L1	ORF3	53	Anura 22; Crocodylia 10; Cypriniformes 8; Amphioxiformes 6; Beloniformes 2; Tetraodontiformes 2; Rajiformes 1; Rhinopristiformes 1; Salmoniformes 1
-ORF.DNA_Maverick.c22	DNA/Maverick	ORF	10	Hymenoptera 3; Ostreida 3; Glomerales 2; Venerida 2
-GAG.LTR_Gypsy.c63	LTR/Gypsy	GAG	80	Cypriniformes 25; Clupeiformes 8; Perciformes 6; Gobiiformes 5; Siluriformes 5; Spariformes 5; Blenniiformes 4; Anguilliformes 3; Beloniformes 3; Atheriniformes 2; Cichliformes 2; Cyprinodontiformes 2; Elopiformes 2; Syngnathiformes 2; Carangiformes 1; Characiformes 1; Pleuronectiformes 1; Tetraodontiformes 1; larger: Amphiprion percula 1; larger: Larimichthys crocea 1
-GAG.LTR_Ngaro.c10	LTR	GAG	10	Actiniaria 4; Anura 2; Camarodonta 2; Squamata 1; Temnopleuroida 1
-GAG.LTR_Gypsy.c911	LTR/Gypsy	GAG	6	Diptera 4; Agaricales 2
-ORF2.DNA_P.c4	DNA/P	ORF2	22	Diptera 22
-ENV.LTR_ERV1.c47	LTR	ENV	12	Anura 5; Crocodylia 5; Squamata 1; Testudines 1
-GAG.LTR_DIRS.c25	LTR/DIRS	GAG	14	Cypriniformes 7; Cichliformes 2; Perciformes 2; Tetraodontiformes 2; Beloniformes 1
-GAG.LTR_Copia.c32	LTR/Copia	GAG	80	Poales 50; Fabales 6; Rosales 5; Malvales 4; Brassicales 3; Malpighiales 3; Vitales 3; Zingiberales 2; Asparagales 1; Dioscoreales 1; Gentianales 1; Myrtales 1
-ENV.LTR_Gypsy.c366	LTR/Gypsy	ENV	43	Diptera 41; Coleoptera 1; Ixodida 1
-ORF1.LINE_R2.c28	LINE	ORF1	11	Decapoda 3; Lepidoptera 3; Squamata 3; Mastigamoebida 2
+GAG.LTR_Gypsy.c796	LTR/Gypsy	GAG	8	Agaricales 4; Hymenochaetales 3; Corticiales 1
+ORF3.LINE_L1.c93	LINE/L1	ORF3	53	Anura 15; Crocodylia 9; Cypriniformes 8; Amphioxiformes 5; Beloniformes 2; Rodentia 2; Salmoniformes 2; Tetraodontiformes 2; larger: Saccoglossus kowalevskii 2; Cichliformes 1; Perciformes 1; Rajiformes 1; Rhinopristiformes 1; Squamata 1; Venerida 1
+ORF.DNA_Maverick.c22	DNA/Maverick	ORF	10	Hymenoptera 3; Glomerales 2; Ostreida 2; Venerida 2; Hemiptera 1
+GAG.LTR_Gypsy.c63	LTR/Gypsy	GAG	80	Cypriniformes 25; Clupeiformes 9; Perciformes 6; Anguilliformes 4; Beloniformes 4; Gobiiformes 4; Actiniaria 3; Siluriformes 3; Atheriniformes 2; Characiformes 2; Cichliformes 2; Cyprinodontiformes 2; Elopiformes 2; Ostreida 2; Tetraodontiformes 2; Amphioxiformes 1; Blenniiformes 1; Coelacanthiformes 1; Notacanthiformes 1; Spariformes 1; Syngnathiformes 1; larger: Amphiprion percula 1; larger: Larimichthys crocea 1
+GAG.LTR_Ngaro.c10	LTR	GAG	10	Actiniaria 5; Anura 2; Camarodonta 1; Squamata 1; Temnopleuroida 1
+GAG.LTR_Gypsy.c911	LTR/Gypsy	GAG	6	Diptera 6
+ORF2.DNA_P.c4	DNA/P	ORF2	22	Diptera 18; Siphonostomatoida 3; Diplostraca 1
+ENV.LTR_ERV1.c47	LTR	ENV	12	Anura 5; Crocodylia 3; Testudines 2; Sphenodontia 1; Squamata 1
+GAG.LTR_DIRS.c25	LTR/DIRS	GAG	14	Cypriniformes 7; Perciformes 2; Tetraodontiformes 2; Beloniformes 1; Cichliformes 1; Coelacanthiformes 1
+GAG.LTR_Copia.c32	LTR/Copia	GAG	80	Poales 37; Rosales 12; Malvales 6; Fabales 5; Brassicales 4; Malpighiales 3; Vitales 3; Zingiberales 3; Dioscoreales 2; Myrtales 2; Asparagales 1; Gentianales 1; Solanales 1
+ENV.LTR_Gypsy.c366	LTR/Gypsy	ENV	43	Diptera 18; Ixodida 10; Hymenoptera 9; Coleoptera 2; Acipenseriformes 1; Odonata 1; Plecoptera 1; Salmoniformes 1
+ORF1.LINE_R2.c28	LINE	ORF1	11	Decapoda 3; Lepidoptera 3; Mastigamoebida 3; Squamata 2
 GAG.LINE_Tad1.c12	LINE/Tad1	GAG	34	Helotiales 34
-GAG.LTR_ERV1.c27	LTR	GAG	26	Testudines 7; Anura 5; Squamata 4; Coelacanthiformes 3; Crocodylia 2; Rajiformes 2; Sphenodontia 2; Ortervirales 1
-ORF.LINE_R1.c8	LINE	ORF	80	Diptera 67; Coleoptera 4; Agaricales 2; Lepidoptera 2; Orthoptera 2; Hemiptera 1; Hymenoptera 1; Scorpiones 1
+GAG.LTR_ERV1.c27	LTR	GAG	26	Anura 5; Coelacanthiformes 4; Squamata 4; Testudines 4; Sphenodontia 3; Rajiformes 2; Characiformes 1; Crocodylia 1; Ortervirales 1; Passeriformes 1
+ORF.LINE_R1.c8	LINE	ORF	80	Diptera 49; Lepidoptera 16; Coleoptera 4; Hemiptera 4; Hymenoptera 2; Diplostraca 1; Entomobryomorpha 1; Orthoptera 1; Scorpiones 1; Trombidiformes 1
 GAG.LTR_Pao.c32	LTR/Pao	GAG	46	Diptera 46
 GAG.LTR_Copia.c265	LTR/Copia	GAG	15	Poales 15
-ORF2.DNA_TcMar.c4	DNA/TcMar	ORF2	75	Pucciniales 23; Diversisporales 21; Pezizales 19; Agaricales 7; Albuginales 2; Mucorales 2; Glomerales 1
-GAG.LTR_Gypsy.c107	LTR/Gypsy	GAG	80	Anura 15; Cypriniformes 13; Testudines 10; Crocodylia 9; Sphenodontia 9; Perciformes 7; Acipenseriformes 3; Anguilliformes 3; Cichliformes 3; Coelacanthiformes 2; Blenniiformes 1; Gadiformes 1; Notacanthiformes 1; Osteoglossiformes 1; Siluriformes 1; Spariformes 1
+ORF2.DNA_TcMar.c4	DNA/TcMar	ORF2	75	Pucciniales 24; Diversisporales 18; Agaricales 16; Pezizales 11; Glomerales 3; Albuginales 1; Hymenochaetales 1; Mucorales 1
+GAG.LTR_Gypsy.c107	LTR/Gypsy	GAG	80	Cypriniformes 13; Sphenodontia 9; Clupeiformes 8; Crocodylia 8; Anura 7; Testudines 7; Perciformes 6; Anguilliformes 3; Cichliformes 3; Acipenseriformes 2; Coelacanthiformes 2; Cyprinodontiformes 2; Siluriformes 2; Anabantiformes 1; Blenniiformes 1; Elopiformes 1; Gadiformes 1; Notacanthiformes 1; Osteoglossiformes 1; Spariformes 1; Squamata 1
 ORF2.DNA_Crypton.c1	DNA/Crypton	ORF2	79	Peronosporales 74; Albuginales 3; Pythiales 2
-GAG.LTR_Gypsy.c532	LTR/Gypsy	GAG	20	Agaricales 11; Pucciniales 7; Boletales 2
-GAG.LTR_Gypsy.c118	LTR/Gypsy	GAG	80	Diptera 79; Agaricales 1
-ORF2.DNA_CMC-EnSpm.c16	DNA/CMC-EnSpm	ORF2	13	Anthoathecata 9; Ostreida 4
-GAG.LINE_CR1.c45	LINE/CR1	GAG	17	Galliformes 10; Crocodylia 3; Passeriformes 3; Accipitriformes 1
-ENV.LTR_Gypsy.c407	LTR	ENV	35	Hymenoptera 26; Coleoptera 4; Hemiptera 4; Tricladida 1
-ORF2.DNA_CMC-EnSpm.c6	DNA/CMC-EnSpm	ORF2	35	Anthoathecata 19; Ostreida 7; Cypriniformes 4; Anguilliformes 2; Anura 1; Decapoda 1; Hemiptera 1
-GAG.LTR_Gypsy.c231	LTR/Gypsy	GAG	80	Diptera 70; Lepidoptera 5; Agaricales 3; Coleoptera 2
-GAG.LTR_Gypsy.c609	LTR/Gypsy	GAG	15	Pinales 10; Poales 5
-ORF.DNA_Maverick.c10	DNA/Maverick	ORF	62	Camarodonta 9; Venerida 9; Ostreida 8; Anura 6; Actiniaria 5; Cypriniformes 4; Sphenodontia 4; Crocodylia 3; Hymenoptera 3; Anguilliformes 2; Esociformes 2; Euglyphida 2; Squamata 2; Coleoptera 1; Salmoniformes 1; larger: Ptychodera flava 1
+GAG.LTR_Gypsy.c532	LTR/Gypsy	GAG	20	Agaricales 12; Pucciniales 6; Boletales 1; Hymenochaetales 1
+GAG.LTR_Gypsy.c118	LTR/Gypsy	GAG	80	Diptera 78; Agaricales 2
+ORF2.DNA_CMC-EnSpm.c16	DNA/CMC-EnSpm	ORF2	13	Anthoathecata 8; Ostreida 3; Cypriniformes 1; Hemiptera 1
+GAG.LINE_CR1.c45	LINE/CR1	GAG	17	Galliformes 8; Crocodylia 4; Passeriformes 2; Accipitriformes 1; Psittaciformes 1; Testudines 1
+ENV.LTR_Gypsy.c407	LTR	ENV	35	Hymenoptera 20; Tricladida 7; Coleoptera 4; Hemiptera 4
+ORF2.DNA_CMC-EnSpm.c6	DNA/CMC-EnSpm	ORF2	35	Anthoathecata 15; Ostreida 5; Cypriniformes 4; Diptera 4; Anguilliformes 2; Hemiptera 2; Anura 1; Decapoda 1; Strigeidida 1
+GAG.LTR_Gypsy.c231	LTR/Gypsy	GAG	80	Diptera 66; Lepidoptera 11; Coleoptera 2; Agaricales 1
+GAG.LTR_Gypsy.c609	LTR/Gypsy	GAG	15	Pinales 9; Poales 5; Selaginellales 1
+ORF.DNA_Maverick.c10	DNA/Maverick	ORF	62	Camarodonta 9; Venerida 9; Ostreida 8; Anura 6; Crocodylia 4; Cypriniformes 4; Sphenodontia 4; Hymenoptera 3; Actiniaria 2; Anguilliformes 2; Coleoptera 2; Esociformes 2; Euglyphida 2; Squamata 2; Salmoniformes 1; Testudines 1; larger: Ptychodera flava 1
 ORF2.DNA_MULE-NOF.c5	DNA	ORF2	5	Phlebobranchia 2; Coleoptera 1; Hymenoptera 1; Rhynchobdellida 1
-ENV.LTR_Gypsy.c256	LTR	ENV	75	Diptera 51; Coleoptera 14; Agaricales 4; Hemiptera 2; Lefavirales 2; Lepidoptera 2
+ENV.LTR_Gypsy.c256	LTR	ENV	75	Diptera 50; Coleoptera 14; Hemiptera 4; Lepidoptera 4; Hymenoptera 1; Lefavirales 1; larger: Lottia gigantea 1
 GAG.LTR_ERV.c5	LTR/ERV	GAG	35	Crocodylia 35
-GAG.LTR_Copia.c431	LTR/Copia	GAG	7	Helotiales 5; Eurotiales 2
-GAG.LINE_RTE.c30	LINE	GAG	7	Coleoptera 4; Hymenoptera 3
-ENV.LTR_ERV1.c55	LTR	ENV	9	Passeriformes 8; Psittaciformes 1
-GAG.LTR_Gypsy.c347	LTR/Gypsy	GAG	47	Scleractinia 12; Diptera 10; Ostreida 5; Actiniaria 4; Lepidoptera 3; Cardiida 2; Coleoptera 2; Venerida 2; Chitonida 1; Comatulida 1; Heteronemertea 1; Myida 1; Pectinida 1; Trochida 1; larger: Ptychodera flava 1
-ORF2.DNA_Sola-2.c5	DNA/Sola-2	ORF2	9	Hymenoptera 9
-GAG.LTR_Gypsy.c223	LTR/Gypsy	GAG	80	Diptera 76; Agaricales 4
-ENV.LTR_ERV.c6	LTR	ENV	32	Crocodylia 32
-GAG.LTR_Gypsy.c412	LTR/Gypsy	GAG	34	Gigartinales 17; Peronosporales 17
-ORF2.DNA_Sola-3.c2	DNA/Sola-3	ORF2	13	Amphioxiformes 6; Ostreida 4; larger: Lottia gigantea 2; Scleractinia 1
-GAG.LTR_Copia.c18	LTR/Copia	GAG	80	Pucciniales 73; Diptera 4; Hymenoptera 2; Sphenodontia 1
-GAG.LTR_Gypsy.c533	LTR/Gypsy	GAG	20	Helotiales 20
+GAG.LTR_Copia.c431	LTR/Copia	GAG	7	Helotiales 3; Eurotiales 2; Gigartinales 2
+GAG.LINE_RTE.c30	LINE	GAG	7	Coleoptera 4; Hymenoptera 2; larger: Ptychodera flava 1
+ENV.LTR_ERV1.c55	LTR	ENV	9	Passeriformes 4; Crocodylia 3; Anura 1; Apodiformes 1
+GAG.LTR_Gypsy.c347	LTR/Gypsy	GAG	47	Diptera 22; Coleoptera 4; Lepidoptera 4; Scleractinia 3; Actiniaria 1; Anthoathecata 1; Arcoida 1; Balanomorpha 1; Cardiida 1; Comatulida 1; Malacalcyonacea 1; Odonata 1; Orthoptera 1; Phasmatodea 1; Sabellida 1; Siphonostomatoida 1; Temnopleuroida 1; Venerida 1
+ORF2.DNA_Sola-2.c5	DNA/Sola-2	ORF2	9	Hymenoptera 7; Lepidoptera 1; Orthoptera 1
+GAG.LTR_Gypsy.c223	LTR/Gypsy	GAG	80	Diptera 71; Agaricales 9
+ENV.LTR_ERV.c6	LTR	ENV	32	Crocodylia 29; Testudines 3
+GAG.LTR_Gypsy.c412	LTR/Gypsy	GAG	34	Peronosporales 21; Gigartinales 12; Albuginales 1
+ORF2.DNA_Sola-3.c2	DNA/Sola-3	ORF2	13	Ostreida 4; Amphioxiformes 3; Anthoathecata 3; Actiniaria 1; Scleractinia 1; larger: Lottia gigantea 1
+GAG.LTR_Copia.c18	LTR/Copia	GAG	80	Pucciniales 64; Diptera 11; Sphenodontia 3; Fabales 1; Rosales 1
+GAG.LTR_Gypsy.c533	LTR/Gypsy	GAG	20	Helotiales 18; Magnaporthales 1; Mycosphaerellales 1
 GAG.LINE_R1.c26	LINE/R1	GAG	7	Diptera 7
-HEL.RC_Helitron.c18	RC/Helitron	HEL	26	Ostreida 20; Cypriniformes 5; Beloniformes 1
-ENV.LTR_Gypsy.c358	LTR/Gypsy	ENV	45	Diptera 42; Agaricales 3
-GAG.LTR_Gypsy.c597	LTR/Gypsy	GAG	15	Agaricales 12; Boletales 3
-ORF.LTR_Gypsy.c93	LTR/Gypsy	ORF	80	Hemiptera 28; Lepidoptera 28; Hymenoptera 10; Coleoptera 9; Orthoptera 2; Rhynchobdellida 2; Diptera 1
-ENV.LTR_Gypsy.c143	LTR/Gypsy	ENV	80	Pucciniales 80
-ORF2.DNA_CMC-EnSpm.c2	DNA/CMC-EnSpm	ORF2	80	Poales 75; Fabales 5
-ORF1.LINE_R2.c15	LINE	ORF1	22	Cypriniformes 7; Amphioxiformes 4; Tetraodontiformes 4; Rajiformes 3; Beloniformes 2; Cichliformes 2
-ORF3.LINE_CRE.c4	LINE	ORF3	12	Tremellales 5; Hypocreales 4; Magnaporthales 2; Wallemiales 1
-ORF.LINE_RTE.c19	LINE	ORF	34	Diptera 15; Venerida 11; Chlamydomonadales 8
+HEL.RC_Helitron.c18	RC/Helitron	HEL	26	Ostreida 17; Beloniformes 3; Cypriniformes 3; Phlebobranchia 2; Sabellida 1
+ENV.LTR_Gypsy.c358	LTR/Gypsy	ENV	45	Diptera 45
+GAG.LTR_Gypsy.c597	LTR/Gypsy	GAG	15	Agaricales 12; Boletales 2; Sporidiobolales 1
+ORF.LTR_Gypsy.c93	LTR/Gypsy	ORF	80	Hemiptera 29; Lepidoptera 28; Coleoptera 9; Hymenoptera 7; Rhynchobdellida 3; Orthoptera 2; Diptera 1; Siphonaptera 1
+ENV.LTR_Gypsy.c143	LTR/Gypsy	ENV	80	Pucciniales 77; Chlamydomonadales 2; Dictyosteliales 1
+ORF2.DNA_CMC-EnSpm.c2	DNA/CMC-EnSpm	ORF2	80	Poales 69; Fabales 10; Rosales 1
+ORF1.LINE_R2.c15	LINE	ORF1	22	Cypriniformes 6; Beloniformes 3; Rajiformes 3; Tetraodontiformes 3; Amphioxiformes 2; Aplysiida 1; Camarodonta 1; Cichliformes 1; Lepidoptera 1; Physariida 1
+ORF3.LINE_CRE.c4	LINE	ORF3	12	Tremellales 5; Hypocreales 4; Decapoda 1; Magnaporthales 1; Wallemiales 1
+ORF.LINE_RTE.c19	LINE	ORF	34	Venerida 9; Diptera 8; Chlamydomonadales 6; Mytilida 2; Camarodonta 1; Hymenoptera 1; Ixodida 1; Orthoptera 1; Ostreida 1; Rhinopristiformes 1; Scorpiones 1; larger: Ptychodera flava 1; larger: Saccoglossus kowalevskii 1
 ORF2.DNA_MULE-NOF.c3	DNA	ORF2	10	Diptera 5; Hymenoptera 2; Agaricales 1; Coleoptera 1; Hemiptera 1
-ORF2.DNA_hAT.c114	DNA/hAT	ORF2	8	Anthoathecata 5; larger: Ptychodera flava 2; Ostreida 1
-HEL.RC_Helitron.c23	RC/Helitron	HEL	16	Diptera 15; Ostreida 1
-GAG.LTR_Gypsy.c320	LTR/Gypsy	GAG	55	Diptera 51; Agaricales 3; Hymenoptera 1
-ORF.LINE_R2.c12	LINE	ORF	29	Peronosporales 27; Pythiales 2
-ORF.Pararetrovirus.c6	Pararetrovirus	ORF	19	Malpighiales 6; Myrtales 5; Brassicales 4; Fabales 3; Rosales 1
+ORF2.DNA_hAT.c114	DNA/hAT	ORF2	8	Anthoathecata 3; Amphioxiformes 2; larger: Ptychodera flava 2; Ostreida 1
+HEL.RC_Helitron.c23	RC/Helitron	HEL	16	Diptera 13; Ostreida 2; Sabellida 1
+GAG.LTR_Gypsy.c320	LTR/Gypsy	GAG	55	Diptera 44; Hymenoptera 8; Agaricales 3
+ORF.LINE_R2.c12	LINE	ORF	29	Peronosporales 23; Pythiales 5; Saprolegniales 1
+ORF.Pararetrovirus.c6	Pararetrovirus	ORF	19	Fabales 5; Brassicales 4; Malpighiales 4; Myrtales 3; Amborellales 1; Rosales 1; Solanales 1
 GAG.LTR_Gypsy.c14	LTR/Gypsy	GAG	80	Pucciniales 80
-ENV.LTR_Gypsy.c471	LTR/Gypsy	ENV	25	Ostreida 15; Crassiclitellata 4; larger: Saccoglossus kowalevskii 2; Arcoida 1; Eunicida 1; Trochida 1; larger: Ptychodera flava 1
+ENV.LTR_Gypsy.c471	LTR/Gypsy	ENV	25	Ostreida 13; Crassiclitellata 5; Arcoida 1; Eunicida 1; Phyllodocida 1; Sabellida 1; Trochida 1; larger: Ptychodera flava 1; larger: Saccoglossus kowalevskii 1
