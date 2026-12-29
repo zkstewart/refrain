@@ -6,7 +6,7 @@ Revised 26 December 2026, after the complete human genome and a review of all co
 
 ## 1. Host genes: done
 
-**Outcome.** On eight benchmarks the coding sequence hidden fell to 0.15 to 1.9 %, less than the curated reference hides wherever that can be compared. Genes hidden by half fell from 116 to 26 in fly, 107 to 70 in rice, 119 to 35 in Citrus, 210 to 6 on human chr19 and 33 to 2 on chr1. That is still more than the reference in fly (9), worm (59 against 6) and rice (50), so the second half of the target is not met. The figures and what remains are in [RESULTS.md](RESULTS.md). The complete human genome has to be run again.
+**Outcome.** On eight benchmarks the coding sequence hidden fell to 0.15 to 1.9 %, less than the curated reference hides wherever that can be compared. Genes hidden by half fell from 116 to 26 in fly, 107 to 70 in rice, 119 to 35 in Citrus, 210 to 6 on human chr19 and 33 to 2 on chr1. That is still more than the reference in fly (9), worm (59 against 6) and rice (50), so the second half of the target is not met. The figures and what remains are in [RESULTS.md](RESULTS.md). The complete human genome, run again on 29 December, hides 1.32 % of coding sequence (reference 1.77 %) and 128 genes by half (reference 48).
 
 How it was, for the record. Target: no more coding sequence masked than the curated reference masks, counting everything in lower case, and few genes hidden by half. Today that is 595 genes against 47 in human and 116 against 9 in fly.
 
@@ -66,4 +66,5 @@ Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line
 ## Open
 
 - Worm: 2.8 Mb in 222 families that the reference lacks; how many are real is unknown.
-- Time and memory at 3 Gb: 6 h 35 min and 22 GB. Most of the sweep's work is chance matches, so step 2 may help.
+- Time and memory at 3 Gb: 13 h 4 min and 34 GB on 24 cluster threads after step 2 (6 h 35 min and 22 GB before, on another machine).
+- Complete human genome: 128 genes hidden by half against 48 in the reference; the largest cause seen is a unit of zinc fingers (`sat714_83`) that the check of satellites let pass.

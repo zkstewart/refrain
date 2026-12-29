@@ -16,7 +16,7 @@
 | Human chr21 + chr22 (hg38) | 97 | 75.7 % | 97.1 % | **0.850** (0.846) | 98.9 % (98.2) | 99.5 % (98.8) | 0.8 GB |
 | *A. thaliana* (TAIR10) | 120 | 70.3 % | 82.3 % | **0.758** (0.751) | 90.9 % (91.5) | 92.1 % (92.3) | 1.1 GB |
 | *C. elegans* (ce11) | 100 | 84.4 % | 68.9 % | **0.759** (0.749) | 86.7 % (86.3) | 68.4 % (70.3) | 0.9 GB |
-| Human, complete, version of 26 December | 3,117 | 82.6 % | 95.3 % | **0.885** | 91.0 % | 91.0 % | 22.3 GB |
+| Human, complete (T2T-CHM13) | 3,117 | 82.5 % | 96.1 % | **0.888** (0.885) | 92.4 % (91.0) | 92.5 % (91.0) | 34.1 GB |
 
 **Time.** On 26 December, one genome at a time on 16 threads: fly 4.8 min, worm 4.4, Arabidopsis 4.8, Citrus 16.5, rice 25.0, complete human genome 6 h 35 min. The present version was run on several genomes at once, so only processor time can be compared with the version before: 9 to 13 % less in fly, Arabidopsis and worm, 7 to 26 % more in rice, chr19 and chr21 + 22, and 44 to 48 % more in Citrus and chr1. Part of the increase may come from the sharing.
 
@@ -44,7 +44,7 @@ Host genes hidden from gene prediction are the error that counts most. Everythin
 | Human chr21 + 22 | 2.18 % | **1.66 %** | 2.16 % | 16 | **9** of 758 | 10 |
 | Arabidopsis | 1.48 % | **0.60 %** | (lists no simple repeats) | 421 | **231** of 27,143 | |
 | Worm | 0.74 % | **0.24 %** | 0.74 % | 126 | **50** of 19,990 | 6 |
-| Human, complete | 3.95 % | not run yet | 1.77 % | 595 | not run yet | 47 |
+| Human, complete | 3.95 % | **1.32 %** | 1.77 % | 595 | **128** of 19,332 | 48 |
 
 Interspersed repeats and satellites alone, the part in which tools differ most:
 
@@ -116,10 +116,10 @@ What is missed in the first three are families with few copies. `--min-confidenc
 
 ## A 3.1 Gb genome
 
-The complete human genome (T2T-CHM13, 3,117 Mb) against its RepeatMasker annotation, with the version of 26 December: F1 0.885, sensitivity 82.6 %, precision 95.3 %, per chromosome F1 0.873 to 0.915. 6 h 35 min, 22.3 GB. It was scored chromosome by chromosome with the functions of `eval/evaluate.py`. Two faults showed that the smaller genomes had hidden:
+The complete human genome (T2T-CHM13, 3,117 Mb) against its RepeatMasker annotation, run again on 29 December with the version after step 2: F1 0.888, sensitivity 82.5 %, precision 96.1 %. It took 13 h 4 min and 34.1 GB on 24 threads of a cluster node; the version of 26 December took 6 h 35 min and 22.3 GB on the 16 threads of another machine. It was scored in five groups of chromosomes with `eval/evaluate.py` and `eval/cds.py`.
 
-- **Host genes.** 2.94 % of coding sequence was masked as an interspersed or satellite repeat. One family caused 39 % of that: the 84-base unit of C2H2 zinc fingers, taken for a satellite, which hid at least half of 260 genes. Most of the rest were gene families with many copies (NBPF, ANKRD, FAM90A and others). Both are addressed since; chromosomes 1 and 19 above show by how much. The complete genome has not been run again yet.
-- **Names.** The order is right for 91.0 % of bases, against 98.1 % on chr21 + 22. Names from proteins are wrong for 0.7 % of bases, names from a family's own ends for 37 %: about a dozen Alu variants are called LINE or DNA transposon.
+- **Host genes.** The coding sequence hidden fell from 3.95 % to 1.32 %, less than the curated reference hides (1.77 %). Genes hidden by half fell from 595 to 128, still more than the 48 of the reference. That is worse than chromosomes 1 and 19 on their own suggest (5 genes together). The largest cause seen is again a unit of zinc fingers taken for a satellite (`sat714_83`): on the eleven chromosomes looked at family by family it hides 49 of 215 kb. Shorter proteins of repeated units, such as keratin-associated ones, follow.
+- **Names.** The order is right for 92.4 % of bases, against 97.6 to 98.9 % on single chromosomes. Rules that work on one chromosome work less well on the whole genome.
 
 ## Weak points
 
