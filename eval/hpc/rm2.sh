@@ -4,10 +4,16 @@
 # LTR structure, from the same run) and run.tsv. A genome in which nothing was found is a result, too: families.fa is empty
 # then, and run.tsv says 0 families. That is believed only if every step of the log says so.
 # rm2.sh GENOME SEED recheck [TAG]: only judge again whether a finished run is complete, for runs made before a check was added.
+# rm2.sh GENOME SEED finish [TAG]: check and collect a run whose RepeatModeler ended well but which this script then did not accept, by a fault of its own.
 set -euo pipefail
 N=$1; S=$2; T=$3; . "$W/code/env.sh"
 O=$W/rm2/$N.s$S${4:-}; alone "$O"
 if [ "$T" = recheck ]; then [ -e "$O/families.fa" ] && [ -s "$O/RM_work/rm2.log" ] || { echo "no finished run in $O" >&2; exit 1; }; cd "$O/RM_work"
+elif [ "$T" = finish ]; then
+[ ! -e "$O/families.fa" ] || { echo "$O is finished already"; exit 0; }
+cd "$O/RM_work"; [ "$(sed -n 's/.*Exit status: //p' time.txt)" = 0 ] || { echo "RepeatModeler did not end well in $O" >&2; exit 1; }
+T=$(sed -n 's/.*RepeatModeler.* -threads \([0-9]*\).*/\1/p' time.txt); MEM=$(cat memory.txt 2> /dev/null || echo -)$'\t'-
+note "$N seed $S, collected afterwards; whether the system killed a program for want of memory has to be seen from the record of the job"
 else
 [ ! -e "$O/families.fa" ] || { echo "$O is finished already"; exit 0; }
 [ -n "${4:-}" ] || [[ " $(seeds "$N") " == *" $S "* ]] || { echo "seeds.tsv does not plan seed $S for $N" >&2; exit 1; }
@@ -21,7 +27,8 @@ rc=0; /usr/bin/time -v -o time.txt "${TE[@]}" \
 MEM=$(job_memory); tail -5 rm2.log; enough_memory
 [ "$rc" = 0 ] || { echo "RepeatModeler ended with $rc" >&2; exit 1; }
 fi
-D=$(ls -d RM_*/ | head -1); how=plain; F=$N-families.fa
+# there may be a second folder, of the program that names the families
+D=$(for d in RM_*/; do [ ! -d "$d"round-1 ] || echo "$d"; done | head -1); [ -n "$D" ] || { echo "no folder with rounds in $PWD" >&2; exit 1; }; how=plain; F=$N-families.fa
 found=$(grep -oE '[0-9]+ LTRPipeline families' rm2.log | grep -oE '^[0-9]+' | tail -1 || true)
 no() { echo "$1" >&2; return 1; }
 # The search for LTR elements runs on its own: if it breaks down, RepeatModeler goes on with what there is, often nothing
