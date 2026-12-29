@@ -1,6 +1,6 @@
 # Plan
 
-Revised 26 December 2026, after the complete human genome and a review of all code and of the former plan by Fable 5.2, each finding checked by a second reviewer. Step 1 was finished on 27 December and step 2 on 28 December, with part of step 3; the rest is open. Codes such as (core-1) refer to the review's findings.
+Revised 26 December 2026, after the complete human genome and a review of all code and of the former plan by Fable 5.2, each finding checked by a second reviewer. Step 1 was finished on 27 December and step 2 on 28 December, with part of step 3; the rest is open. Step 6 was added on 30 December. Codes such as (core-1) refer to the review's findings.
 
 **What changed.** The former plan went straight to naming. The human run shows that refrain hides whole host genes, the worst error for gene prediction, so that comes first. Two naming steps are dropped because they failed when tried on refrain's own families.
 
@@ -53,6 +53,15 @@ Get zebrafish, *Aedes aegypti*, Pacific oyster, *Puccinia*, *Chlamydomonas* and 
 Done: consensus starts in `.out` count from 1; the output directory is made at the start.
 
 Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line ends gives an empty result without an error; the stated minimum Rust version is too low.
+
+## 6. Is 0.8 the right default for the confidence cut-off?
+
+`--min-confidence` is 0.8 because the model gives a probability and a wrong family costs more than a missed one. That was a choice, not a measurement. Asked for on 30 December: F1 and hidden coding sequence at cut-offs from 0 to 1 in steps of 0.1.
+
+- **Runs:** a complete run per cut-off (`eval/confidence_sweep.sh`), because the cut-off also decides which families replace others, pass on their class and leave room for rare elements. Families rated below 0.1 in the first round are dropped before the cut-off is applied, so 0 and 0.1 are nearly the same.
+- **Genomes:** rice, Citrus and fly, on which the confidence model was fitted; worm, Arabidopsis and human chr19, on which it was not. A default that suits only the first three would prove little. The simulations are added because their truth is complete: real references lack families, which makes every low cut-off look worse than it is. None of the sealed genomes is used.
+- **Measures:** F1, sensitivity and precision; coding sequence of host genes hidden, by interspersed repeats and by everything in lower case; genes hidden by half; false sequence in the genome without repeats.
+- **Settled before the first result:** 0.8 stands if its F1 is within 0.005 of the best cut-off on every genome, and if no cut-off with an F1 as good (within 0.001) or better hides clearly less coding sequence (a tenth less) on most genomes. Otherwise the default is chosen anew by the same two measures, with hidden coding sequence deciding between cut-offs whose F1 is within 0.005. That has to happen before the version for the sealed genomes is frozen.
 
 ## Open
 
