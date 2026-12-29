@@ -15,7 +15,7 @@ rm -rf "$O.part"; mkdir -p "$O.part"; cp "$L" "$O.part/lib.fa"; cd "$O.part"; wa
 note "$N with $K ($(grep -c '^>' lib.fa || true) models), $T threads $X on $(hostname)"
 /usr/bin/time -v -o time.txt "${TE[@]}" \
   RepeatMasker -lib $Q -pa $((T < 4 ? 1 : T / 4)) $X -no_is -a -gff -xsmall -dir . "$G" > mask.log 2>&1 || { tail -20 mask.log; exit 1; }
-MEM=$(job_memory); [ -s "$N.fa.out" ] || { echo "no result" >&2; tail -20 mask.log; exit 1; }
+MEM=$(job_memory); enough_memory; [ -s "$N.fa.out" ] || { echo "no result" >&2; tail -20 mask.log; exit 1; }
 # if there is not even a simple repeat, RepeatMasker leaves out the masked genome and the table
 if grep -q '^There were no repetitive sequences detected' "$N.fa.out"; then cp "$G" "$N.fa.masked"; cp "$N.fa.out" "$N.fa.tbl"; fi
 [ -s "$N.fa.masked" ] && [ -s "$N.fa.tbl" ] || { echo "no masked genome" >&2; tail -20 mask.log; exit 1; }

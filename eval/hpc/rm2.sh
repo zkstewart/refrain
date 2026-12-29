@@ -18,7 +18,7 @@ note "$N seed $S, $T threads on $(hostname), $(lscpu | sed -n 's/^Model name: */
 te BuildDatabase -name "$N" "$W/genomes/$N/$N.fa" > build.log 2>&1 || { tail build.log >&2; exit 1; }
 rc=0; /usr/bin/time -v -o time.txt "${TE[@]}" \
   RepeatModeler -database "$N" -threads "$T" -LTRStruct -srand "$S" > rm2.log 2>&1 || rc=$?
-MEM=$(job_memory); tail -5 rm2.log
+MEM=$(job_memory); tail -5 rm2.log; enough_memory
 [ "$rc" = 0 ] || { echo "RepeatModeler ended with $rc" >&2; exit 1; }
 fi
 D=$(ls -d RM_*/ | head -1); how=plain; F=$N-families.fa
@@ -73,6 +73,7 @@ fi
 # no model may get lost while they are named
 n=$(grep -c '^>' "$F" || true); [ $how = nothing_found ] || [ "$n" = "$(grep -c '^>' "$D/${f:-consensi}.fa")" ] || { echo "RepeatClassifier wrote $n of $(grep -c '^>' "$D/${f:-consensi}.fa") models" >&2; exit 1; }
 few_lost "$n"
+[ ! -v JOB ] || enough_memory      # naming the families needs memory, too
 if [ -s "$D/consensi.fa.recon_rscout_only" ]; then
   mkdir -p nostruct; cp "$D/consensi.fa.recon_rscout_only" nostruct/n.fa
   (cd nostruct; te RepeatClassifier -consensi n.fa -threads "$T" > classify.log 2>&1; cp n.fa.classified "$O/nostruct.fa")

@@ -61,7 +61,7 @@ install() {
   [ -x "$S/env/bin/rusted-garlic" ] || { cd src/rusted-garlic; PATH=$S/env/bin:$PATH CARGO_HOME=$S/cargo cargo build --release --locked -j 4; cp target/release/rusted-garlic "$S/env/bin/"; rm -rf target "$S/cargo"; cd "$S"; }
   "$S/env/bin/python3" -m pip install -q --no-deps --no-build-isolation -e src/PrinTE
   # PrinTE would build this on its first run, where jobs that start together would race for it
-  [ -x src/PrinTE/bin/ltr_mutator ] || "$S/env/bin/g++" -std=c++17 -O3 -fopenmp src/PrinTE/src/printe/cpp/ltr_mutator.cpp -o src/PrinTE/bin/ltr_mutator
+  mkdir -p src/PrinTE/bin; [ -x src/PrinTE/bin/ltr_mutator ] || "$S/env/bin/g++" -std=c++17 -O3 -fopenmp src/PrinTE/src/printe/cpp/ltr_mutator.cpp -o src/PrinTE/bin/ltr_mutator
   # the programs the simulation leans on, with their versions, for the record
   { "$S/env/bin/iqtree" --version | head -1; "$S/env/bin/rusted-garlic" --help | head -1; "$S/env/bin/printe" --version;
     "$S/env/bin/diamond" version; "$S/env/bin/blastn" -version | head -1; } > tools.versions 2>&1 || true

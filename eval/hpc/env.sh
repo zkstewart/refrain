@@ -66,17 +66,24 @@ job_group() {
       break
     done
   done < /proc/self/cgroup; }
+# killed GROUP: how many programs of the job the kernel has ended because its memory was used up
+killed() { sed -n 's/^oom_kill //p' "$1/memory.events" 2> /dev/null || sed -n 's/^oom_kill //p' "$1/memory.oom_control" 2> /dev/null || true; }
 kernel_peak() { cat "$1/memory.peak" 2> /dev/null || cat "$1/memory.max_usage_in_bytes" 2> /dev/null || echo 0; }
 # watch_memory FILE: until job_memory is called or this script ends, FILE holds the most that all processes of the job had together, looked at every second.
 # The kernel's own peak counts the files that it keeps in memory while there is room, so it says little about what a program needs
 watch_memory() {
-  JOB=$(job_group); SEEN=$1; rm -f "$1"; [ -n "$JOB" ] || return 0; PEAK=$(kernel_peak "$JOB")
+  JOB=$(job_group); SEEN=$1; rm -f "$1"; [ -n "$JOB" ] || return 0; PEAK=$(kernel_peak "$JOB"); KILLED=$(killed "$JOB")
   ( exec 8>&- > /dev/null 2>&1 < /dev/null; set +e; top=0; want=" anon shmem "; [[ $JOB != /sys/fs/cgroup/memory/* ]] || want=" total_rss total_shmem "
     while kill -0 $$; do
       n=0; while read -r k v; do [[ $want != *" $k "* ]] || n=$((n + v)); done < "$JOB/memory.stat"
       [ "$n" -le "$top" ] || { top=$n; echo $((n / 1024)) > "$SEEN.new"; mv "$SEEN.new" "$SEEN"; }
       sleep 1
     done ) & WATCH=$!; disown; }
+# enough_memory: ends the script if a program was killed for want of memory since watch_memory. RepeatModeler and RepeatMasker may go on
+# without what it would have found, and the result would look complete
+enough_memory() {
+  local k; [ -n "$JOB" ] || return 0; k=$(killed "$JOB"); [ "${k:-0}" -gt "${KILLED:-0}" ] || return 0
+  echo "$((k - ${KILLED:-0})) programs were killed because the memory of the job was used up: this result does not count. Move it away and ask for more" >&2; exit 1; }
 # job_memory: that number and the kernel's peak in kB, "-" for what is not known or was reached before this step
 job_memory() {
   local a=- b=-; [ -z "$JOB" ] || { kill "$WATCH" 2> /dev/null || true; [ ! -s "$SEEN" ] || a=$(cat "$SEEN"); b=$(kernel_peak "$JOB"); [ "$b" -gt "$PEAK" ] && b=$((b / 1024)) || b=-; }

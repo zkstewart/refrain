@@ -56,7 +56,7 @@ note "$N as $K, refrain $V, $T threads, disturbed: ${X:-no}, profiles: $SET, opt
 [[ $ROLE != *sealed ]] || printf '%s\t%s\t%s\t%s\n' "$(date -Is)" "$N" "$K" "$V" >> "$W/refrain/sealed_runs.tsv"
 watch_memory "$PWD/memory.txt"
 /usr/bin/time -v -o time.txt "$BIN" -g "$F" -o r -t "$T" "$@" > run.log 2>&1 || { tail -20 run.log >&2; exit 1; }
-MEM=$(job_memory); rm -f memory.txt
+MEM=$(job_memory); enough_memory; rm -f memory.txt
 for f in gff3 out families.tsv masked.fasta; do [ -s "r.$f" ] || { echo "no r.$f" >&2; tail run.log >&2; exit 1; }; done
 [ "$(grep -c '>' r.library.fasta || true)" = "$(($(wc -l < r.families.tsv) - 1))" ] || { echo "library and table of families differ" >&2; exit 1; }
 if [ -n "$X" ]; then for f in gff3 out masked.fasta; do "$PY" "$W/code/disturb.py" back disturbed.tsv "r.$f" "b.$f"; mv "b.$f" "r.$f"; done; rm "$F"; fi

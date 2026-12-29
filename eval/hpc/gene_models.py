@@ -194,9 +194,12 @@ def annotation(f, all=False):
 CORE = re.compile(r"(-(RT|INT|TPase|GAG|YR)x*|Helitron-HEL1)$|^GyDB2\.(RT|INT|GAG|ENV)_")
 # these speak for a transposon only if no known host protein explains them
 WEAK = re.compile(r"^REXdb.*(-a?RH|LINE-ENDO|Helitron-HEL2)x*$")
+LONGEST = 100_000      # residues; hmmsearch refuses to go on at a longer protein
 def hmmsearch(faa, hmm, threads, tmp, *how):
     """rows of hmmsearch, --tblout or --domtblout with further options. It gains little from more than two threads, so the profiles are dealt
-    out to several of them; E-values depend on the number of proteins alone, and so the result is the same. A search that breaks off stops all"""
+    out to several of them; E-values depend on the number of proteins alone, and so the result is the same. A search that breaks off stops all.
+    Proteins that are too long for it are left out; no transposon and no single-copy gene is of that size"""
+    faa = short_enough(faa, tmp)
     k = max(1, int(threads) // 2); H = [x + "//\n" for x in open(hmm).read().split("//\n") if x.strip()]; f = [f"{tmp}/{os.path.basename(hmm)}.{i}" for i in range(min(k, len(H)))]
     for i, x in enumerate(f):
         with open(x + ".hmm", "w") as o: o.write("".join(H[i::len(f)]))
@@ -205,6 +208,23 @@ def hmmsearch(faa, hmm, threads, tmp, *how):
     R = [l for x in f for l in open(x + ".rows") if l[0] != "#"]
     for x in f: os.remove(x + ".hmm"); os.remove(x + ".rows")
     return R
+def short_enough(faa, tmp):
+    """the file itself, or a copy without the proteins longer than LONGEST"""
+    long, name, n = set(), None, 0
+    with open(faa) as f:
+        for l in f:
+            if l[0] == ">": name, n = l, 0
+            else:
+                n += len(l) - 1
+                if n > LONGEST: long.add(name)
+    if not long: return faa
+    print(f"{len(long)} proteins of more than {LONGEST} residues left out of {faa}:", ", ".join(sorted(x[1:].split()[0] for x in long)), file=sys.stderr)
+    out = os.path.join(tmp, "short.faa")
+    with open(faa) as f, open(out, "w") as o:
+        for l in f:
+            if l[0] == ">": keep = l not in long
+            if keep: o.write(l)
+    return out
 def core_rows(faa, hmm, threads, tmp): return hmmsearch(faa, hmm, threads, tmp, "-E", "1e-4", "-Z", "50000", "--domtblout")
 def best_core(lines, want=CORE):
     """{protein: (bits, profile, share of the protein)}: best core domain"""

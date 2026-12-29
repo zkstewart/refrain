@@ -71,4 +71,5 @@ os.replace(out + ".part", out); print(len(old), n[4], n[2], n[3], n[0], n[1], se
 Y
 )
 gzip -f hits.txt; mv hits.txt.gz "$O.blastx.gz"
+enough_memory
 table "$N" "$(sed -n 's/.*Elapsed.*): //p' time.txt)" "$(awk -F': ' '/User time/{u=$2}/System time/{s=$2}/Maximum resident/{m=$2}END{print u+s "\t" m}' time.txt)"$'\t'"$(job_memory)"; cd /; rm -rf "$D"; note finished
