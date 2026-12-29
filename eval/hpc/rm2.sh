@@ -47,7 +47,7 @@ rounds_ended() {
 # Sets of copies without a consensus that Refiner does not explain: it broke down there, and the library lacks these models
 lost_models() {
   local f; comm -23 <({ sed -n 's/.*Refiner did not return a consensus for \(.*\)\.$/\1/p' rm2.log; for f in "$D"LTR_*/ltr-1_family-*.fa; do [ ! -e "$f" ] || [ -s "$f.refiner_cons" ] || echo "$f"; done; } | grep -oE '[^/]+/[^/]+$' | sort) \
-    <(sed -n 's/^Refiner: No consensus could be derived from the input sequences in //p' rm2.log | grep -oE '[^/]+/[^/]+$' | sort)
+    <(sed -n 's/.*Refiner: No consensus could be derived from the input sequences in //p' rm2.log | grep -oE '[^/]+/[^/]+$' | sort)
 }
 # Is there nothing to find? RepeatModeler says "No families identified" also when a part broke down without its notice:
 # so each part has to say that it ran and found nothing, and there may be no message of trouble.
