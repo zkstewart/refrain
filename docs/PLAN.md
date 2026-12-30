@@ -69,6 +69,7 @@ Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line
 
 ## Open
 
+- **What is left beside a gene that was cut out.** A stretch is cut between two joints, and the gene can reach beyond them. In the worm the ends of sperm protein genes stay hidden this way under a LINE (`D218gj`, 2.0 kb, 110 bp of it coding), and in Citrus parts of seven neighbouring copies of one gene (`D1196gj`, 8 to 73 % of each hidden). Idea: where a piece loses a gene, look at what remains of it up to the next transposon protein. To be measured on all genomes first, because in human such blocks hold real repeats.
 - Worm: 2.8 Mb in 222 families that the reference lacks; how many are real is unknown.
 - Time and memory at 3 Gb: 13 h 4 min and 34 GB on 24 cluster threads after step 2 (6 h 35 min and 22 GB before, on another machine).
 - Complete human genome: 128 genes hidden by half against 48 in the reference; the largest cause seen is a unit of zinc fingers (`sat714_83`) that the check of satellites let pass. Repaired on 30 December: short units are now judged by the proteins in their arrays. Of 899 families, only the four of zinc fingers are affected; fly, worm, Arabidopsis and chr19 come out unchanged. The rest (NPIP, keratin-associated proteins, MUC2, PLIN4) has no such profile.
