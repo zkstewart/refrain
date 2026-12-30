@@ -320,7 +320,7 @@ fn lag(q: &[u8], sc: &Scoring) -> Option<Lag> {
         let (p, g) = (m.1 as usize, m.0 as usize);
         let mut s2 = sc.clone();
         s2.xdrop = 400; // repeats of old elements have drifted apart
-        let x = with_buf(|bf| { let old = bf.drift; bf.drift = (g / 2).max(50); let x = align_at(q, q, p, p + g, &s2, bf, false); bf.drift = old; x });
+        let x = with_buf(|bf| { let old = bf.drift; bf.drift = ((g / 2).max(50), (g / 2).max(50)); let x = align_at(q, q, p, p + g, &s2, bf, false); bf.drift = old; x });
         if x.score > best { best = x.score; o = Some(Lag { a: Iv::new(x.qs as u32, x.qe as u32), b: Iv::new(x.ts as u32, x.te as u32) }); }
     }
     o

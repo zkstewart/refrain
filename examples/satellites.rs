@@ -17,14 +17,23 @@ fn main() {
         let o = g.offs[id[t[0]]];
         m.set(Iv::new(o + t[3].parse::<u32>().unwrap() - 1, o + t[4].parse::<u32>().unwrap()));
     }
+    // dispersed repeats alone
+    let mut other = Mask::new(g.span());
+    for l in std::io::BufReader::new(std::fs::File::open(&a[1]).unwrap()).lines().map(|l| l.unwrap()).filter(|l| l.contains("Target=") && !l.contains("Name=sat")) {
+        let t: Vec<&str> = l.split('\t').collect();
+        let o = g.offs[id[t[0]]];
+        other.set(Iv::new(o + t[3].parse::<u32>().unwrap() - 1, o + t[4].parse::<u32>().unwrap()));
+    }
     let r = frames::Reader::new(&g, &m).expect("too little to learn from");
-    println!("family\tunit\tarrays\tbases\tclosed\topen\tcodons\tframe\tkept\tflanks\tplaces\tclass");
+    println!("family\tunit\tarrays\tbases\tclosed\topen\tcodons\tframe\tkept\tflanks\tspared\tduplicated\tplaces\tclass");
     let mut sats = satellites::families(&g, &tandems);
     satellites::ask(&g, &protein::Db::bundled(), &tandems, &mut sats);
     for x in sats {
-        let v: Vec<&Array> = x.arrays.iter().map(|&i| &tandems[i]).collect();
-        let ([c, u, k], t) = (r.evidence(&g, &v), r.flanks(&g, &v));
+        let mut v: Vec<&Array> = x.arrays.iter().map(|&i| &tandems[i]).collect();
+        v.sort_unstable_by_key(|a| (std::cmp::Reverse(a.iv.len()), a.iv.s));
+        let most = &v[..v.len().min(satellites::MOST)];
+        let ([c, u, k], t, s, d) = (r.evidence(&g, &v), r.flanks(&g, &other, &v), r.spared(&g, most), satellites::duplicated(&g, &m, most));
         let at: Vec<String> = v.iter().map(|a| { let (q, p) = g.local(a.iv.s); format!("{}:{}-{}", g.names[q], p, p + a.iv.len()) }).collect();
-        println!("{}\t{}\t{}\t{}\t{}\t{}\t{c:.1}\t{u:.1}\t{k:.1}\t{t:.1}\t{}\t{}", x.model.id, x.model.cons.len(), v.len(), v.iter().map(|a| a.iv.len() as u64).sum::<u64>(), x.closed as u8, frames::open(&g, &v) as u8, at.join(","), x.model.class);
+        println!("{}\t{}\t{}\t{}\t{}\t{}\t{c:.1}\t{u:.1}\t{k:.1}\t{t:.1}\t{s:.1}\t{}\t{}\t{}", x.model.id, x.model.cons.len(), v.len(), v.iter().map(|a| a.iv.len() as u64).sum::<u64>(), x.closed as u8, frames::open(&g, &v) as u8, d as u8, at.join(","), x.model.class);
     }
 }

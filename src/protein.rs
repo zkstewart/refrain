@@ -996,6 +996,14 @@ const SHARED: [&str; 8] = ["PIF1", "Pif1_2B_dom", "LAP2alpha", "ZSWIM1-3_RNaseH-
 /// Whether a match can tell a transposon from a host gene.
 pub fn telling(d: &Domain) -> bool { !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown") && !SHARED.contains(&d.name.as_str()) }
 
+/// Profiles of host proteins that also match transposons: each matches four or more consensi of curated
+/// libraries of transposons (Repbase and Dfam for rice, *Arabidopsis*, worm, fly and fishes), or a known part
+/// of retroviruses (G-patch).
+const CARRIED: [&str; 7] = ["SCAN", "FAR1", "PNMA", "Myb_DNA-bind_4", "SAP", "zf-RING_2", "G-patch"];
+
+/// Whether a match can tell a host gene from a transposon.
+pub fn hosting(d: &Domain) -> bool { d.class == "host" && !CARRIED.contains(&d.name.as_str()) }
+
 /// Class of an element or consensus of `len` bases from its domains, with a confidence in 0..1 and
 /// the reasons. `None` without informative domains; "host" when ordinary genes explain them better;
 /// "LTR/Unknown", "LINE/Unknown", "DNA/Unknown" or "Unknown" (some retroelement) when that is all they show.

@@ -12,7 +12,7 @@ use crate::codon::{stop, Codons};
 use crate::exons::Exons;
 use crate::family::with_buf;
 use crate::ltrclass::joints;
-use crate::protein::{telling, Db};
+use crate::protein::{hosting, telling, Db};
 use crate::seq::*;
 use crate::types::*;
 use rayon::prelude::*;
@@ -84,7 +84,7 @@ fn coding(g: &Genome, m: &Codons, a: &Annot) -> Vec<Iv> {
 /// Masked sequence does not count: repeats lie everywhere. How many matches chance can bring depends
 /// on the composition. The left side of one piece compared with the right side of another tells: read
 /// outwards from the pieces they run in opposite directions, so that only chance matches them.
-fn surroundings(g: &Genome, mask: &Mask, v: &[&Annot]) -> (usize, f32) {
+pub fn surroundings(g: &Genome, mask: &Mask, v: &[&Annot]) -> (usize, f32) {
     const K: u32 = 12;
     const STEP: i32 = 50;
     const LEAST: u16 = 10;
@@ -238,6 +238,28 @@ fn frame(m: &Model, at: Iv, codons: Option<&Codons>) -> Option<(Iv, bool, f32)> 
 /// Bits of the proteins on a stretch that only transposons have.
 pub fn bits(m: &Model, at: Iv) -> f32 {
     m.domains.iter().filter(|d| telling(d) && Iv::new(d.s, d.e).overlap(&at) >= 30).map(|d| d.bits).sum()
+}
+
+/// Parts of a stretch that encode a host protein and no transposon protein. A gene and the transposon beside
+/// it can be one stretch, if most copies hold both: a gene in tandem copies, for one, that took it along. The
+/// part then ends where the proteins of the transposon begin. What lies between two of them is the middle of
+/// one element, unless it is longer than such elements have, and LTRs are its ends.
+fn hosts(m: &Model, at: Iv) -> Vec<Iv> {
+    /// distance between domains of one element, and the least that is worth cutting out
+    const JOIN: u32 = 3000;
+    const LEAST: u32 = 300;
+    let ltr = |k: Part| m.parts.iter().find(|p| p.0 == k).map(|p| (p.1, p.2));
+    let at = match (ltr(Part::Ltr5), ltr(Part::Ltr3)) { (Some(a), Some(b)) if a.1 <= b.0 => Iv::new(at.s.max(a.1), at.e.min(b.0)), _ => at };
+    if at.e <= at.s { return vec![]; }
+    let mut te: Vec<Iv> = merge(m.domains.iter().filter(|d| telling(d)).map(|d| Iv::new(d.s, d.e)).collect(), JOIN);
+    te.retain(|x| x.overlap(&at) > 0 && bits(m, *x) >= PROTEIN);
+    let ends = std::iter::once(at.s).chain(te.iter().map(|x| x.e));
+    let starts = te.iter().map(|x| x.s).chain([at.e]);
+    ends.zip(starts).filter(|(s, e)| s + LEAST <= *e).map(|(s, e)| Iv::new(s, e)).filter(|x| {
+        // weak signs of a transposon have to be weaker than those of the host
+        let te = bits(m, *x);
+        te < PROTEIN && m.domains.iter().any(|d| hosting(d) && d.bits >= PROTEIN.max(2.0 * te) && Iv::new(d.s, d.e).overlap(x) * 2 >= d.e - d.s)
+    }).collect()
 }
 
 /// The stretches of all models that were annotated at least twice, with what their pieces show. `mask` holds
@@ -445,7 +467,14 @@ pub fn remove(g: &Genome, models: &mut Vec<Model>, annots: &mut Vec<Annot>, extr
     // what the user calls a repeat is one
     for (x, why) in v.iter().zip(judge(&v, codons.is_some())) {
         if x.te >= PROTEIN { te[x.model].push(x.at); }
-        let Some(why) = why.filter(|_| !models[x.model].given()) else { continue };
+        if models[x.model].given() { continue; }
+        if !matches!(why, Some(Why::Gene | Why::Block)) {
+            // proteins of transposons that lie behind the model speak for all of it
+            let v = if x.te >= PROTEIN && bits(&models[x.model], x.at) < PROTEIN { vec![] } else { hosts(&models[x.model], x.at) };
+            n += v.len();
+            cuts[x.model].extend(v.into_iter().map(|p| (p, Why::Gene)));
+        }
+        let Some(why) = why else { continue };
         if why == Why::Single { some[x.model].push(x.at); } else { cuts[x.model].push((x.at, why)); }
         n += 1;
     }
@@ -541,6 +570,27 @@ mod tests {
         let mut m = Mask::new(x.g.span());
         for a in &x.a { m.set(a.iv); }
         Codons::train(&x.g, &m).unwrap()
+    }
+
+    #[test]
+    fn host_proteins_beside_those_of_a_transposon_are_cut_out() {
+        let d = |name: &str, class: &str, s: u32, e: u32, bits: f32| Domain { name: name.into(), class: class.into(), role: "x".into(), s, e, rev: false, bits, evalue: 1e-9, cover: 1.0 };
+        let cut = |v: Vec<Domain>| hosts(&Model { domains: v, ..model("m", vec![0; 6000]) }, Iv::new(500, 6000));
+        let line = || vec![d("RVT_1", "LINE/R1", 4000, 4700, 90.0), d("Exo", "LINE/R1", 3000, 3600, 40.0)];
+        let with = |x: Domain| { let mut v = line(); v.push(x); v };
+        assert_eq!(cut(with(d("WD40", "host", 1000, 1400, 30.0))), [Iv::new(500, 3000)]);
+        // behind the transposon, and alone
+        assert_eq!(cut(with(d("WD40", "host", 5200, 5500, 30.0))), [Iv::new(4700, 6000)]);
+        assert_eq!(cut(vec![d("WD40", "host", 5200, 5500, 30.0)]), [Iv::new(500, 6000)]);
+        // too weak, between the domains of the transposon, elsewhere, or known from transposons, too
+        for x in [d("WD40", "host", 1000, 1400, 15.0), d("WD40", "host", 3650, 3900, 30.0), d("WD40", "host", 0, 400, 30.0), d("FAR1", "host", 1000, 1400, 60.0)] { assert_eq!(cut(with(x)), []); }
+        // the middle of an element, unless it is very long
+        let two = |end: u32| hosts(&Model { domains: vec![d("GAG", "LTR/Gypsy", 600, 1500, 90.0), d("WD40", "host", 2300, 2600, 22.0), d("RVT_1", "LTR/Gypsy", end, end + 700, 200.0)], ..model("m", vec![0; 9000]) }, Iv::new(0, 9000));
+        assert_eq!((two(4000), two(7000)), (vec![], vec![Iv::new(1500, 7000)]));
+        // not an LTR, and not where something weak speaks for a transposon
+        let ltr = Model { parts: vec![(Part::Ltr5, 0, 900), (Part::Ltr3, 5100, 6000)], domains: vec![d("WD40", "host", 1000, 1400, 30.0)], ..model("m", vec![0; 6000]) };
+        assert_eq!(hosts(&ltr, Iv::new(0, 6000)), [Iv::new(900, 5100)]);
+        assert_eq!(cut(vec![d("WD40", "host", 1000, 1400, 30.0), d("RVT_1", "LINE/R1", 4000, 4700, 18.0)]), []);
     }
 
     #[test]

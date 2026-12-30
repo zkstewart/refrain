@@ -28,10 +28,11 @@ fn main() {
     let (cds, te) = (bed(&a[3], &id, &g), bed(&a[4], &id, &g));
     let mut mask = simple.clone();
     for x in &v { mask.set(x.iv); }
+    let r = refrain::frames::Reader::new(&g, &mask);
     let c = Codons::train(&g, &mask).expect("too little coding sequence");
     let count = |m: &Mask| { let (mut c0, mut t0, mut o) = (0, 0, 0); for p in 0..g.span() { if m.get(p) { if cds.get(p) { c0 += 1; } else if te.get(p) { t0 += 1; } else { o += 1; } } } (c0, t0, o) };
     let before = count(&mask);
-    let (n, bp) = exons::release(&g, &mut v, &models, &simple, &c);
+    let (n, bp) = exons::release(&g, &mut v, &models, &simple, Some(&c), r.as_ref(), &db);
     let mut m = simple; for x in &v { m.set(x.iv); }
     let after = count(&m);
     println!("cut-offs {:.1} {:.1}; {n} pieces, {bp} bp; masked host CDS {} -> {}, reference repeats {} -> {}, other {} -> {}", c.likely, c.sure, before.0, after.0, before.1, after.1, before.2, after.2);

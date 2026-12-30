@@ -401,12 +401,14 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let label = |models: &[Model]| annotate::annotate(g, models, &arrays, &simple, &annotate::AnnotOpts::default(), &|s| log.say(s));
     let mut annots = label(&models);
     // while families were sought, all that recurs was hidden, gene families too. Now more genes can teach
-    let reader = {
-        let mut m = tmask.clone();
+    let (reader, keep) = {
+        let (mut m, mut other) = (tmask.clone(), Mask::new(g.span()));
         for iv in annots.iter().map(|a| a.iv).chain(loose.iter().chain(&low).map(|a| a.iv)) { m.set(iv); }
-        frames::Reader::new(g, &m)
+        for a in annots.iter().filter(|a| models[a.model as usize].period.is_none()) { other.set(a.iv); }
+        let r = frames::Reader::new(g, &m);
+        let keep = satellites::judge(g, r.as_ref(), &mut tandems, &sats, &other, &m);
+        (r, keep)
     };
-    let keep = satellites::judge(g, reader.as_ref(), &mut tandems, &sats);
     if keep.contains(&false) {
         log.say(format!("{} satellite families are repetitive proteins or arrays of genes", keep.iter().filter(|k| !**k).count()));
         models.truncate(n);
@@ -426,10 +428,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{n} stretches of families are or hold host genes or duplicated blocks, {bp} bp released; {} families consist of nothing else", gone.len()));
     out.extend(gone);
     output::write_rejected(&out, &cfg.prefix).map_err(|e| format!("writing results: {e}"))?;
-    if let Some(m) = &codons {
-        let (n, bp) = exons::release(g, &mut annots, &models, &smask, m);
-        log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));
-    }
+    let (n, bp) = exons::release(g, &mut annots, &models, &smask, codons.as_ref(), reader.as_ref(), &db);
+    log.say(format!("{n} pieces released as exons of host genes, {bp} bp"));
     log.say(format!("{} annotated pieces", annots.len()));
     let n = name_composites(&mut models, &annots, gc);
     if n > 0 { log.say(format!("{n} composite families named after their prevailing part")); }

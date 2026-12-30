@@ -35,24 +35,30 @@ fn tiles(g: &Genome, size: u32, lap: u32) -> Vec<(u32, u32, u32, u32)> {
     v
 }
 
+/// Bases of the longest open frame, and whether it is on the other strand.
+pub fn longest(s: &[u8]) -> (usize, bool) {
+    let r = revcomp(s);
+    let mut best = (0, false);
+    for (s, rev) in [(s, false), (&r[..], true)] { for f in 0..3 {
+        let mut run = 0;
+        for c in s[f.min(s.len())..].chunks_exact(3) {
+            run = if stop(c) { 0 } else { run + 3 };
+            if run > best.0 { best = (run, rev); }
+        }
+    } }
+    best
+}
+
 /// Whether an array is part of a repetitive protein, not a satellite: a frame stays free of stops
 /// over much of it although its copies differ.
 pub fn coding(g: &Genome, a: &Array) -> bool {
     let len = a.iv.len();
     if a.unit.is_empty() || !(300..=200_000).contains(&len) { return false; }
     let s = g.slice(a.iv);
-    let r = revcomp(s);
-    let (mut best, mut rate) = (0, 0.0);
-    for s in [s, &r[..]] { for f in 0..3 {
-        // chance of a stop codon given the bases of this strand
-        let p = |b: u8| s.iter().filter(|&&c| c == b).count() as f64 / len as f64;
-        let chance = p(3) * p(0) * (p(0) + 2.0 * p(2));
-        let mut run = 0;
-        for c in s[f..].chunks_exact(3) {
-            run = if stop(c) { 0 } else { run + 3 };
-            if run > best { best = run; rate = chance; }
-        }
-    } }
+    let (best, rev) = longest(s);
+    // chance of a stop codon given the bases of this strand
+    let p = |b: u8| s.iter().filter(|&&c| c == if rev { 3 - b } else { b }).count() as f64 / len as f64;
+    let rate = p(3) * p(0) * (p(0) + 2.0 * p(2));
     if best * 5 < len as usize * 2 { return false; }
     // Identical copies of a unit say nothing new: codons that count are those of one round of the
     // frame through the unit and those that changed between copies. High GC
@@ -224,12 +230,12 @@ fn scan(g: &Genome, sc: &Scoring, simple: &Mask, o: &TandemOpts, os: u32, oe: u3
     out
 }
 
-/// Extension of a self-alignment that must stay within half a period of its lag.
-fn shifted<const REV: bool>(a: &[u8], b: &[u8], sc: &Scoring, d: u32) -> Ext {
+/// Extension of a self-alignment whose lag may grow and shrink by so many bases.
+fn shifted<const REV: bool>(a: &[u8], b: &[u8], sc: &Scoring, (grow, shrink): (u32, u32)) -> Ext {
     with_buf(|bf| {
-        bf.drift = (d / 2).max(1) as usize;
+        bf.drift = if REV { (shrink as usize, grow as usize) } else { (grow as usize, shrink as usize) };
         let e = extend::<REV>(a, b, sc, bf, false);
-        bf.drift = usize::MAX / 4;
+        bf.drift = FREE;
         e
     })
 }
@@ -241,11 +247,14 @@ fn confirm(g: &Genome, sc: &Scoring, o: &TandemOpts, b: Iv, at: u32, d: u32) -> 
     let mut score = 0;
     // extend in steps so that very long arrays need little memory
     let step = 20_000u32;
+    // half a period from the first lag, over all steps: a lag that shrinks step by step ends at none, where
+    // everything is alike
+    let left = |q: u32, t: u32| ((d + d / 2).saturating_sub(t - q), (t - q).saturating_sub(d - d / 2));
     let (mut q, mut t) = (at - d, at);
     loop { // rightwards
         let s1 = g.slice(Iv::new(q, (q + step).min(b.e)));
         let s2 = g.slice(Iv::new(t, (t + step).min(b.e)));
-        let e = shifted::<false>(s1, s2, sc, d);
+        let e = shifted::<false>(s1, s2, sc, left(q, t));
         score += e.score;
         q += e.q as u32; t += e.t as u32; hi = hi.max(t);
         if e.t < step as usize - 2000 || t - q < d / 2 { break; }
@@ -255,7 +264,7 @@ fn confirm(g: &Genome, sc: &Scoring, o: &TandemOpts, b: Iv, at: u32, d: u32) -> 
     loop { // leftwards
         let s1 = g.slice(Iv::new(q.saturating_sub(step).max(b.s), q));
         let s2 = g.slice(Iv::new(t.saturating_sub(step).max(b.s), t));
-        let e = shifted::<true>(s1, s2, sc, d);
+        let e = shifted::<true>(s1, s2, sc, left(q, t));
         score += e.score;
         q -= e.q as u32; t -= e.t as u32; lo = lo.min(q);
         if e.t < step as usize - 2000 || t - q < d / 2 || q <= b.s { break; }
@@ -359,6 +368,36 @@ mod tests {
             assert_eq!(v.len(), 1, "period {p}: {:?}", v.iter().map(|a| (a.iv, a.period)).collect::<Vec<_>>());
             assert!((v[0].period as i64 - p as i64).abs() <= 1 + p as i64 / 100, "period {p} got {}", v[0].period);
             assert!(v[0].iv.s.abs_diff(g.offs[0] + 20_000) < 30 && (v[0].iv.len() as i64 - al as i64).abs() < 60, "{:?} {al}", v[0].iv);
+        }
+    }
+
+    #[test]
+    fn arrays_end_where_their_lag_would_vanish() {
+        // neighbours are more alike than units a few copies apart, so shorter lags score better and better
+        for (seed, p, div, len, lag) in [(1, 5, 0.02, 33_000, 20), (2, 6, 0.02, 33_000, 36), (3, 19, 0.04, 34_000, 114), (4, 10, 0.08, 27_000, 20)] {
+            let mut r = Rng(seed);
+            let (mut u, mut arr) = (r.seq(p), vec![]);
+            while arr.len() < len { arr.extend(&u); u = r.mutate(&u, div, 0.0); }
+            let g = genome(vec![arr, r.seq(60_000)]);
+            let b = g.bounds(g.offs[0]);
+            let a = confirm(&g, &Scoring::new(0.18, 0.5), &TandemOpts::default(), b, b.s + 9000, lag);
+            assert!(a.is_none_or(|a| a.iv.e < b.s + len as u32 + 1500), "period {p}");
+        }
+    }
+
+    #[test]
+    fn arrays_go_on_behind_displaced_copies() {
+        // many copies lack a third, so that the lag is often out of step where a part of the search ends
+        for (seed, p, cut) in [(1, 12, 4), (2, 20, 7), (3, 32, 10)] {
+            let mut r = Rng(seed);
+            let u = r.seq(p);
+            let mut arr = vec![];
+            while arr.len() < 300_000 { arr.extend(&u[if r.below(6) == 0 { cut } else { 0 }..]); }
+            let n = arr.len() as u32;
+            let g = genome(vec![r.seq(1000), arr, r.seq(1000)]);
+            let b = g.bounds(g.offs[0]);
+            let a = confirm(&g, &Scoring::new(0.18, 0.5), &TandemOpts::default(), b, b.s + 5000, p as u32).unwrap();
+            assert!(a.iv.len() > n / 10 * 9, "unit {p}: {} of {n}", a.iv.len());
         }
     }
 

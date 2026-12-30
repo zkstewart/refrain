@@ -57,9 +57,11 @@ pub enum Op { M, I, D }
 pub struct Ext { pub score: i32, pub q: usize, pub t: usize, pub ops: Vec<(Op, u32)> }
 
 /// Reusable scratch space for the alignment kernels; keep one per thread. `drift` limits how far an
-/// extension may stray from its starting diagonal (needed when aligning a sequence with itself).
-pub struct Buf { h: Vec<i32>, e: Vec<i32>, tb: Vec<u8>, rows: Vec<(usize, usize)>, pub drift: usize }
-impl Default for Buf { fn default() -> Self { Buf { h: vec![], e: vec![], tb: vec![], rows: vec![], drift: usize::MAX / 4 } } }
+/// extension may stray from its starting diagonal (needed when aligning a sequence with itself): bases by
+/// which `t` may be ahead, and bases by which `q` may be.
+pub struct Buf { h: Vec<i32>, e: Vec<i32>, tb: Vec<u8>, rows: Vec<(usize, usize)>, pub drift: (usize, usize) }
+pub const FREE: (usize, usize) = (usize::MAX / 4, usize::MAX / 4);
+impl Default for Buf { fn default() -> Self { Buf { h: vec![], e: vec![], tb: vec![], rows: vec![], drift: FREE } } }
 
 const NEG: i32 = i32::MIN / 4;
 
@@ -73,13 +75,13 @@ pub fn extend<const REV: bool>(q: &[u8], t: &[u8], sc: &Scoring, b: &mut Buf, tb
     let ta = |j: usize| if REV { t[m - 1 - j] } else { t[j] };
     let (go, ge, x) = (sc.go, sc.ge, sc.xdrop);
     let Buf { h, e, tb: tbv, rows, drift } = b;
-    let drift = *drift;
+    let (ahead, behind) = *drift;
     h.clear(); e.clear(); tbv.clear(); rows.clear();
     h.push(0); e.push(NEG);
     if tb { tbv.push(0); }
     for j in 1..=m {
         let v = -go - (j as i32 - 1) * ge;
-        if v < -x || j > drift { break; }
+        if v < -x || j > ahead { break; }
         h.push(v); e.push(NEG);
         if tb { tbv.push(2 | if j > 1 { 8 } else { 0 }); }
     }
@@ -93,7 +95,7 @@ pub fn extend<const REV: bool>(q: &[u8], t: &[u8], sc: &Scoring, b: &mut Buf, tb
         let (mut diag, mut f, mut fbit) = (NEG, NEG, 0u8);
         let (mut nlo, mut nhi) = (usize::MAX, 0usize);
         let mut j = lo;
-        let m = m.min(i + drift);
+        let m = m.min(i + ahead);
         // j == hi is reachable diagonally; beyond that only through F
         while j <= m && (j <= hi || f >= floor) {
             if j >= h.len() { h.push(NEG); e.push(NEG); }
@@ -106,7 +108,7 @@ pub fn extend<const REV: bool>(q: &[u8], t: &[u8], sc: &Scoring, b: &mut Buf, tb
             if f > v { v = f; src = 2; }
             if tb { tbv.push(src | ebit | fbit); }
             diag = up;
-            if v < floor || j + drift < i {
+            if v < floor || j + behind < i {
                 h[j] = NEG; e[j] = NEG;
                 f -= ge; fbit = 8;
             } else {

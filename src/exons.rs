@@ -1,8 +1,12 @@
 //! Last check on the annotation: pieces that are exons. A copy that reads as host coding sequence and
 //! lies between further coding stretches of the same strand, which are not repeats, is far more
-//! likely part of that gene than a transposon. Masking it would hide it from gene prediction.
+//! likely part of that gene than a transposon. So is one through which a reading frame runs that goes on as a
+//! gene beside it. Masking it would hide it from gene prediction.
 
 use crate::codon::*;
+use crate::frames::{around, Reader, RARE};
+use crate::genes::PROTEIN;
+use crate::protein::{telling, Db};
 use crate::seq::*;
 use crate::types::*;
 use rayon::prelude::*;
@@ -42,20 +46,29 @@ impl<'a> Exons<'a> {
     }
 }
 
-/// Remove annotated pieces, or the part of them, that belong to a host gene. `coding[i]` tells
-/// whether model `i` encodes transposon proteins, whose coding copies are expected. Returns the
-/// number of pieces changed and the bases released.
-pub fn release(g: &Genome, annots: &mut Vec<Annot>, models: &[Model], extra: &Mask, m: &Codons) -> (usize, u64) {
+/// Shortest piece that is asked whether a frame runs through it.
+const SHORT: u32 = 30;
+
+/// Remove annotated pieces, or the part of them, that belong to a host gene: whole pieces through which a
+/// frame runs that goes on as a gene beside them, and what reads as coding between other exons. Coding
+/// copies of transposon proteins are expected, so they stay, and so does a piece beside which `db` finds one: the
+/// frame then goes on in the rest of the element. Without `codons` or `r` the test that needs it is left out.
+/// Returns the number of pieces changed and the bases released.
+pub fn release(g: &Genome, annots: &mut Vec<Annot>, models: &[Model], extra: &Mask, codons: Option<&Codons>, r: Option<&Reader>, db: &Db) -> (usize, u64) {
     let mut mask = extra.clone();
     for a in annots.iter() { mask.set(a.iv); }
-    let ex = Exons::find(g, &mask, m);
+    let ex = codons.map(|m| (m, Exons::find(g, &mask, m)));
     let old = std::mem::take(annots);
     let new: Vec<(Vec<Annot>, u64)> = old.into_par_iter().map(|a| {
         let md = &models[a.model as usize];
-        if a.iv.len() < 50 || md.period.is_some() { return (vec![a], 0); }
+        if a.iv.len() < SHORT || md.period.is_some() { return (vec![a], 0); }
         let (lo, hi) = (a.ms.min(a.me), a.ms.max(a.me));
         let te: f32 = md.domains.iter().filter(|d| !matches!(d.class.as_str(), "host" | "Ambiguous" | "Unknown") && d.s < hi && lo < d.e).map(|d| d.bits).sum();
-        if te >= 20.0 { return (vec![a], 0); }
+        if te >= PROTEIN { return (vec![a], 0); }
+        // the frame says nothing about the piece itself, so it cannot overrule the user's library
+        let transposon = || { let d = db.search(g.slice(around(g, a.iv)), 1e-3, 1e6); d.iter().filter(|d| telling(d)).map(|d| d.bits).sum::<f32>() >= PROTEIN };
+        if !md.given() && r.is_some_and(|r| r.beside(g, &mask, a.iv) >= RARE) && !transposon() { let n = a.iv.len() as u64; return (vec![], n); }
+        let Some((m, ex)) = ex.as_ref().filter(|_| a.iv.len() >= 50) else { return (vec![a], 0) };
         // short exons can score on either strand; all parts have to agree on one
         let mut both = m.both(g.slice(a.iv));
         both.sort_by(|x, y| y.score.total_cmp(&x.score).then(x.rev.cmp(&y.rev)));
@@ -84,6 +97,7 @@ pub fn release(g: &Genome, annots: &mut Vec<Annot>, models: &[Model], extra: &Ma
 mod tests {
     use super::*;
     use crate::codon::tests::gene;
+    use crate::protein::tests::DB;
 
     #[test]
     fn exons_are_released_and_repeats_kept() {
@@ -105,9 +119,49 @@ mod tests {
         let mut v = vec![annot(at + 720, at + 1140), annot(lone, lone + 420)];
         let none = Mask::new(g.span());
         let m = Codons::train(&g, &none).unwrap();
-        assert_eq!(release(&g, &mut v, &[model], &none, &m), (1, 420));
+        assert_eq!(release(&g, &mut v, &[model], &none, Some(&m), None, &DB), (1, 420));
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].iv.s, o + lone);
+    }
+
+    #[test]
+    fn frames_that_run_through_a_piece_release_it() {
+        let mut r = Rng(29);
+        let (left, mid, stop) = (gene(&mut r, 90), gene(&mut r, 40), encode(b"TAA"));
+        // the exon ends behind it, so there are none on both sides
+        let right = [&stop[..], &r.seq(267)].concat();
+        // a piece within an exon, on either strand; with a stop in it; and beside what is no gene
+        let exon = [&left[..], &mid, &right].concat();
+        let dead = [&left[..], &mid[..60], &stop, &mid[63..], &right].concat();
+        let lone = [&r.seq(267)[..], &stop, &mid, &stop, &r.seq(267)].concat();
+        let (g, _) = taught(&mut r, vec![exon.clone(), revcomp(&exon), dead, lone, exon.clone(), exon]);
+        let none = Mask::new(g.span());
+        let (m, reader) = (Codons::train(&g, &none).unwrap(), Reader::new(&g, &none).unwrap());
+        let at = |i: usize, s: u32, e: u32, model: u32| Annot { iv: Iv::new(g.offs[i] + s, g.offs[i] + e), rev: false, model, ms: 0, me: e - s, score: 900, div: 0.1, copy: 0, nest: 0 };
+        let mut v: Vec<Annot> = (1..5).map(|i| at(i, 270, 390, 0)).collect();
+        // where other repeats cover the exon, it is theirs; and the user's own repeats stay
+        v.extend([at(5, 270, 390, 0), at(5, 0, 270, 1), at(5, 390, 660, 1), at(6, 270, 390, 1)]);
+        let given = Model { ev: Evidence { notes: vec!["given library".into()], ..Default::default() }, ..unknown() };
+        assert_eq!(release(&g, &mut v, &[unknown(), given], &none, Some(&m), Some(&reader), &DB), (2, 240));
+        assert_eq!(v.iter().map(|a| g.seq_of(a.iv.s)).collect::<Vec<_>>(), [3, 4, 5, 5, 5, 6]);
+    }
+
+    #[test]
+    fn scraps_of_a_transposon_stay_beside_its_protein() {
+        let mut r = Rng(37);
+        // an open frame that no repeat covers, which is that of a transposase in one case
+        let mid = gene(&mut r, 40);
+        let te = crate::protein::tests::gene("DNA/hAT", "TPase", &mut r);
+        let te = te[te.len() - 540..].to_vec();
+        let host = gene(&mut r, 180);
+        let tail = [encode(b"TAA"), r.seq(600)].concat();
+        let (g, _) = taught(&mut r, [host, te].map(|x| [&x[..], &mid, &tail].concat()).to_vec());
+        let none = Mask::new(g.span());
+        let reader = Reader::new(&g, &none).unwrap();
+        let v: Vec<Annot> = (1..3).map(|i| Annot { iv: Iv::new(g.offs[i] + 540, g.offs[i] + 660), rev: false, model: 0, ms: 0, me: 120, score: 900, div: 0.1, copy: 0, nest: 0 }).collect();
+        assert_eq!(release(&g, &mut v.clone(), &[unknown()], &none, None, Some(&reader), &DB), (1, 120));
+        let d = DB.search(g.slice(around(&g, v[1].iv)), 1e-3, 1e6);
+        assert!(d.iter().filter(|d| telling(d)).map(|d| d.bits).sum::<f32>() >= PROTEIN);
     }
 
     /// Genes to learn from, then the given pieces as sequences of their own.
@@ -128,7 +182,7 @@ mod tests {
         let e: Vec<Vec<u8>> = (0..3).map(|_| gene(&mut r, 140)).collect();
         let (g, m) = taught(&mut r, vec![e[0].clone(), e[1].clone(), e[2].clone()]);
         let mut v = vec![Annot { iv: g.bounds(g.offs[2]), rev: false, model: 0, ms: 0, me: 420, score: 900, div: 0.1, copy: 0, nest: 0 }];
-        assert_eq!(release(&g, &mut v, &[unknown()], &Mask::new(g.span()), &m), (0, 0));
+        assert_eq!(release(&g, &mut v, &[unknown()], &Mask::new(g.span()), Some(&m), None, &DB), (0, 0));
     }
 
     #[test]
