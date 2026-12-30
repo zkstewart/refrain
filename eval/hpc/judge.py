@@ -228,7 +228,7 @@ if __name__ == "__main__":
         a += r["el"]; b += r["el"]; ins = min(b, d["e"]) - max(a, d["b"]) >= 60; s = float(t[13])
         if (ins, s) > (d["inside"], d["tb"]): d.update(inside=ins, tb=s, te=f"{t[3].split('|')[1]} {t[12]} {'inside' if ins else 'around'}")
     if not os.path.exists(ev + "/host.dmnd"): subprocess.run(["diamond", "makedb", "--in", ev + "/host.fa", "-d", ev + "/host", "--quiet"], check=True)
-    r = subprocess.run(["diamond", "blastx", "-q", out + "/loci.fa", "-d", ev + "/host", "--sensitive", "-e", "1e-5", "-k", "5", "-p", T, "--quiet", "--outfmt", "6", "qseqid", "qstart", "qend", "evalue", "bitscore", "stitle"], check=True, capture_output=True, text=True).stdout
+    r = subprocess.run(["diamond", "blastx", "-q", out + "/loci.fa", "-d", ev + "/host", "--sensitive", "-e", "1e-5", "-k", "5", "-p", T, "--quiet", "-t", out, "--outfmt", "6", "qseqid", "qstart", "qend", "evalue", "bitscore", "stitle"], check=True, capture_output=True, text=True).stdout
     for l in r.splitlines():
         n, a, b, ex, bit, s = l.split("\t"); d = X[n]; w = abs(int(b) - int(a)) + 1
         if float(bit) > d["hb"]: d.update(hb=float(bit), hn=w, host=f"{s[:80]} {ex}")

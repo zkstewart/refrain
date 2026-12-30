@@ -150,7 +150,7 @@ def main():
             for c in sorted(by):
                 for n, s in rnd.sample(by[c], min(300, len(by[c]))): o.write(f">{n}\n{s}\n")
         subprocess.run(["diamond", "makedb", "--in", d + "/orf.fa", "-d", d + "/orf", "--quiet"], check=True)
-        r = subprocess.run(["diamond", "blastx", "-q", d + "/all.fa", "-d", d + "/orf", "-p", a.threads, "--sensitive", "-e", "1e-8", "-k", "0", "--masking", "0", "--quiet", "-b", "0.4", "-c", "1",
+        r = subprocess.run(["diamond", "blastx", "-q", d + "/all.fa", "-d", d + "/orf", "-p", a.threads, "--sensitive", "-e", "1e-8", "-k", "0", "--masking", "0", "--quiet", "-t", d, "-b", "0.4", "-c", "1",
                             "-f", "6", "qseqid", "sseqid", "pident", "sstart", "qseq_gapped", "sseq_gapped"], check=True, stdout=subprocess.PIPE, text=True).stdout
         hit = {k: [0] * len(v) for k, v in frames.items()}; same = {k: [0] * len(v) for k, v in frames.items()}
         for l in sorted(r.splitlines()):

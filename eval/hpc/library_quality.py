@@ -168,7 +168,7 @@ def hosts(names, seqs, ev, T):
                 t = l.split(); i = int(t[0].split("|")[0])
                 if float(t[7]) > te.get(i, (0,))[0]: te[i] = (float(t[7]), t[3].split("|")[1])
         if not os.path.exists(ev + "/host.dmnd"): subprocess.run(["diamond", "makedb", "--in", ev + "/host.fa", "-d", ev + "/host", "--quiet"], check=True)
-        r = subprocess.run(["diamond", "blastx", "-q", d + "/q.fa", "-d", ev + "/host", "--sensitive", "-e", "1e-10", "-k", "1", "-p", T, "--quiet", "--outfmt", "6", "qseqid", "length", "bitscore", "evalue", "stitle"], check=True, capture_output=True, text=True).stdout
+        r = subprocess.run(["diamond", "blastx", "-q", d + "/q.fa", "-d", ev + "/host", "--sensitive", "-e", "1e-10", "-k", "1", "-p", T, "--quiet", "-t", d, "--outfmt", "6", "qseqid", "length", "bitscore", "evalue", "stitle"], check=True, capture_output=True, text=True).stdout
         for l in r.splitlines():
             i, k, b, e, s = l.split("\t")
             if int(k) >= 50 and float(b) > ho.get(int(i), (0,))[0]: ho[int(i)] = (float(b), f"{s[:90]} {e}")
