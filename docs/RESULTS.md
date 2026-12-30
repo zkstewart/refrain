@@ -74,16 +74,16 @@ The order in which families are built depends on small things, and with it how t
 
 | Genome | F1 | F1, shuffled | Coding sequence hidden | Shuffled | Genes hidden by half | Shuffled |
 |---|---|---|---|---|---|---|
-| Fly | 0.958 | 0.958 | 0.07 % | **0.13 %** | 14 | **35** |
+| Fly | 0.958 | 0.957 to 0.964 (4 runs) | 0.07 % | 0.05 to 0.10 % | 14 | 21, 9, 19, 13 |
 | Rice | 0.928 | 0.927 | 0.71 % | 0.69 % | 42 | 46 |
 | Citrus | 0.935 | 0.933 | 0.22 % | 0.20 % | 40 | 32 |
-| Human chr19 | 0.885 | 0.886, 0.889, 0.888 | 0.88 % | **2.40**, 1.15, 1.10 % | 3 | 5, 2, 2 |
+| Human chr19 | 0.885 | 0.885 to 0.889 (4) | 0.88 % | **2.40**, 1.15, 1.06, 1.18 % | 3 | 5, 2, 3, 6 |
 | Human chr1 | 0.875 | 0.873, 0.872, 0.871 | 0.61 % | 0.61, 0.69, 0.74 % | 2 | 2, 6, 2 |
 | Human chr21 + 22 | 0.851 | 0.850, 0.845, 0.851 | 1.59 % | 1.60, 1.56, 1.60 % | 8 | 7, 6, 7 |
-| Arabidopsis | 0.758 | 0.758 | 0.19 % | 0.20 % | 68 | 73 |
-| Worm | 0.759 | 0.756 | 0.22 % | 0.23 % | 42 | 40 |
+| Arabidopsis | 0.758 | 0.752 to 0.758 (3) | 0.19 % | 0.20, 0.24, 0.21 % | 68 | 73, **103**, 69 |
+| Worm | 0.759 | 0.756 to 0.765 (3) | 0.22 % | 0.23, 0.23, 0.25 % | 42 | 40, 42, 52 |
 
-F1 moves by at most 0.005. **For hidden genes the figure for fly is a lucky one**: in the shuffled run it hides 35 genes, still far fewer than the 116 of 26 December, but not 14. Most of the difference are genes in rows of copies that lie among transposons, which refrain then joins with a transposon in one family: *Mst77Y* on the Y chromosome, *Sdic*, and a group of RNA-binding genes on X. On chr19 one zinc finger gene, *ZNF112*, makes up most of the 2.4 %. Differences between versions or tools smaller than this spread mean nothing. The shuffled runs are of the versions of 30 and 31 December, which hide the same genes but for fly; one run each is too few for a good estimate, more are on the way.
+F1 moves by at most 0.007. The number of hidden genes moves more: from 9 to 21 in fly, and by half in one run of Arabidopsis. Differences between versions or tools that are smaller than this mean nothing. In fly most of the difference are genes in rows of copies that lie among transposons, which refrain then joins with a transposon in one family: *Mst77Y* on the Y chromosome, *Sdic*, and a group of RNA-binding genes on X. On chr19 one zinc finger gene, *ZNF112*, makes up most of the 2.4 %. (In the version of 30 December a shuffled fly run hid 35 genes; the same shuffle gives 21 now, which is chance as well.) Fly, chr19, Arabidopsis and worm were shuffled with the version of 31 December, the others with that of 30 December, which hides the same genes.
 
 *Host genes* are what counts here, not all gene models: gene predictions contain transposons, and in Citrus also hundreds of single-exon models on satellites. Models with transposon domains (REXdb) are left out, and in Citrus and rice also those without a homologue among the non-transposon proteins of Arabidopsis (`eval/gene_set.py`, `eval/conserved.py`). Also left out are genes that the reference covers by half or more, so except for the complete human genome and its chromosomes 1 and 19 the reference can have almost no half-masked gene as an interspersed repeat. The transposon-domain rule removes some real host genes as well (telomerase, HP1, *PEG10*-like genes), and refrain masks part of them; the set for the complete human genome (and chr1, chr19) has neither filter. The chr21 + 22 figure rests on 1.1 Mb of genes: two duplicated gene families make up half of it.
 

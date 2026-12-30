@@ -42,7 +42,7 @@ How it was, for the record:
 **Other elements called LINE in *Blumeria* were a fault of the reference** (31 December). Of 11.3 Mb of wrong names in the full run, 9.9 Mb lie on entries of the published library that contradict their own proteins or a Repbase entry of the same sequence. With these corrected (`eval/hpc/library_labels.py`) 1.7 % of the named bases are wrong instead of 14.0 %, and right names rise from 62.9 to 78.9 Mb through the new profiles. For three short elements without proteins (`Egh24` and two more, 4 Mb), called SINE or DNA there and LINE in Repbase, the right order is unknown; they no longer count.
 
 **Next, by size:**
-- Integrases of Polintons (Maverick) taken for Gypsy: 1.0 Mb in *Nematostella*, the largest wrong names there.
+- No profile knows the integrase of Polintons (Maverick): 1.9 Mb of them in *Nematostella* are named Ginger (Gypsy before). The largest names of a wrong order there are two families (1.0 Mb) in which PiggyBac elements are joined with a satellite; they got Gypsy "from the part with most copies". That rule is right for 99 % of the bases in human and 96 % in rice, but for 65 % in Citrus and 37 % in *Nematostella*.
 - Ends that resemble another element by chance: in one of two shuffled runs of human chr1, 0.7 Mb of MIR became DNA (MULE, PiggyBac) this way.
 - Ginger is still taken for Gypsy, whose integrase it has, in a third of the consensi that are new to the profiles.
 - MIR has no name of its own yet: it is now Unknown where it was wrong. A tRNA head or a relative would have to prove it.
@@ -92,7 +92,7 @@ Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line
 
 ## Open
 
-- **Rows of gene copies joined with a transposon** (seen 31 December): a shuffled run of the fly hides 35 genes by half instead of 14. The check of `genes.rs` does not come near its bar for them (0.0 to 1.0 where 2.6 is needed): the copies are mostly decayed, lie among repeats and not beside other exons, and no single feature speaks for a gene. More shuffled runs are to show how often this happens; a new kind of evidence is needed, not another bar.
+- **Rows of gene copies joined with a transposon** (seen 31 December): in shuffled runs the fly hides 9 to 21 genes by half, depending on whether such rows end up in a family. The check of `genes.rs` does not come near its bar for them (0.0 to 1.0 where 2.6 is needed): the copies are mostly decayed, lie among repeats and not beside other exons, and no single feature speaks for a gene. Tried and dropped: the share of copies that lie beside a removed block (0.38 for such a row, 0.40 to 0.95 for true LTR elements).
 
 - **What is left beside a gene that was cut out.** A stretch is cut between two joints, and the gene can reach beyond them. In the worm the ends of sperm protein genes stay hidden this way under a LINE (`D218gj`, 2.0 kb, 110 bp of it coding), and in Citrus parts of seven neighbouring copies of one gene (`D1196gj`, 8 to 73 % of each hidden). Idea: where a piece loses a gene, look at what remains of it up to the next transposon protein. To be measured on all genomes first, because in human such blocks hold real repeats.
 - Worm: 2.8 Mb in 222 families that the reference lacks; how many are real is unknown.
