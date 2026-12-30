@@ -40,7 +40,7 @@ How it was, for the record:
 **Done: superfamilies of LINEs from proteins.** Tad1 had no profiles of its enzymes, so *Blumeria* had 9.8 Mb of it named LINE/I and 4.6 Mb I-Jockey, and LINE/I counted as the parent of I-Jockey (item 4). With 24 new profiles (`assets/PROFILES.md`, the third set) and without that rule, rightly named LINEs rise from 1.9 to 29.1 Mb in *Blumeria*; the names of rice, sorghum, Citrus, *Arabidopsis*, worm and human do not change at all. LINE/I consensi named rightly: from 20 to 93 %. Known cost: one R1 family of the fly (34 kb) becomes LINE/I on a weak fragment.
 
 **Next, by size:**
-- Other elements called LINE: 18 Mb in *Blumeria* (SINEs, TcMar, MULE, CACTA), mostly from a tail alone.
+- Other elements called LINE in *Blumeria* (SINEs, TcMar, MULE), mostly from a tail alone. In the full run wrong names are 14.0 % of the named bases there (12.8 % before), while right ones rose from 53.0 to 66.9 Mb.
 - Ends that resemble another element by chance: in one of two shuffled runs of human chr1, 0.7 Mb of MIR became DNA (MULE, PiggyBac) this way.
 - Ginger is still taken for Gypsy, whose integrase it has, in a third of the consensi that are new to the profiles.
 - MIR has no name of its own yet: it is now Unknown where it was wrong. A tRNA head or a relative would have to prove it.
@@ -89,6 +89,8 @@ Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line
 **Seen on the way:** near the cut-off, much of the hidden coding sequence lies in short conserved exons of large gene families (zinc finger genes on chr19, MYB factors in Arabidopsis and Citrus, F-box genes in worm; told by their commonest peptides, not yet by profiles). Most of these are rated below 0.8 and left out already. Above 0.8 it is a different mixture: LTR elements, LINEs and composite families that hold or touch gene models, and in human satellites with short units (*NPIP*, *GOLGA6L*, *MUC2*). If all families with more than 5 % coding sequence were left out at 0.8, which needs the gene set as an oracle, hidden coding sequence would fall from 0.55 to 0.17 % in Arabidopsis and from 0.21 to 0.12 % in worm at the same F1; some of those gene models may be transposons themselves. Which are real host genes, and how to recognise these without the gene set, is being worked on.
 
 ## Open
+
+- **Rows of gene copies joined with a transposon** (seen 31 December): a shuffled run of the fly hides 35 genes by half instead of 14. The check of `genes.rs` does not come near its bar for them (0.0 to 1.0 where 2.6 is needed): the copies are mostly decayed, lie among repeats and not beside other exons, and no single feature speaks for a gene. More shuffled runs are to show how often this happens; a new kind of evidence is needed, not another bar.
 
 - **What is left beside a gene that was cut out.** A stretch is cut between two joints, and the gene can reach beyond them. In the worm the ends of sperm protein genes stay hidden this way under a LINE (`D218gj`, 2.0 kb, 110 bp of it coding), and in Citrus parts of seven neighbouring copies of one gene (`D1196gj`, 8 to 73 % of each hidden). Idea: where a piece loses a gene, look at what remains of it up to the next transposon protein. To be measured on all genomes first, because in human such blocks hold real repeats.
 - Worm: 2.8 Mb in 222 families that the reference lacks; how many are real is unknown.

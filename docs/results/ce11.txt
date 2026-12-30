@@ -1,24 +1,24 @@
-wall 2:44.56, cpu 2694.85 s, peak memory 1066076 kB
+wall 2:49.88, cpu 2817.84 s, peak memory 1071712 kB
 truth 87663 features 12.03 Mb; prediction 81706 features 14.71 Mb (+1.00 Mb simple); genome 100.3 Mb
 overall  sens=0.8427  spec=0.9475  prec=0.6896  fdr=0.3104  f1=0.7585  acc=0.9348
 
 class            truth_Mb  found% same_cls%  other%   unk% |  pred_Mb in_truth% cls_prec%
 LTR/Gypsy            0.09    75.2      72.3     2.7    0.2 |     0.08      85.8      85.7
-LTR/other            0.50    85.0      49.0    34.7    1.3 |     0.40      65.4      61.1
+LTR/other            0.50    85.0      49.0    34.4    1.6 |     0.40      65.4      61.1
 LINE                 0.41    83.2      83.1     0.1    0.0 |     0.44      78.0      76.6
 SINE                 0.09    82.6       0.0     0.3   82.3 |     0.00         -         -
-DNA/hAT              0.86    91.0      49.5    12.7   28.8 |     0.97      81.0      44.2
+DNA/hAT              0.86    91.0      48.1    12.7   30.2 |     0.91      81.7      45.5
 DNA/MULE             0.38    69.0       5.9    50.5   12.5 |     0.02      99.0      99.0
 DNA/CACTA            0.15    49.8       0.0    49.7    0.1 |     0.08      58.6       0.0
-DNA/PIF              0.02     0.1       0.0     0.1    0.0 |     1.44      58.6       0.0
+DNA/PIF              0.02     0.1       0.0     0.1    0.0 |     0.87      46.4       0.0
 DNA/TcMar            2.08    93.2      62.4    20.9    9.8 |     2.59      70.5      50.2
-DNA/other            4.36    90.2      45.1    28.5   16.7 |     3.02      77.7      65.1
-Helitron             1.47    76.4       2.8    51.3   22.4 |     0.05      88.7      88.6
-Satellite            0.77    86.0      58.1     6.4   21.5 |     2.65      64.6      16.8
-Unknown              0.85    53.5       5.3    48.3      - |     2.98      62.1       1.5
+DNA/other            4.36    90.2      55.0    18.5   16.7 |     3.58      77.7      67.0
+Helitron             1.47    76.4       2.8    51.2   22.4 |     0.05      88.7      88.6
+Satellite            0.77    86.0      58.1     5.9   22.0 |     2.65      64.6      16.8
+Unknown              0.85    53.5       7.8    45.8      - |     3.03      62.3       2.2
 Host                 0.01     0.0       0.0     0.0    0.0 |     0.00         -         -
 
-agreement on shared bases: order 0.8667, superfamily where both name one 0.6839, all classes 0.6154
+agreement on shared bases: order 0.8671, superfamily where both name one 0.6839, all classes 0.6705
 CDS 24.67 Mb: masked by prediction 0.19%, by truth 0.10%, by prediction only 0.14%
 prediction host    19990 genes  24.67 Mb: masked  0.188%; genes half masked 40 (0.20%), a tenth masked 127 (0.64%)
 prediction te         52 genes   0.11 Mb: masked 23.213%; genes half masked 7 (13.46%), a tenth masked 8 (15.38%)
