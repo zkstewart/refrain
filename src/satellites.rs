@@ -5,6 +5,7 @@ use crate::align::Scoring;
 use crate::family::*;
 use crate::frames::{self, Reader, ODD, RARE};
 use crate::index::KmerIndex;
+use crate::protein::Db;
 use crate::relate::vague;
 use crate::seq::*;
 use crate::tandem::{self, Array};
@@ -26,6 +27,11 @@ pub fn exclusive(a: &Array) -> bool { a.period < 60 || a.copies >= LONG }
 
 /// Units are circular: two rounds, at least 80 bp, contain every rotation.
 fn turns(u: &[u8]) -> Vec<u8> { let n = (2 * u.len()).max(80); u.iter().cycle().take(n).copied().collect() }
+
+/// Units of this length are long enough to be asked for proteins themselves.
+pub const UNIT: usize = 500;
+/// Bases of an array that are searched for proteins.
+const PART: u32 = 20_000;
 
 /// Arrays that share a unit.
 #[derive(Clone)]
@@ -96,6 +102,22 @@ pub fn families(g: &Genome, arrays: &[Array]) -> Vec<Kin> {
             ev: Evidence { independent: n, confidence: 1.0, notes: vec![format!("{n} arrays, {bases} bp")], ..Default::default() } }, arrays: all, closed: enough(1) });
     }
     out
+}
+
+/// Units too short to show a protein by themselves: a finger is 28 residues, and a unit that is one base
+/// short of its codons breaks the frame. So the longest arrays of a family are asked, and it belongs to
+/// genes if profiles of host proteins match most of them, in two places or more.
+pub fn ask(g: &Genome, db: &Db, arrays: &[Array], sats: &mut [Kin]) {
+    sats.par_iter_mut().with_max_len(1).filter(|x| x.model.class == "Satellite" && x.model.cons.len() < UNIT).for_each(|x| {
+        let mut v: Vec<Iv> = x.arrays.iter().map(|&i| arrays[i].iv).collect();
+        v.sort_unstable_by_key(|a| (std::cmp::Reverse(a.len()), a.s));
+        v.truncate(5);
+        let host = v.iter().filter(|a| {
+            let d = db.search(g.slice(Iv::new(a.s, a.e.min(a.s + PART))), 1e-5, 1e6);
+            d.iter().filter(|d| d.class == "host").count() >= 2 && d.iter().all(|d| d.class == "host" || d.class == "Ambiguous")
+        }).count();
+        if host * 2 > v.len() { x.model.class = "host".into(); x.model.ev.notes.push("gene in tandem arrays".into()); }
+    });
 }
 
 /// Tell which families stand, and mark the arrays of those that read as protein. One decision for all
@@ -199,6 +221,22 @@ mod tests {
         // every array of the finger is marked, the dead ones too, and none of the satellite
         let marked: Vec<usize> = a.iter().filter(|x| x.coding).map(|x| g.seq_of(x.iv.s)).collect();
         assert_eq!(marked, (0..36).filter(|i| i % 3 != 0).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn short_units_are_judged_by_their_arrays() {
+        let mut r = Rng(51);
+        // the same protein again and again, with a base too few in the unit that was called
+        let x = crate::protein::tests::gene("host", "host", &mut r);
+        let u = r.seq(90);
+        let g = Genome::from_seqs(&[("t".into(), [r.seq(900), x.repeat(8), r.seq(900), u.repeat(40), r.seq(900)].concat())]);
+        let n = x.len() as u32;
+        let array = |s: u32, len: u32| Array { iv: Iv::new(s, s + len), period: 90, unit: g.slice(Iv::new(s, s + 89)).to_vec(), copies: len as f32 / 90.0, ident: 1.0, score: 0, coding: false };
+        let a = [array(900, 8 * n), array(1800 + 8 * n, 3600)];
+        let kin = |i: usize| Kin { model: Model { id: "m".into(), class: "Satellite".into(), cons: a[i].unit.clone(), parts: vec![], domains: vec![], period: Some(90), ev: Evidence::default() }, arrays: vec![i], closed: false };
+        let mut f = [kin(0), kin(1)];
+        ask(&g, &Db::bundled(), &a, &mut f);
+        assert_eq!(f.iter().map(|x| x.model.class.as_str()).collect::<Vec<_>>(), ["host", "Satellite"]);
     }
 
     #[test]

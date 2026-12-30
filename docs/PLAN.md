@@ -67,4 +67,4 @@ Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line
 
 - Worm: 2.8 Mb in 222 families that the reference lacks; how many are real is unknown.
 - Time and memory at 3 Gb: 13 h 4 min and 34 GB on 24 cluster threads after step 2 (6 h 35 min and 22 GB before, on another machine).
-- Complete human genome: 128 genes hidden by half against 48 in the reference; the largest cause seen is a unit of zinc fingers (`sat714_83`) that the check of satellites let pass.
+- Complete human genome: 128 genes hidden by half against 48 in the reference; the largest cause seen is a unit of zinc fingers (`sat714_83`) that the check of satellites let pass. Repaired on 30 December: short units are now judged by the proteins in their arrays. Of 899 families, only the four of zinc fingers are affected; fly, worm, Arabidopsis and chr19 come out unchanged. The rest (NPIP, keratin-associated proteins, MUC2, PLIN4) has no such profile.

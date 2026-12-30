@@ -1,6 +1,6 @@
 //! Evidence that the satellite families of a finished run are proteins: satellites GENOME RUN.gff3 > families.tsv
 //! Arrays are found again, and the run tells what is repeat and what may teach codon use.
-use refrain::{align::*, frames, satellites, seq::*, tandem::*};
+use refrain::{align::*, frames, protein, satellites, seq::*, tandem::*};
 use std::{collections::HashMap, io::BufRead};
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -18,11 +18,13 @@ fn main() {
         m.set(Iv::new(o + t[3].parse::<u32>().unwrap() - 1, o + t[4].parse::<u32>().unwrap()));
     }
     let r = frames::Reader::new(&g, &m).expect("too little to learn from");
-    println!("family\tunit\tarrays\tbases\tclosed\topen\tcodons\tframe\tkept\tflanks\tplaces");
-    for x in satellites::families(&g, &tandems) {
+    println!("family\tunit\tarrays\tbases\tclosed\topen\tcodons\tframe\tkept\tflanks\tplaces\tclass");
+    let mut sats = satellites::families(&g, &tandems);
+    satellites::ask(&g, &protein::Db::bundled(), &tandems, &mut sats);
+    for x in sats {
         let v: Vec<&Array> = x.arrays.iter().map(|&i| &tandems[i]).collect();
         let ([c, u, k], t) = (r.evidence(&g, &v), r.flanks(&g, &v));
         let at: Vec<String> = v.iter().map(|a| { let (q, p) = g.local(a.iv.s); format!("{}:{}-{}", g.names[q], p, p + a.iv.len()) }).collect();
-        println!("{}\t{}\t{}\t{}\t{}\t{}\t{c:.1}\t{u:.1}\t{k:.1}\t{t:.1}\t{}", x.model.id, x.model.cons.len(), v.len(), v.iter().map(|a| a.iv.len() as u64).sum::<u64>(), x.closed as u8, frames::open(&g, &v) as u8, at.join(","));
+        println!("{}\t{}\t{}\t{}\t{}\t{}\t{c:.1}\t{u:.1}\t{k:.1}\t{t:.1}\t{}\t{}", x.model.id, x.model.cons.len(), v.len(), v.iter().map(|a| a.iv.len() as u64).sum::<u64>(), x.closed as u8, frames::open(&g, &v) as u8, at.join(","), x.model.class);
     }
 }

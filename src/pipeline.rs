@@ -178,12 +178,13 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     let mut tandems = [&arrays[..], &loose].concat();
     tandems.sort_by_key(|a| a.iv);
     let mut sats = satellites::families(g, &tandems);
-    sats.par_iter_mut().map(|x| &mut x.model).filter(|m| m.cons.len() >= 500).for_each(|m| {
+    sats.par_iter_mut().map(|x| &mut x.model).filter(|m| m.cons.len() >= satellites::UNIT).for_each(|m| {
         let two = m.cons.repeat(2);
         let found = db.search(&two, 1e-3, 1e6);
         // proteins that hosts have as well leave the decision to codon use
         if let Some((c, p, _)) = protein::classify(&found, m.cons.len()) { if c != "Unknown" && p >= 0.5 && (c == "host" || found.iter().any(protein::telling)) { m.ev.notes.push(format!("{} in tandem arrays", if c == "host" { "gene" } else { "transposon" })); m.class = c; } }
     });
+    satellites::ask(g, &db, &tandems, &mut sats);
     log.say(format!("{} satellite families", sats.len()));
 
     // what the user already knows need not be discovered again
