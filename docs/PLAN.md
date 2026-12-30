@@ -39,8 +39,10 @@ How it was, for the record:
 
 **Done: superfamilies of LINEs from proteins.** Tad1 had no profiles of its enzymes, so *Blumeria* had 9.8 Mb of it named LINE/I and 4.6 Mb I-Jockey, and LINE/I counted as the parent of I-Jockey (item 4). With 24 new profiles (`assets/PROFILES.md`, the third set) and without that rule, rightly named LINEs rise from 1.9 to 29.1 Mb in *Blumeria*; the names of rice, sorghum, Citrus, *Arabidopsis*, worm and human do not change at all. LINE/I consensi named rightly: from 20 to 93 %. Known cost: one R1 family of the fly (34 kb) becomes LINE/I on a weak fragment.
 
+**Other elements called LINE in *Blumeria* were a fault of the reference** (31 December). Of 11.3 Mb of wrong names in the full run, 9.9 Mb lie on entries of the published library that contradict their own proteins or a Repbase entry of the same sequence. With these corrected (`eval/hpc/library_labels.py`) 1.7 % of the named bases are wrong instead of 14.0 %, and right names rise from 62.9 to 78.9 Mb through the new profiles. For three short elements without proteins (`Egh24` and two more, 4 Mb), called SINE or DNA there and LINE in Repbase, the right order is unknown; they no longer count.
+
 **Next, by size:**
-- Other elements called LINE in *Blumeria* (SINEs, TcMar, MULE), mostly from a tail alone. In the full run wrong names are 14.0 % of the named bases there (12.8 % before), while right ones rose from 53.0 to 66.9 Mb.
+- Integrases of Polintons (Maverick) taken for Gypsy: 1.0 Mb in *Nematostella*, the largest wrong names there.
 - Ends that resemble another element by chance: in one of two shuffled runs of human chr1, 0.7 Mb of MIR became DNA (MULE, PiggyBac) this way.
 - Ginger is still taken for Gypsy, whose integrase it has, in a third of the consensi that are new to the profiles.
 - MIR has no name of its own yet: it is now Unknown where it was wrong. A tRNA head or a relative would have to prove it.

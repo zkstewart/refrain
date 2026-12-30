@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bases.py GENOME.fa CACHE ARMS.tsv TANDEM.bed OUTDIR THREADS [--reference curated] [--seqs A,B]: measure 4, bases against the
+"""bases.py GENOME.fa CACHE ARMS.tsv TANDEM.bed OUTDIR THREADS [--reference curated] [--seqs A,B] [--labels L.tsv]: measure 4, bases against the
 curated library, and measure 6 of names, for every arm at once.
 
 Three views, with the same rules for every arm:
@@ -11,7 +11,8 @@ Simple rows of an arm count as "not annotated" in the first two. Intervals: boot
 draws, the same draws for all arms, so that differences are paired). They hold the variation along the genome, not
 that between runs of one program; for that there are several seeds.
 Writes bases.tsv, differences.tsv, classes.tsv, ages.tsv, copies.tsv, completeness.tsv (how much of its model a copy of the reference
-holds); names.tsv and confusion.tsv are about names only.
+holds); names.tsv and confusion.tsv are about names only. --labels (library_labels.py) corrects the class names of the reference, for these two alone;
+names_published.tsv and confusion_published.tsv are the same without.
 --reference none: for a genome without a curated library. bases.tsv then gives the masked bases and nothing that needs a
 reference, with "none" as its size; the other tables are not written. Satellites are then known from Tandem Repeats Finder alone."""
 import argparse, collections, multiprocessing, os, sys
@@ -33,6 +34,8 @@ def chunk(k):
     lo, hi = k * CHUNK, min(G.total, (k + 1) * CHUNK); w, s = R.paint(lo, hi); ref, cls, w, simple, V = masks(R, G, TR, lo, hi, w, s)
     if KEEP is not None:
         for v in V.values(): v &= fill(KEEP, lo, hi)
+    called = cls.copy()
+    if len(CALLED): c = CALLED[R.a["name"][w[ref]]]; called[ref] = np.where(c == NOT, cls[ref], c)
     blk = np.arange(lo, hi) // BLOCK; b0 = int(blk[0]); nb = int(blk[-1]) - b0 + 1; blk = ((blk - b0) * 4).astype(np.int32)
     age = np.full(hi - lo, 255, np.uint8); age[ref] = np.searchsorted(AGES, R.a["div"][w[ref]], "right"); out = []
     # copies of the reference that begin here, as far as the chunk reaches
@@ -46,7 +49,8 @@ def chunk(k):
             r, q = (ref | simple, p | (s >= 0)) if v == "hidden" else (ref, p); x = V[v]
             res[v] = np.bincount((blk + 2 * r + q)[x], minlength=nb * 4).reshape(nb, 4)
         pc = np.zeros(hi - lo, np.uint8); pc[p] = A.group[A.a["cls"][w[p]]]; x = V["main"]
-        ng = len(GROUPS); res["conf"] = np.bincount(cls[x].astype(np.int32) * ng + pc[x], minlength=ng * ng).reshape(ng, ng)
+        ng = len(GROUPS); res["conf0"] = np.bincount(cls[x].astype(np.int32) * ng + pc[x], minlength=ng * ng).reshape(ng, ng)
+        res["conf"] = np.bincount(called[x].astype(np.int32) * ng + pc[x], minlength=ng * ng).reshape(ng, ng)
         x = x & ref; res["age"] = np.bincount((cls[x].astype(np.int32) * 8 + age[x]) * 2 + p[x], minlength=ng * 16).reshape(ng, 8, 2)
         y = np.r_[0, np.cumsum(p)]; f = (y[e] - y[b]) / np.maximum(1, e - b); res["copies"] = np.stack([np.bincount(ck, minlength=nk), np.bincount(ck, f >= .5, nk), np.bincount(ck, f >= .8, nk)])
         y = np.r_[0, np.cumsum(p & V["main"])]; res["whole"] = np.stack([np.bincount(cw, v, len(WHOLE) + 2) for v in (np.ones(len(c)), ok[e] - ok[b], y[e] - y[b], f >= .5)])
@@ -71,7 +75,7 @@ def rates(t):
 if __name__ == "__main__":
     q = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for x in ("genome", "cache", "arms", "tandem", "out", "threads"): q.add_argument(x)
-    q.add_argument("--reference", default="curated"); q.add_argument("--seqs"); z = q.parse_args()
+    q.add_argument("--reference", default="curated"); q.add_argument("--seqs"); q.add_argument("--labels"); z = q.parse_args()
     G = Genome(z.genome, z.cache); L = arms(z.arms); TR = bed(z.tandem, G); os.makedirs(z.out, exist_ok=True)
     KEEP = None if not z.seqs else merged([(G.at[n], G.at[n] + G.len[n]) for n in z.seqs.split(",")])
     NONE = z.reference == "none"
@@ -79,6 +83,7 @@ if __name__ == "__main__":
     if NONE and not L: raise SystemExit("no arms")
     get = lambda x: Rows(x["annotation"], G, library(x["library"]) if x["library"] != "-" else None)
     R = Rows(os.devnull, G) if NONE else get(next(x for x in L if x["arm"] == z.reference)); names = [x["arm"] for x in L]; P = [get(x) for x in L]
+    NOT = 255; new = dict(l.rstrip("\n").split("\t")[:2] for l in open(z.labels)) if z.labels else {}; CALLED = np.array([GID[group(new[n])] if n in new else NOT for n in R.names] if new else [], np.uint8)
     BLOCK = int(min(1_000_000, max(50_000, G.total // 300)))
     N = G.total // BLOCK + 1; S = [{v: np.zeros((N, 4), np.int64) for v in VIEWS} for _ in P]; T = [collections.defaultdict(int) for _ in P]
     with multiprocessing.get_context("fork").Pool(int(z.threads)) as pool:
@@ -130,11 +135,13 @@ if __name__ == "__main__":
                     m = C[:, x, y]
                     if m[0]: print(a, b, n, int(m[0]), f(m[1] / m[0]), f(m[2] / m[0]), sep="\t", file=c)
     # names, apart from all of the above
+    # names.tsv by the corrected classes of the reference if there are any, names_published.tsv by those it came with
     known = [i for i, g in enumerate(GROUPS) if g not in ("none", "Unknown", "Simple", "RNA", "Satellite")]
-    with open(z.out + "/names.tsv", "w") as o, open(z.out + "/confusion.tsv", "w") as c:
+    for key, end in (("conf", ""), ("conf0", "_published")):
+      with open(z.out + f"/names{end}.tsv", "w") as o, open(z.out + f"/confusion{end}.tsv", "w") as c:
         print("arm\tshared_bp\tshared_unknown\tnamed_by_both_bp\torder_right\tsuperfamily_both_named_bp\tsuperfamily_right\tof_all_named_reference_bp_order_right", file=o); print("arm\treference_class\tcalled\tbp", file=c)
         for i, n in enumerate(names):
-            M = T[i]["conf"]; sh = M[known][:, 1:].sum(); K = M[np.ix_(known, known)]; q = [ORDER[GROUPS[k]] for k in known]; full = [x for x, k in enumerate(known) if "/other" not in GROUPS[k]]; F = K[np.ix_(full, full)]
+            M = T[i][key]; sh = M[known][:, 1:].sum(); K = M[np.ix_(known, known)]; q = [ORDER[GROUPS[k]] for k in known]; full = [x for x, k in enumerate(known) if "/other" not in GROUPS[k]]; F = K[np.ix_(full, full)]
             right = sum(K[x, y] for x in range(len(known)) for y in range(len(known)) if q[x] == q[y])
             print(n, sh, f(M[known, GID["Unknown"]].sum() / max(1, sh)), K.sum(), f(right / max(1, K.sum())), F.sum(), f(np.trace(F) / max(1, F.sum())), f(right / max(1, M[known].sum())), sep="\t", file=o)
             for x in range(len(GROUPS)):

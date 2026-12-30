@@ -31,7 +31,10 @@ if [ $REF = none ]; then echo "none: no curated library of $N exists. No sensiti
 else echo "curated: $(grep -c '>' "$M/curated/lib.fa") models, $(grep -v '>' "$M/curated/lib.fa" | tr -d '\n' | wc -c) bases" > reference.txt; fi
 note "$N: $(($(wc -l < arms.tsv) - 1)) arms, $T threads on $(hostname)"; cat arms.tsv
 [ -s "$K/tandem.bed" ] || $P/tandem.py "$G" "$K" "$K/tandem.bed" "$T"
-note bases; $P/bases.py "$G" "$K" arms.tsv "$K/tandem.bed" bases "$T" --reference $REF
+# names in published libraries that their own proteins contradict are corrected, for the tables of names alone
+LABELS=(); if [ $REF != none ]; then L=$K/labels.$(cat "$M/curated/lib.fa" "$W/code/library_labels.py" | sha256sum | cut -c1-12).tsv
+  [ -s "$L" ] || { $P/library_labels.py "$M/curated/lib.fa" "$W/tools/proteins/RepeatPeps.lib" "$L.part" "$T"; mv "$L.part" "$L"; }; LABELS=(--labels "$L"); fi
+note bases; $P/bases.py "$G" "$K" arms.tsv "$K/tandem.bed" bases "$T" --reference $REF ${LABELS[@]+"${LABELS[@]}"}
 
 PAIRS=${PAIRS:-$(default_pairs arms.tsv)}; echo "$PAIRS" > pairs.txt
 if [ -n "$PAIRS" ]; then

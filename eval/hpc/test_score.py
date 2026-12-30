@@ -51,6 +51,18 @@ def bases():
         write("v.tsv", "id\tverdict\n" + "".join(f"{r['id']}\trepeat\n" for r in table(f"d_{ref}/loci.tsv"))); run("disputed.py", "estimate", "d_" + ref, "v.tsv"); J = table(f"d_{ref}/judged.tsv")
         same(f"judged, reference {ref}", (list(J[0])[2:7:3], [(r["arm"], r["measure"], r["high"] if r["measure"][0] == "p" else "") for r in J], {r["stratum"] for r in table(f"d_{ref}/strata.tsv")}, J[0]["as_is"] == "-", J[0]["if_as_easy_as_known"] == "-"),
              (["measure", "low_to"], [(a, m, "1.0000" if m[0] == "p" else "") for a in ("x", "y.own") for m in (("precision", "sensitivity") if ref != "none" else ("precision_all_judged",))], {"only_x", "only_y.own", "both"} | ({"missed"} if ref != "none" else set()), ref == "none", ref == "none"))
+    # two of the three LTR/Gypsy models of the reference get another class: this changes the tables of names and nothing else
+    write("lab.tsv", "m0\tDNA/TcMar\tLTR/Gypsy\twhy\nm4\tUnknown\tLTR/Gypsy\twhy\nm8\tLTR/Gypsy\n"); run("bases.py", "g.fa", "c1", "arms.tsv", "t.bed", "bl", 2, "--labels", "lab.tsv"); text = lambda p: open(p).read()
+    same("labels, other tables", [x for x in ("bases", "classes", "ages", "copies", "completeness", "differences") if text(f"b/{x}.tsv") != text(f"bl/{x}.tsv")], [])
+    same("labels, names as published", (text("bl/names_published.tsv"), text("bl/confusion_published.tsv"), text("b/names_published.tsv")), (text("b/names.tsv"), text("b/confusion.tsv"), text("b/names.tsv")))
+    def of(p, a):
+        s = {}
+        for r in table(p):
+            if r["arm"] == a: s[r["reference_class"]] = s.get(r["reference_class"], 0) + int(r["bp"])
+        return s
+    for a in ("curated", "x"):
+        p, q = of("b/confusion.tsv", a), of("bl/confusion.tsv", a); moved = q["DNA/TcMar"] + q["Unknown"]
+        same(f"labels, arm {a}", (q["DNA/TcMar"] > 0, q["Unknown"] > 0, q["LTR/Gypsy"] + moved == p["LTR/Gypsy"], {k: v for k, v in q.items() if k not in ("DNA/TcMar", "Unknown", "LTR/Gypsy")} == {k: v for k, v in p.items() if k != "LTR/Gypsy"}), (True,) * 4)
     got = {(r["view"], r["arm"]): (r["reference_bp"], r["masked_bp"], r["sensitivity"], r["precision"]) for r in table("b/bases.tsv")}
     for v in ("main", "tandem", "hidden"):
         for k in A:
@@ -218,7 +230,17 @@ def arrays():
     same("repeats of another background are refused", subprocess.run([sys.executable, HERE + "/sim_arrays.py", "bg.fa", "bg.bed", "other.fa", "no.bed"], capture_output=True).returncode, 1)
 
 
+def labels():
+    """which entries of a curated library get another class"""
+    from library_labels import judge as by, relatives
+    same("labels, no protein", by("LTR/Copia", {}), None); same("labels, own protein nearly as good", by("LTR/Copia", {"LTR/Gypsy": 300., "LTR/Copia": 160.}), "LTR/Copia")
+    same("labels, another protein", by("LTR/Gypsy", {"LINE/Tad1": 900., "LTR/Gypsy": 80.}), "LINE/Tad1"); same("labels, an insertion", by("LTR/Gypsy", {"DNA/hAT": 900.}, {"DNA/hAT": .2}), None); same("labels, another protein but weak", by("LTR/Gypsy", {"LINE/Tad1": 90.}), None)
+    same("labels, the order alone is no contradiction", by("LTR", {"LTR/Gypsy": 900.}), "LTR"); same("labels, unknown", by("Unknown", {"LTR/Pao": 200.}), "LTR/Pao")
+    L = {"a": "LINE/Tad1", "b": "LTR/Gypsy", "c": "SINE", "d": "LINE", "e": "DNA/hAT", "f": "DNA/TcMar"}
+    same("labels, relatives", relatives(L, {"a": "LINE/Tad1"}, [("b", "a"), ("c", "d"), ("d", "c"), ("e", "f")])[0], {"a": "LINE/Tad1", "b": "LINE/Tad1", "c": "Unknown", "d": "Unknown", "e": "DNA/hAT", "f": "DNA/TcMar"})
+
+
 ev = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
 with tempfile.TemporaryDirectory() as d:
-    os.chdir(d); names(); claim(); bases(); nothing(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); arrays(); os.chdir("/")
+    os.chdir(d); labels(); names(); claim(); bases(); nothing(); library(); ends(); judge(ev) if ev else print("judge not tested, no EVIDENCE given"); simulated(); arrays(); os.chdir("/")
 sys.exit(f"{len(bad)} wrong: {', '.join(bad)}" if bad else 0)
