@@ -42,6 +42,12 @@ How it was, for the record:
 5. **Judge names** on human and rice, the best references; settle disputed families elsewhere one by one against Repbase.
 6. **Tc4** (duplication of three bases, now called PIF-Harbinger): add that length with 2.
 
+**Two cases to start with** (human chr1, 30 December; together they cost about two points of right names):
+- `D132x`, 1.3 Mb, 96 % of it Alu: named `LINE/Unknown` from its tail and shortened copies. A SINE that belongs to a known family should win over a tail.
+- 46 families called `DNA/TcMar` only because a relative is: 0.96 Mb, 85 % of it MIR and 9 % Tigger. The chain leads over `D5031g` (97 % MIR) back to `D2836`. No inverted repeat was found in any of the 46.
+
+Judge a change of the naming rules on several slightly disturbed runs, not on one: here a change of 10 kb at the start moved the figure by two points.
+
 Dropped: a model of ends learned from other species, and learning ends and duplication lengths from the genome's own elements. The second has too little to learn from: 14 usable families in six genomes.
 
 ## 4. Unseen organisms
