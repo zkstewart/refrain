@@ -66,6 +66,31 @@ Interspersed repeats and satellites alone, the part in which tools differ most:
 
 *Host genes* are what counts here, not all gene models: gene predictions contain transposons, and in Citrus also hundreds of single-exon models on satellites. Models with transposon domains (REXdb) are left out, and in Citrus and rice also those without a homologue among the non-transposon proteins of Arabidopsis (`eval/gene_set.py`, `eval/conserved.py`). Also left out are genes that the reference covers by half or more, so except for the complete human genome and its chromosomes 1 and 19 the reference can have almost no half-masked gene as an interspersed repeat. The transposon-domain rule removes some real host genes as well (telomerase, HP1, *PEG10*-like genes), and refrain masks part of them; the set for the complete human genome (and chr1, chr19) has neither filter. The chr21 + 22 figure rests on 1.1 Mb of genes: two duplicated gene families make up half of it.
 
+## Which confidence cut-off?
+
+30 December 2026. `--min-confidence` leaves out families that are less likely than this to be real; the default is 0.8. Six genomes were annotated completely at each cut-off from 0 to 1 (`eval/confidence_sweep.sh`, `eval/confidence_sweep.py`; all figures in [results/confidence_cutoff.tsv](results/confidence_cutoff.tsv)).
+
+![F1 and masked coding sequence at each confidence cut-off, six genomes](figures/confidence_cutoff.svg)
+
+*Above F1, below the coding sequence of host genes masked by interspersed repeats and satellites. Shaded: within 0.005 of the best F1 of the genome; ring: the best; dashed: the default. All F1 panels span the same height. At 1.0 little but satellites is left (F1 0.06 to 0.65), so it is only in the table.*
+
+| Cut-off | Mean F1 | Largest gap to the best F1 of a genome | Mean coding sequence masked | Genes masked by half (six genomes) | False sequence in a 6 Mb genome without repeats |
+|---|---|---|---|---|---|
+| 0.4 | 0.869 | 0.011 (worm) | 0.61 % | 538 | 8,729 bp |
+| 0.5 | 0.870 | 0.007 (worm) | 0.57 % | 508 | 4,866 bp |
+| 0.6 | 0.870 | 0.005 (worm) | 0.54 % | 473 | 1,948 bp |
+| 0.7 | **0.871** | 0.006 (chr19) | 0.51 % | 440 | 242 bp |
+| **0.8** | 0.870 | 0.010 (chr19) | 0.43 % | 361 | 0 |
+| 0.9 | 0.867 | 0.017 (Arabidopsis) | 0.41 % | 316 | 0 |
+
+**0.8 fails the test that was fixed beforehand.** Its F1 had to be within 0.005 of the best cut-off on every genome. It is on rice, Citrus, fly and worm, but not on Arabidopsis (0.007) and human chr19 (0.010), and resampling the genomes does not change that. Both are genomes on which the confidence model was not fitted. The rule does not name a clear successor either: judged genome by genome it gives 0.6 (by a margin of 0.00005 on worm, which is a tie), judged by the mean it gives 0.9.
+
+- **F1 hardly depends on the cut-off** between 0.5 and 0.8, because the genomes pull in opposite directions: the best cut-off is 0.4 on chr19, 0.5 on Arabidopsis, 0.8 on rice and worm, 0.9 on Citrus and fly.
+- **Masked coding sequence falls with every step.** The step from 0.7 to 0.8 costs 0.0007 of mean F1 and saves 79 genes from being masked by half; the step from 0.8 to 0.9 costs 0.0032 and saves 45. This trade was looked at after the results were known. It is the reason for 0.8 if hidden genes count most, not a proof.
+- **chr19 speaks less clearly than its curve.** The rise of masked coding sequence below 0.8 is one family of zinc finger genes with a confidence of 0.78; without it, 0.6 masks 0.77 % and not 1.07 %. And a single chromosome holds few copies of each family: 86 % of the reference repeats that 0.6 adds on chr19 alone are found at 0.8 when the complete genome is annotated. How a complete human genome fares below 0.8 was not measured.
+- **Simulations with complete truth favour lower cut-offs:** 0.8 is 0.015 to 0.029 below the best F1, 0.6 is 0.009 to 0.014 below ([figure](figures/confidence_cutoff_simulations.svg)). They are small genomes with few copies of each family.
+- **Confidence is a ranking, not a probability.** Of the families rated 0.6 to 0.8, the references confirm 94 % on chr19, 57 % on Arabidopsis and 16 % on worm, whose reference lacks many. That is why no single cut-off suits all genomes.
+
 ## Against RepeatModeler2, on the same sequence
 
 | | Sensitivity | Precision | F1 | Order right | Superfamily right | Host coding sequence masked |

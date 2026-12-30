@@ -63,6 +63,10 @@ Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line
 - **Measures:** F1, sensitivity and precision; coding sequence of host genes hidden, by interspersed repeats and by everything in lower case; genes hidden by half; false sequence in the genome without repeats.
 - **Settled before the first result:** 0.8 stands if its F1 is within 0.005 of the best cut-off on every genome, and if no cut-off with an F1 as good (within 0.001) or better hides clearly less coding sequence (a tenth less) on most genomes. Otherwise the default is chosen anew by the same two measures, with hidden coding sequence deciding between cut-offs whose F1 is within 0.005. That has to happen before the version for the sealed genomes is frozen.
 
+**Result (30 December, figures in [RESULTS.md](RESULTS.md#which-confidence-cut-off)):** 0.8 fails the first condition, on Arabidopsis (0.0072 below the best F1) and chr19 (0.0096), and meets the second. The rule was not precise enough to name the successor: "within 0.005" on every genome leaves only 0.6, on the mean it leaves 0.3 to 0.9, of which 0.9 hides least. No reading gives 0.8, and without chr19 it would be 0.7. Keeping 0.8 would therefore be a decision for the host genes and against the rule. **Open: to be decided before the freeze.**
+
+**Seen on the way, worth more than the cut-off:** much of the coding sequence hidden near the cut-off lies in short conserved exons of large gene families (zinc finger genes on chr19, MYB factors in Arabidopsis and Citrus, F-box genes in worm; told by their commonest peptides, not yet by profiles). Such families are accepted above 0.8, too. If all families with more than 5 % coding sequence were left out at 0.8, which needs the gene set as an oracle, hidden coding sequence would fall from 0.55 to 0.17 % in Arabidopsis and from 0.21 to 0.12 % in worm at the same F1. Recognising them without the gene set is the next thing to try for host genes.
+
 ## Open
 
 - Worm: 2.8 Mb in 222 families that the reference lacks; how many are real is unknown.
