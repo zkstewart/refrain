@@ -33,7 +33,18 @@ How it was, for the record:
 - **Search budget** (core-3): chance matches use it up beyond about 1 kb of consensus in human and 3.5 kb in rice. With 6 copies of 3 kb at human density, 7 of 20 simulated families were found whole, and 20 of 20 with a budget that allows for chance. The loss on real genomes is unknown; measure it on rice and human.
 - **Families that share a core** (library-3): the smaller one is dropped with all it has of its own; on rice Chr1 that is about 0.3 points of sensitivity.
 
-## 3. Naming
+## 3. Naming: the two largest faults repaired (31 December)
+
+**Done.** A last pass on names (`names.rs`) that cannot change what is masked. It repairs both cases below and what the complete human genome showed: consensus sequences of several joined Alus called LINE (about 50 Mb), and 10.7 Mb of MIR named Helitron after one family of 124 bases. On the human library of 29 December wrong names fall from 8.2 to 1.7 % of the named bases. Elsewhere little changes, because little was wrong for these reasons.
+
+**Next, by size:**
+- *Superfamilies of LINEs from proteins.* In *Blumeria*, 9.8 Mb of Tad1 are named LINE/I and 4.6 Mb I-Jockey. The profiles of these three do not separate them (item 4).
+- MIR has no name of its own yet: it is now Unknown where it was wrong. A tRNA head or a relative would have to prove it.
+- Transposons that end where the protein of another begins, and satellites inside elements.
+- Joined elements with LTRs of unequal length: which bases of the two LTRs correspond is taken from one end only, and nearly half of these families would need both.
+
+The original list:
+
 
 1. **Record the source of every name and every end**, and compute the published name in a last pass that cannot change what is masked. Today the class name also steers confidence and three other stages.
 2. **Own ends**, the largest error in human (37 % of bases wrong): recognise a consensus that joins two elements; do not read a fixed duplication length out of a variable one; name a DNA transposon superfamily only with an inverted repeat or a clear motif. When unsure say `Unknown`, not the order, because most wrong names are wrong in the order.
@@ -42,7 +53,7 @@ How it was, for the record:
 5. **Judge names** on human and rice, the best references; settle disputed families elsewhere one by one against Repbase.
 6. **Tc4** (duplication of three bases, now called PIF-Harbinger): add that length with 2.
 
-**Two cases to start with** (human chr1, 30 December; together they cost about two points of right names):
+**Two cases to start with, both repaired** (human chr1, 30 December; together they cost about two points of right names):
 - `D132x`, 1.3 Mb, 96 % of it Alu: named `LINE/Unknown` from its tail and shortened copies. A SINE that belongs to a known family should win over a tail.
 - 46 families called `DNA/TcMar` only because a relative is: 0.96 Mb, 85 % of it MIR and 9 % Tigger. The chain leads over `D5031g` (97 % MIR) back to `D2836`. No inverted repeat was found in any of the 46.
 

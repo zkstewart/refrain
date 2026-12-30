@@ -864,7 +864,11 @@ fn link(v: &mut [Seg], lib: &Lib, models: &[Model], density: &[f64], max_join: u
         const EDGE: u32 = 30;
         let alt = |x: &Seg| -> [i32; 2] {
             let Some((r, d)) = lt else { return [0, 0] };
-            if x.qs + EDGE >= r[0].0 && x.qe <= r[0].1 + EDGE { [0, d as i32] } else if x.qs + EDGE >= r[1].0 && x.qe <= r[1].1 + EDGE { [0, -(d as i32)] } else { [0, 0] }
+            let within = |(s, e): (u32, u32), d: i64| x.qs as i64 + d + EDGE as i64 >= s as i64 && x.qe as i64 + d <= (e + EDGE) as i64;
+            // the two can differ in length, and what one has beyond the other has no place there
+            let fits = |to: (u32, u32), d: i64| (x.qe as i64 + d).min(to.1 as i64) - (x.qs as i64 + d).max(to.0 as i64) > (x.qe - x.qs) as i64 / 2;
+            let d = d as i64;
+            if within(r[0], 0) { [0, if fits(r[1], d) { d as i32 } else { 0 }] } else if within(r[1], 0) && fits(r[0], -d) { [0, -d as i32] } else { [0, 0] }
         };
         for j in i + 1..v.len().min(i + 200) {
             let (a, b) = (&v[i], &v[j]);
@@ -1136,6 +1140,22 @@ mod tests {
     }
 
     #[test]
+    fn what_one_ltr_has_beyond_the_other_stays() {
+        let mut m = model("x", Rng(10).seq(5500), "LTR/Gypsy");
+        // the last 1,200 bases of the first LTR have no counterpart
+        m.parts = vec![(Part::Ltr5, 0, 2350), (Part::Internal, 2350, 4350), (Part::Ltr3, 4350, 5500)];
+        let m = [m];
+        let lib = Lib::new(&m, 1e6);
+        let seg = |s: u32, qs: u32, qe: u32| Seg { s, e: s + qe - qs, ent: 0, qs, qe, score: 1000, div: 0.1, hit: 0 };
+        for (qs, qe) in [(1250, 2300), (1140, 1160), (100, 900)] {
+            let mut v = vec![seg(1000, 3000, 4340), seg(2400, qs, qe)];
+            let next = link(&mut v, &lib, &m, &[1e-6], 100_000);
+            let moved = v[1].qs != qs;
+            assert_eq!((v[1].qe - v[1].qs, moved, next[0] != NONE), (qe - qs, qs == 100, qs == 100), "{:?}", (v[1].qs, v[1].qe));
+        }
+    }
+
+    #[test]
     fn a_repeated_part_is_another_copy() {
         let m = [model("x", Rng(9).seq(2000), "LINE/L1")];
         let lib = Lib::new(&m, 1e6);
@@ -1259,8 +1279,10 @@ mod tests {
             let ltr = { let n = 100 + r.below(500); r.seq(n) };
             let inner = { let n = 300 + r.below(1500); r.seq(n) };
             let (l, k) = (ltr.len() as u32, inner.len() as u32);
-            let mut x = model(&format!("ltr{i}"), [ltr.clone(), inner, ltr].concat(), "LTR/Gypsy");
-            x.parts = vec![(Part::Ltr5, 0, l), (Part::Internal, l, l + k), (Part::Ltr3, l + k, 2 * l + k)];
+            // in some, one LTR has lost its end
+            let short = if i % 2 == 1 { l } else { l / 2 };
+            let mut x = model(&format!("ltr{i}"), [&ltr[..], &inner, &ltr[..short as usize]].concat(), "LTR/Gypsy");
+            x.parts = vec![(Part::Ltr5, 0, l), (Part::Internal, l, l + k), (Part::Ltr3, l + k, l + k + short)];
             m.push(x);
         }
         for i in 0..4 { let n = 60 + r.below(1500); m.push(model(&format!("d{i}"), r.seq(n), "DNA/hAT")); }

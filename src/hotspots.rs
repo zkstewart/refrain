@@ -156,7 +156,10 @@ fn pass(f: &Finder, models: &mut Vec<Model>, mask: &Mask, level: usize) -> usize
             let piece = m.cons[s..e].to_vec();
             m.cons.drain(s..e);
             let gone = (e - s) as u32;
-            for p in &mut m.parts { if p.1 as usize >= e { p.1 -= gone; } if p.2 as usize >= e { p.2 -= gone; } }
+            // without an interior, the border of the two LTRs may lie in what is cut out
+            let moved = |x: u32| if x as usize >= e { x - gone } else { x.min(s as u32) };
+            for p in &mut m.parts { (p.1, p.2) = (moved(p.1), moved(p.2)); }
+            m.parts.retain(|p| p.2 > p.1);
             if m.cons.len() < 50 { m.cons.clear(); }
             m.domains.clear();
             if !m.ev.notes.iter().any(|n| n.starts_with("intact=")) { m.ev.confidence = 0.0; }
@@ -298,6 +301,12 @@ mod tests {
         assert_eq!(excise(&f, &mut v, &mask), 1);
         assert!(v[0].cons.len().abs_diff(4000) <= 6 && v[1].cons.len().abs_diff(600) <= 6, "{} {}", v[0].cons.len(), v[1].cons.len());
         assert!(v[0].parts[0].1.abs_diff(3800) <= 6);
+        // two LTRs without an interior, with their border in the insertion
+        let mut v = vec![model(&with)];
+        v[0].parts = vec![(Part::Ltr5, 0, 1700), (Part::Ltr3, 1700, 2200)];
+        excise(&f, &mut v, &mask);
+        let p = &v[0].parts;
+        assert!(p[0].2 == p[1].1 && p[0].2.abs_diff(1500) <= 6 && p[1].2.abs_diff(1600) <= 6, "{p:?}");
         // host and guest equally common: only the empty sites give the insertion away
         let mut s = r.seq(3000);
         for i in 0..41 {

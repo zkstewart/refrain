@@ -41,9 +41,27 @@ pub fn links(models: &[Model], query: &[bool], target: &[bool], gc: f64) -> Vec<
 pub fn vague(c: &str) -> bool { c.ends_with("Unknown") }
 
 /// Note of a class learned from a relative, followed by its name.
-const LEARNED: &str = "class from ";
+pub const LEARNED: &str = "class from ";
 /// Goes before that name if only a small part of the relative is alike.
 const SMALL: &str = "part of ";
+/// The family that a note says a name came from.
+pub fn source(note: &str) -> Option<&str> {
+    let x = note.strip_prefix("ends as ").or_else(|| note.strip_prefix(LEARNED).filter(|x| !x.starts_with("the ")))?;
+    Some(x.strip_prefix(SMALL).unwrap_or(x))
+}
+
+/// Give families new names, in their notes about each other, too.
+pub fn rename<'a>(models: impl Iterator<Item = &'a mut Model>, new: &dyn Fn(&str) -> Option<String>) {
+    for m in models {
+        if let Some(x) = new(&m.id) { m.id = x; }
+        for n in &mut m.ev.notes {
+            let Some((len, x)) = source(n).and_then(|x| Some((x.len(), new(x)?))) else { continue };
+            n.truncate(n.len() - len);
+            n.push_str(&x);
+        }
+    }
+}
+
 /// Note of a family that `ltrclass::dissect` named after one of its parts.
 pub const PART: &str = "class from the part with most copies";
 
@@ -232,5 +250,14 @@ mod tests {
         let mut other = model("l", "LTR/ERVL", r.mutate(&a, 0.02, 0.0));
         other.domains = vec![protein("LTR/ERVL")];
         assert_eq!(ask(&|m| m.push(other.clone())), "Unknown");
+    }
+
+    #[test]
+    fn new_names_are_known_to_all() {
+        let m = |id: &str, notes: &[&str]| Model { id: id.into(), class: "DNA/hAT".into(), cons: vec![], parts: vec![], domains: vec![], period: None, ev: Evidence { notes: notes.iter().map(|x| x.to_string()).collect(), ..Default::default() } };
+        let mut v = vec![m("D5", &["class from the ends of the LTRs"]), m("D7", &["ends as D5", "class from D55"]), m("D8", &["poly-A tail", "class from part of D5"])];
+        rename(v.iter_mut(), &|x| (x == "D5").then(|| "D5_2".into()));
+        assert_eq!(v.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["D5_2", "D7", "D8"]);
+        assert_eq!(v.iter().flat_map(|m| m.ev.notes.clone()).collect::<Vec<_>>(), ["class from the ends of the LTRs", "ends as D5_2", "class from D55", "poly-A tail", "class from part of D5_2"]);
     }
 }

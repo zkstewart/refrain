@@ -1,6 +1,6 @@
 //! The whole run: from genome to finished annotation.
 
-use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, frames, genes, hotspots, index::*, library, lowcopy, ltr, ltrclass, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
+use crate::{align::*, annotate, codon::Codons, coding, confidence, denovo, exons, family::*, frames, genes, hotspots, index::*, library, lowcopy, ltr, ltrclass, names, output, protein, relate, satellites, seq::*, tandem, termini, types::*};
 use rayon::prelude::*;
 use std::time::Instant;
 
@@ -382,6 +382,9 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     drop((ix, fams, mask)); // four bytes per base and more, which the annotation can use
     models.extend(rare);
     if !user.is_empty() {
+        // a library that this program made earlier has the same names
+        let given: std::collections::HashSet<String> = user.iter().map(|m| m.id.clone()).collect();
+        relate::rename(models.iter_mut().chain(&mut out).chain(sats.iter_mut().map(|x| &mut x.model)), &|id| given.contains(id).then(|| (2..).map(|k| format!("{id}_{k}")).find(|x| !given.contains(x)).unwrap()));
         // discovered families that the given library already describes give way to it
         let n = models.len();
         models.extend(user);
@@ -390,11 +393,6 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
         let l = relate::links(&models, &new, &old, gc);
         let mut i = 0;
         models.retain(|_| { i += 1; !(new[i - 1] && l[i - 1].first().is_some_and(|x| x.cover >= 0.8)) });
-        // a library that this program made earlier has the same names
-        let given: std::collections::HashSet<String> = models.iter().filter(|m| m.given()).map(|m| m.id.clone()).collect();
-        for m in models.iter_mut().filter(|m| !m.given()).chain(sats.iter_mut().map(|x| &mut x.model)) {
-            if given.contains(&m.id) { m.id = (2..).map(|k| format!("{}_{k}", m.id)).find(|x| !given.contains(x)).unwrap(); }
-        }
     }
     let n = models.len();
     models.extend(sats.iter().map(|x| x.model.clone()));
@@ -435,6 +433,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     if n > 0 { log.say(format!("{n} composite families named after their prevailing part")); }
     let n = satellites::absorb(&mut models, gc);
     if n > 0 { log.say(format!("{n} families are rows of units of a satellite")); }
+    let (n, lost) = names::settle(&mut models, &annots, gc);
+    if n + lost > 0 { log.say(format!("{n} families named after what most of their bases resemble, {lost} names without proof taken back")); }
     let (n, bp) = frames::mark(g, reader.as_ref(), &annots, &mut [&mut tandems, &mut simple, &mut low]);
     log.say(format!("{n} arrays, simple repeats and low-complexity regions belong to host genes, {bp} bp"));
     // short arrays are reported where no dispersed element accounts for them
