@@ -83,11 +83,17 @@ round() { # BEFORE AFTER STATES [curated]
   py "$E/add_profiles.py" $1/p.hmm.gz $1/p.hmm.gz.tsv x$2/pool.hmm $2/new.tsv $2/p.hmm.gz $2/p.hmm.gz.tsv; touch ok.second_set_$2
 }
 round a0 a1 34000; round a1 a2 17000 curated
+# third set: enzymes of groups that Dfam hardly knows
+if todo third_set; then
+  rm -rf a3 third; mkdir a3; gunzip -c a2/p.hmm.gz > a3/before.hmm
+  py "$E/build_profiles.py" in/dfam.fa in/repbase a2/p.hmm.gz.tsv "$S/pfam_te.hmm" third core a3/before.hmm > third.log
+  py "$E/add_profiles.py" a2/p.hmm.gz a2/p.hmm.gz.tsv third/final.hmm third/final.tsv a3/p.hmm.gz a3/p.hmm.gz.tsv; touch ok.third_set
+fi
 # what each profile was made of: profile, sequence
-{ for f in first/work/final/*/[0-9]*.hmm; do n=$(sed -n 's/^NAME *//p' "$f"); f=${f%.hmm}; [ -e "$f.afa" ] && f=$f.afa || f=$f.fa; sed -n "s/^>/$n\t/p" "$f"; done
+{ for f in {first,third}/work/final/*/[0-9]*.hmm; do n=$(sed -n 's/^NAME *//p' "$f"); f=${f%.hmm}; [ -e "$f.afa" ] && f=$f.afa || f=$f.fa; sed -n "s/^>/$n\t/p" "$f"; done
   cat a1/new.tsv a2/new.tsv | cut -f1 | awk -F'\t' 'NR == FNR {x[$1]; next} $1 in x {n = split($6, v, " "); for (i = 1; i <= n; i++) print $1 "\t" v[i]}' - xa1/cand.tsv xa2/cand.tsv; } > members.tsv
 # nothing of what was left out may be among them; the table shows where the sequences of each profile come from
-py "$W/code/trace_profiles.py" table "$P/tax" in/dfam.fa te.fa members.tsv a2/p.hmm.gz.tsv sequences.tsv $([ "$O" = none ] || echo "$O")
-n=$(($(wc -l < a2/p.hmm.gz.tsv) - 1)); [ "$n" -gt 700 ] || { echo "only $n profiles" >&2; exit 1; }
-mv a2/p.hmm.gz.tsv profiles.hmm.gz.tsv; mv in/left_out.tsv in/counts.tsv .; cat a1/judge.log a2/judge.log > judge.log; gzip -nf left_out.tsv members.tsv
-echo "$V" > version; mv a2/p.hmm.gz profiles.hmm.gz; rm -rf ok.* started_by in first a0 a1 a2 xa1 xa2 te.fa te_dna.fa; rm -rf "$D"; mv "$D.part" "$D"; note "$n profiles without $O"
+py "$W/code/trace_profiles.py" table "$P/tax" in/dfam.fa te.fa members.tsv a3/p.hmm.gz.tsv sequences.tsv $([ "$O" = none ] || echo "$O")
+n=$(($(wc -l < a3/p.hmm.gz.tsv) - 1)); [ "$n" -gt 700 ] || { echo "only $n profiles" >&2; exit 1; }
+mv a3/p.hmm.gz.tsv profiles.hmm.gz.tsv; mv in/left_out.tsv in/counts.tsv .; cat a1/judge.log a2/judge.log > judge.log; gzip -nf left_out.tsv members.tsv
+echo "$V" > version; mv a3/p.hmm.gz profiles.hmm.gz; rm -rf ok.* started_by in first third a0 a1 a2 a3 xa1 xa2 te.fa te_dna.fa; rm -rf "$D"; mv "$D.part" "$D"; note "$n profiles without $O"

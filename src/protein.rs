@@ -588,7 +588,8 @@ impl Db {
 
     fn find(&self, dna: &[u8], max_evalue: f64, z: f64, prune: bool) -> Vec<Domain> {
         let mut w = Work::default();
-        let h = self.region(dna.iter().copied(), dna.iter().rev().map(|&c| comp(c)), dna.len(), max_evalue / z.max(1e-300), prune, &mut w);
+        let mut h = self.region(dna.iter().copied(), dna.iter().rev().map(|&c| comp(c)), dna.len(), max_evalue / z.max(1e-300), prune, &mut w);
+        h.retain(|h| self.telling(h));
         if prune { self.prune(h) } else { h }.into_iter().map(|h| self.domain(h, 0, z)).collect()
     }
 
@@ -612,13 +613,21 @@ impl Db {
         let v: Vec<Vec<Domain>> = tiles.par_iter().map_init(Work::default, |w, &(core, t)| {
             // gaps of an assembly take as long as sequence would
             if (t.s..t.e).all(|p| base(p) > 3) { return vec![]; }
-            let h = self.region((t.s..t.e).map(base), (t.s..t.e).rev().map(|p| comp(base(p))), t.len() as usize, max_evalue / z, true, w);
+            let mut h = self.region((t.s..t.e).map(base), (t.s..t.e).rev().map(|p| comp(base(p))), t.len() as usize, max_evalue / z, true, w);
+            h.retain(|h| self.telling(h));
             self.prune(h).into_iter().map(|h| self.domain(h, t.s, z))
                 .filter(|d| { let c = d.s + (d.e - d.s) / 2; core.s <= c && c < core.e }).collect()
         }).collect();
         let mut v: Vec<Domain> = v.into_iter().flatten().collect();
         v.sort_by(|a, b| (a.s, a.e, &a.name).cmp(&(b.s, b.e, &b.name)));
         v
+    }
+
+    /// Whether a match says what its profile stands for. Transposases of Ginger begin with the zinc-binding
+    /// part of integrases, up to a fifth of the profile, which host genes (NOL4, ZBTB11) have as well.
+    fn telling(&self, h: &Hit) -> bool {
+        let p = &self.prof[h.prof as usize];
+        p.class != "DNA/Ginger" || (h.he + 1 - h.hs) as f32 >= 0.25 * p.m as f32
     }
 
     fn domain(&self, h: Hit, off: u32, z: f64) -> Domain {
@@ -974,10 +983,22 @@ pub fn loci(g: &Genome, domains: &[Domain], gap: u32) -> Vec<Locus> {
 /// Order a class belongs to; classes of one order may be merged to it when they cannot be told apart.
 fn parent(c: &str) -> &str { if c == "Pararetrovirus" { "Pararetrovirus" } else { c.split('/').next().unwrap_or(c) } }
 
-/// Whether class `c` is `general` or one of its members: "LINE/I-Jockey" is in "LINE/I" and in "LINE",
-/// but "DNA/PIF-Harbinger" is not in "DNA/P".
+/// Whether class `c` is `general` or one of its members: "LINE/L1" is in "LINE", but "DNA/PIF-Harbinger" is not in
+/// "DNA/P". The profiles of LINE/I come from that group alone, so "LINE/I-Jockey" is not in it.
 fn within(c: &str, general: &str) -> bool {
-    c.strip_prefix(general).is_some_and(|r| r.is_empty() || r.starts_with(['/', '-']) || general == "LTR/ERV")
+    c.strip_prefix(general).is_some_and(|r| r.is_empty() || r.starts_with('/') || r.starts_with('-') && general != "LINE/I" || general == "LTR/ERV")
+}
+
+/// Bits of domains on one strand that lie side by side, as when one class explains a stretch by integrase and
+/// envelope and another by a single long profile. Of overlapping ones the best counts.
+fn together<'a>(v: impl Iterator<Item = &'a Domain>) -> f32 {
+    let mut v: Vec<&Domain> = v.collect();
+    v.sort_by(|a, b| b.bits.total_cmp(&a.bits).then((a.s, &a.name).cmp(&(b.s, &b.name))));
+    let mut keep: Vec<&Domain> = vec![];
+    for d in v {
+        if keep.iter().all(|k| k.rev == d.rev && k.e.min(d.e).saturating_sub(k.s.max(d.s)) * 5 < (k.e - k.s).min(d.e - d.s)) { keep.push(d); }
+    }
+    keep.iter().map(|d| d.bits).sum()
 }
 
 /// Whether a domain belongs to an enzyme of the element, or to the capsid or movement protein of LTR
@@ -1050,9 +1071,9 @@ pub fn classify(domains: &[Domain], len: usize) -> Option<(Class, f32, Vec<Strin
         let mut s = 0.0;
         for (t, v) in &loci {
             if t.class == "host" { continue; }
-            let sp = v.iter().filter(|d| !VAGUE.contains(&d.class.as_str()) && d.class != "host").map(|d| d.bits).fold(0f32, f32::max);
+            let sp = cand.iter().map(|k| together(v.iter().copied().filter(|d| within(k, &d.class)))).fold(0f32, f32::max);
             // a match to a general class ("LINE") also supports its members
-            let b = v.iter().filter(|d| within(c, &d.class)).map(|d| d.bits).fold(0f32, f32::max);
+            let b = together(v.iter().copied().filter(|d| within(c, &d.class)));
             s -= ((sp - b) as f64 * 0.5).min(40.0);
         }
         let ltr = matches!(c, "LTR/Gypsy" | "LTR/Pao") || c.starts_with("LTR/ERV");
@@ -1108,7 +1129,7 @@ pub fn prevailing(domains: &[Domain], len: usize, copies: &[(u32, u32)]) -> Opti
     let mut v: Vec<(&str, usize, usize)> = vec![];
     let mut named = best(&named);
     for d in &mut named {
-        let own = domains.iter().filter(|x| within(&whole, &x.class) && x.e.min(d.e).saturating_sub(x.s.max(d.s)) * 2 >= (x.e - x.s).min(d.e - d.s)).map(|x| x.bits).fold(0f32, f32::max);
+        let own = together(domains.iter().filter(|x| within(&whole, &x.class) && x.e.min(d.e).saturating_sub(x.s.max(d.s)) * 2 >= (x.e - x.s).min(d.e - d.s)));
         if own > d.bits - 20.0 { d.class = whole.clone(); }
     }
     for d in &named {
@@ -1193,6 +1214,32 @@ pub(crate) mod tests {
         o.extend(r.seq(400));
         o
     }
+    #[test]
+    fn domains_side_by_side_count_together() {
+        // Gypsy explains by integrase and envelope what one longer profile of Ginger covers with more bits than either
+        let d = |class: &str, role: &str, s: u32, e: u32, bits: f32| Domain { name: format!("{role}.{class}"), class: class.into(), role: role.into(), s, e, rev: false, bits, evalue: 1e-15, cover: 0.8 };
+        let v = [d("LTR/Gypsy", "RT", 3000, 3600, 150.0), d("LTR/Gypsy", "INT", 5057, 5417, 109.0), d("LTR/Gypsy", "ENV", 5498, 5795, 69.0), d("DNA/Ginger", "TPase", 5108, 5801, 132.0)];
+        assert_eq!(classify(&v[1..], 7000).unwrap().0, "LTR/Gypsy");
+        assert!(prevailing(&v, 7000, &[(4800, 7000); 9]).is_none());
+        // the same place matched twice counts once
+        assert_eq!(together([&v[1], &Domain { s: 5060, bits: 90.0, ..v[1].clone() }].into_iter()), 109.0);
+    }
+
+    #[test]
+    fn zinc_binding_part_is_no_ginger() {
+        let (mut r, db) = (Rng(5), Db::bundled());
+        let p = db.prof.iter().filter(|p| p.class == "DNA/Ginger" && p.role == "TPase").max_by_key(|p| p.m).unwrap();
+        let mut part = |share: usize| {
+            let dna: Vec<u8> = (1..=p.m * share / 100).flat_map(|k| {
+                let a = (0..20).max_by(|&a, &b| p.mat[a * (p.m + 1) + k].total_cmp(&p.mat[b * (p.m + 1) + k])).unwrap();
+                let c = (0..64usize).find(|&c| CODON[c] == a as u8).unwrap();
+                [(c >> 4) as u8, (c >> 2 & 3) as u8, (c & 3) as u8]
+            }).collect();
+            db.search(&element(&[&dna], &mut r), 1e-3, 1e4).iter().any(|d| d.class == "DNA/Ginger")
+        };
+        assert_eq!((part(18), part(60)), (false, true));
+    }
+
     fn class_of(s: &[u8]) -> String { classify(&DB.search(s, 1e-3, 1e4), s.len()).map_or("-".into(), |c| c.0) }
 
     #[test]
@@ -1389,7 +1436,7 @@ pub(crate) mod tests {
         let d = |class: &str, bits: f32| Domain { name: class.into(), class: class.into(), role: "TPase".into(), s: 100, e: 700, rev: false, bits, evalue: 1e-20, cover: 0.9 };
         assert_eq!(classify(&[d("DNA/P", 150.0), d("DNA/PIF-Harbinger", 90.0)], 900).unwrap().0, "DNA/P");
         assert_eq!(classify(&[d("DNA/P", 150.0), d("DNA/PiggyBac", 80.0)], 900).unwrap().0, "DNA/P");
-        assert!(within("LINE/I-Jockey", "LINE/I") && within("LINE/L1", "LINE") && within("LTR/ERVK", "LTR/ERV") && within("LTR/ERV", "LTR/ERV"));
+        assert!(!within("LINE/I-Jockey", "LINE/I") && within("DNA/CMC-EnSpm", "DNA/CMC") && within("LINE/L1", "LINE") && within("LTR/ERVK", "LTR/ERV") && within("LTR/ERV", "LTR/ERV"));
         assert!(!within("DNA/PIF-Harbinger", "DNA/P") && !within("LINE", "LINE/L1"));
     }
     #[test]

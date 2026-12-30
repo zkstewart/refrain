@@ -18,7 +18,7 @@ def table(tax, dfam, te, members, prof, out, order=None):
     M = collections.defaultdict(list)
     for p, i in rows(members):
         i = re.sub(r"/\d+-\d+$", "", i)
-        s = sp.get(i) or sp.get(re.sub(r"\.\d+$", "", i)) or ("Citrus" if re.search(r"^[A-Za-z0-9]+_.*_(D[TH][A-Z]|RL[CG]|RIX|EVE)", i) else None)
+        s = sp.get(i) or sp.get(re.sub(r"\.\d+$", "", i)) or sp.get(re.sub(r"\.\d+$", ".0", i)) or ("Citrus" if re.search(r"^[A-Za-z0-9]+_.*_(D[TH][A-Z]|RL[CG]|RIX|EVE)", i) else None)
         if s is None: sys.exit(f"{p}: where does {i} come from?")
         M[p].append(s)
     T = Taxa(tax, {s for v in M.values() for s in v}); held = Held(T, T.order_named(order)) if order else None; memo = {}
@@ -36,6 +36,8 @@ def table(tax, dfam, te, members, prof, out, order=None):
 
 def drop(tab, order, share, hmm, tsv, out):
     bad = set()
+    lost = {r[0] for r in rows(tsv) if len(r) > 4 and re.search("consensi|orphans", r[4])} - {r[0] for r in rows(tab)}
+    if lost: sys.exit(f"{len(lost)} own profiles are not in {tab}, such as {min(lost)}")
     for p, _, _, n, o in rows(tab):
         k = sum(int(x.rsplit(" ", 1)[1]) for x in o.split("; ") if x.rsplit(" ", 1)[0] == order)
         if k > float(share) * int(n): bad.add(p)

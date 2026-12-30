@@ -1,5 +1,5 @@
-# Orders of the species whose sequences are in each own profile of assets/profiles.tsv, by trace_profiles.py: the first set (names without .x or .c)
-# from building it again, the second set from the lists of its members in profile_members.tsv.gz.
+# Orders of the species whose sequences are in each own profile of assets/profiles.tsv, by trace_profiles.py: the first set (names without .x, .c or .r)
+# and the third (.r) from building them again, the second set from the lists of its members in profile_members.tsv.gz.
 #profile	class	role	sequences	orders
 TPase.DNA_Academ.1	DNA/Academ	TPase	59	Venerida 31; Mytilida 8; Myida 5; Adapedonta 3; Arcoida 3; Cardiida 3; Pectinida 3; Testudines 2; Ostreida 1
 TPase.DNA_Academ.2	DNA/Academ	TPase	7	Coleoptera 6; Pectinida 1
@@ -526,3 +526,27 @@ ORF.LINE_R2.c12	LINE	ORF	29	Peronosporales 23; Pythiales 5; Saprolegniales 1
 ORF.Pararetrovirus.c6	Pararetrovirus	ORF	19	Fabales 5; Brassicales 4; Malpighiales 4; Myrtales 3; Amborellales 1; Rosales 1; Solanales 1
 GAG.LTR_Gypsy.c14	LTR/Gypsy	GAG	80	Pucciniales 80
 ENV.LTR_Gypsy.c471	LTR/Gypsy	ENV	25	Ostreida 13; Crassiclitellata 5; Arcoida 1; Eunicida 1; Phyllodocida 1; Sabellida 1; Trochida 1; larger: Ptychodera flava 1; larger: Saccoglossus kowalevskii 1
+TPase.DNA_Ginger.r1	DNA/Ginger	TPase	10	Hemiptera 6; Anthoathecata 1; Isochrysidales 1; Orthoptera 1; Trichinellida 1
+TPase.DNA_Ginger.r2	DNA/Ginger	TPase	9	Ostreida 5; Venerida 3; Arcoida 1
+TPase.DNA_Ginger.r3	DNA/Ginger	TPase	8	Anthoathecata 6; Amphioxiformes 1; Aplysiida 1
+TPase.DNA_Ginger.r4	DNA/Ginger	TPase	5	Hemiptera 2; Glomerales 1; Orthoptera 1; Pezizales 1
+TPase.DNA_Ginger.r5	DNA/Ginger	TPase	4	Amphioxiformes 1; Arcoida 1; Decapoda 1; Siphonostomatoida 1
+RT.LINE_R2.r1	LINE/R2	RT	276	Lepidoptera 237; Coleoptera 7; Decapoda 6; Squamata 5; Hemiptera 3; Scleractinia 3; Diptera 2; Orthoptera 2; Actiniaria 1; Amphipoda 1; Beloniformes 1; Chimaeriformes 1; Cichliformes 1; Coelacanthiformes 1; Ephemeroptera 1; Psocodea 1; Testudines 1; Tetraodontiformes 1; larger: Mammalia 1
+RT.LINE_R2.r2	LINE/R2	RT	59	Hymenoptera 5; Passeriformes 4; Accipitriformes 3; Actiniaria 3; Ixodida 3; Anthoathecata 2; Beryciformes 2; Blattodea 2; Cypriniformes 2; Perciformes 2; Petromyzontiformes 2; Phlebobranchia 2; Testudines 2; Acipenseriformes 1; Adinetida 1; Apodiformes 1; Apterygiformes 1; Beloniformes 1; Camarodonta 1; Coelacanthiformes 1; Crocodylia 1; Cyprinodontiformes 1; Opisthocomiformes 1; Ostreida 1; Pelecaniformes 1; Priapulimorphida 1; Pterocliformes 1; Salmoniformes 1; Sphenisciformes 1; Strigiformes 1; Suliformes 1; Temnopleuroida 1; Tinamiformes 1; Trichinellida 1; Trombidiformes 1; Valvatida 1; Xiphosura 1; larger: Saccoglossus kowalevskii 1
+RT.LINE_R2.r3	LINE/R2	RT	32	Peronosporales 15; Testudines 6; Pythiales 4; Eucoccidiorida 2; Coleoptera 1; Odonata 1; Phlebobranchia 1; Rhabditida 1; Saprolegniales 1
+RT.LINE_R2.r4	LINE/R2	RT	22	Hymenoptera 6; Diplostraca 3; Camarodonta 1; Coleoptera 1; Crocodylia 1; Geophilomorpha 1; Hemiptera 1; Lepidoptera 1; Peronosporales 1; Pythiales 1; Rhabditida 1; Squamata 1; Temnopleuroida 1; Trichinellida 1; Valvatida 1
+RT.LINE_R2.r5	LINE/R2	RT	20	Beloniformes 5; Cypriniformes 4; Rajiformes 4; Amphioxiformes 2; Tetraodontiformes 2; Aplysiida 1; Camarodonta 1; Cichliformes 1
+RT.LINE_R2.r6	LINE/R2	RT	20	Hymenoptera 9; Diptera 4; Hemiptera 3; Coleoptera 1; Isopoda 1; Lepidoptera 1; Trombidiformes 1
+RT.LINE_R2.r7	LINE/R2	RT	18	Diptera 8; Notostraca 3; Tricladida 3; Phlebobranchia 2; Lobata 1; Poduromorpha 1
+EN.LINE_Tad1.r1	LINE/Tad1	EN	281	Helotiales 260; Hypocreales 7; Eurotiales 6; Onygenales 3; Pleosporales 2; Glomerellales 1; Microascales 1; Xylariales 1
+EN.LINE_Tad1.r2	LINE/Tad1	EN	61	Helotiales 43; Mycosphaerellales 8; Onygenales 4; Pleosporales 2; Eurotiales 1; Hypocreales 1; Pezizales 1; unknown 1
+RH.LINE_Tad1.r1	LINE/Tad1	RH	178	Helotiales 161; Eurotiales 6; Hypocreales 4; Microascales 3; Onygenales 2; Glomerellales 1; Xylariales 1
+RH.LINE_Tad1.r2	LINE/Tad1	RH	58	Helotiales 55; Hypocreales 2; Agaricales 1
+RH.LINE_Tad1.r3	LINE/Tad1	RH	35	Helotiales 33; Microascales 1; Onygenales 1
+RH.LINE_Tad1.r4	LINE/Tad1	RH	34	Helotiales 24; Pleosporales 4; Eurotiales 2; Onygenales 2; Agaricales 1; Hypocreales 1
+RT.LINE_Tad1.r1	LINE/Tad1	RT	273	Helotiales 252; Eurotiales 6; Hypocreales 4; Microascales 3; Onygenales 3; Pleosporales 2; Glomerellales 1; Magnaporthales 1; Xylariales 1
+RT.LINE_Tad1.r2	LINE/Tad1	RT	98	Helotiales 76; Pleosporales 5; Eurotiales 3; Pezizales 3; Hypocreales 2; Microascales 2; Mycosphaerellales 2; Cantharellales 1; Hymenochaetales 1; Onygenales 1; Orbiliales 1; Sporidiobolales 1
+RT.LINE_Tad1.r3	LINE/Tad1	RT	82	Helotiales 42; Eurotiales 10; Mycosphaerellales 10; Sordariales 7; Hypocreales 5; Onygenales 4; Pleosporales 3; Glomerellales 1
+RT.LINE_Tad1.r4	LINE/Tad1	RT	17	Agaricales 11; Polyporales 2; Russulales 2; Boletales 1; Cantharellales 1
+RT.LINE_Tad1.r5	LINE/Tad1	RT	4	Helotiales 2; Eurotiales 1; Pucciniales 1
+RT.LINE_Tad1.r6	LINE/Tad1	RT	3	Eurotiales 1; Helotiales 1; unknown 1

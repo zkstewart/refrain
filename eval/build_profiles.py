@@ -2,6 +2,7 @@
 """Build the transposable-element profiles that Pfam lacks or cannot separate.
 
 usage: build_profiles.py <dfam_curated.fa> <citrus.fa> <citrus_class.tsv> <pfam_te.hmm> <outdir> [holdout]
+       build_profiles.py <dfam_curated.fa> <RepBase_dir> <profiles.tsv> <pfam_te.hmm> <outdir> core <profiles.hmm>
 
 The Dfam FASTA has headers ">acc|name#class species". Consensi are translated, conserved regions are
 located with Pfam (retroelement domains) or as the longest open reading frame (transposases), clustered
@@ -9,13 +10,15 @@ within a class, aligned and turned into one profile per cluster. A second round 
 another class explains much better (mislabelled consensi). With "holdout", Drosophila families and every
 second citrus consensus are left out, so that they can serve as test data; with "holdout-all" everything
 from the genera of the test genomes.
+"core" makes the third set (names ending in ".r<n>"): enzymes of the groups in CORE_MAP, which Dfam hardly knows, from Dfam
+and Repbase together, each from at least three genera. In its second round the profiles made before, given with their table, count as rivals.
 Needs hmmer, mafft, mmseqs and cd-hit on PATH. THREADS in the environment (default 4) does not change the result."""
 import os, re, subprocess as sp, sys, zlib
 from collections import defaultdict, Counter
 from concurrent.futures import ThreadPoolExecutor
 
 dfam, citrus, ctsv, pfam, out = sys.argv[1:6]
-holdout = len(sys.argv) > 6; strict = sys.argv[6:] == ['holdout-all']; TH = os.environ.get('THREADS', '4')
+core = sys.argv[6:7] == ['core']; holdout = len(sys.argv) > 6 and not core; strict = sys.argv[6:] == ['holdout-all']; TH = os.environ.get('THREADS', '4')
 TEST = re.compile(r'Oryza|Drosophila|Citrus|Arabidopsis|Caenorhabditis|Homo sapiens')
 os.makedirs(out, exist_ok=True)
 B = 'TCAG'; T = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG'
@@ -28,6 +31,9 @@ MAP = [(r'LTR/(Copia|Gypsy|Pao|Ngaro)$', None), (r'LTR/Caulimovirus', 'Pararetro
     (r'DNA/MULE-NOF', None), (r'DNA/MULE', 'DNA/MULE-MuDR'), (r'DNA/CMC-(EnSpm|Transib)', None), (r'DNA/CMC', 'DNA/CMC-Chapaev'), (r'DNA/Merlin', None),
     (r'DNA/P$', None), (r'DNA/Sola-.', None), (r'DNA/Academ', 'DNA/Academ'), (r'DNA/Kolobok', 'DNA/Kolobok'), (r'DNA/(Maverick|Dada|Zator|Zisupton|IS3EU)', None),
     (r'DNA/Ginger', 'DNA/Ginger'), (r'DNA/Crypton', 'DNA/Crypton'), (r'RC/', 'RC/Helitron')]
+# groups named wrongly for want of profiles of their enzymes, by the names of Dfam and of Repbase
+CORE_MAP = [(r'(LINE/)?Tad1$', 'LINE/Tad1'), (r'LINE/(R2|Dong)|(R2|R4|NeSL|Hero)$', 'LINE/R2'), (r'DNA/Ginger|Ginger[12](/TDD)?$', 'DNA/Ginger')]
+if core: MAP = CORE_MAP
 def canon(c):
     for r, t in MAP:
         m = re.match(r, c)
@@ -49,7 +55,7 @@ def orfs(s, lo):
 def run(*c, **k): return sp.run(c, check=True, stdout=sp.DEVNULL, stderr=sp.DEVNULL, **k)
 
 # 1. open reading frames with class labels
-cls, src, O = {}, {}, {}
+cls, src, O, genus = {}, {}, {}, {}
 def add(name, c, s, source, lo=120):
     v = sorted(orfs(s, lo), key=lambda x: -len(x[1]))[:6]
     for i, (_, p) in enumerate(v):
@@ -58,8 +64,16 @@ for n, s in fasta(dfam):
     h, sp_ = n.split(None, 1) if ' ' in n else (n, '')
     ac, c = h.split('|')[0], canon(h.split('#')[1])
     if c is None or (holdout and 'Drosophila' in sp_) or (strict and TEST.search(sp_)): continue
-    add(ac, c, s, 'Dfam')
-cc = dict(l.split('\t')[:2] for l in open(ctsv).read().split('\n') if '\t' in l)
+    add(ac, c, s, 'Dfam'); genus[ac] = sp_.split(' ')[0]
+if core:
+    import glob
+    for g in sorted(glob.glob(citrus + '/*.ref')):
+        for n, s in fasta(g):
+            h = n.split('\t'); c = canon(h[1].strip()) if len(h) > 1 else None
+            # no non-autonomous elements, named -N<n>: their reading frames are chance or captured genes
+            if c and not re.search(r'-N\d', h[0]): i = 'Repbase:' + re.sub('[^A-Za-z0-9_.-]', '_', h[0]); add(i, c, s, 'Repbase'); genus[i] = (h[2:] + ['?'])[0].split(' ')[0]
+    citrus = '/dev/null'
+cc = {} if core else dict(l.split('\t')[:2] for l in open(ctsv).read().split('\n') if '\t' in l)
 CM = {'LTR/Copia': 'LTR/Copia', 'LTR/Gypsy': 'LTR/Gypsy', 'LINE/Unknown': 'LINE', 'DNA/MULE-MuDR': 'DNA/MULE-MuDR', 'DNA/hAT': 'DNA/hAT', 'DNA/CMC-EnSpm': 'DNA/CMC-EnSpm',
     'DNA/PIF-Harbinger': 'DNA/PIF-Harbinger', 'DNA/TcMar': 'DNA/TcMar', 'RC/Helitron': 'RC/Helitron', 'Other/EVE': 'Pararetrovirus'}
 for i, (n, s) in enumerate(fasta(citrus)):
@@ -103,6 +117,8 @@ for b, ks in first.items():
         if len(O[k]) >= (180 if j == 0 else 200):
             role = {'DNA/Maverick': 'ORF', 'RC/Helitron': 'HEL', 'DNA/Crypton': 'YR'}.get(cls[k], 'TPase')
             seg[cls[k], role][k] = O[k]
+# the RNase H of the R2 group is close to that of host genes and to the second one of plant Gypsy elements (Pfam RVT_3)
+if core: seg.pop(('LINE/R2', 'RH'), None)
 for k in sorted(seg): print(*k, len(seg[k]))
 
 # 3. cluster, align, build
@@ -117,7 +133,7 @@ def cluster(tag, S, ident):
         a, b = l.split(); g[a].append(b)
     return d, sorted(g.values(), key=lambda v: (-len(v), v[0]))
 def build(tag, d, i, names, S):
-    name = f'{tag}.{i+1}'
+    name = f"{tag}.{'r' if core else ''}{i+1}"
     names = sorted(names)[:: max(1, len(names) // 150)]
     with open(f'{d}/{i}.fa', 'w') as f:
         for k in names: f.write(f'>{k}\n{S[k]}\n')
@@ -158,7 +174,8 @@ def rnd(seg, tagdir):
         c, role = key; S = seg[key]; tag = f"{role}.{c.replace('/', '_')}"
         d, g = cluster(f'{tagdir}/{tag}', S, IDENT.get(role, 0.3))
         rare = len(g) and sum(map(len, g)) < 12
-        g = [v for v in g if len(v) >= (1 if rare else 3)][:KEEP.get(role, 4)]
+        if core: g = [v for v in g if len({genus[k.rsplit('.', 1)[0]] for k in v}) >= 3]        # else a profile may be nothing but one family
+        g = [v for v in g if len(v) >= (1 if rare and not core else 3)][:KEEP.get(role, 4)]
         return [(key, len(v), *b) for i, v in enumerate(g) if (b := build(tag, d, i, v, S))]
     with ThreadPoolExecutor(int(TH)) as ex:
         for r in ex.map(one, sorted(seg)): R += r
@@ -177,6 +194,11 @@ allseg = {(k, r): s for (c, r), S in seg.items() for k, s in S.items()}
 with open(f'{out}/seg.fa', 'w') as f:
     for (k, r), s in allseg.items(): f.write(f'>{r}|{k}\n{s}\n')
 pc = {r[2]: r[0] for r in R}
+if core:                                   # classes of an order as a whole are no rivals
+    before = {f[0]: (f[1], f[2]) for f in (l.rstrip('\n').split('\t') for l in open(ctsv)) if '/' in f[1]}; pc.update(before)
+    with open(f'{out}/r1.hmm', 'a') as f:
+        for r in open(sys.argv[7]).read().split('//\n'):
+            if (m := re.search(r'^NAME +(\S+)', r, re.M)) and m.group(1) in before: f.write(r + '//\n')
 best = scan(f'{out}/r1.hmm', f'{out}/seg.fa', f'{out}/r1.tbl')
 seg2, moved = defaultdict(dict), Counter()
 for (c, r), S in seg.items():

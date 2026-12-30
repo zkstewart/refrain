@@ -33,12 +33,16 @@ How it was, for the record:
 - **Search budget** (core-3): chance matches use it up beyond about 1 kb of consensus in human and 3.5 kb in rice. With 6 copies of 3 kb at human density, 7 of 20 simulated families were found whole, and 20 of 20 with a budget that allows for chance. The loss on real genomes is unknown; measure it on rice and human.
 - **Families that share a core** (library-3): the smaller one is dropped with all it has of its own; on rice Chr1 that is about 0.3 points of sensitivity.
 
-## 3. Naming: the two largest faults repaired (31 December)
+## 3. Naming: the three largest faults repaired (31 December)
 
 **Done.** A last pass on names (`names.rs`) that cannot change what is masked. It repairs both cases below and what the complete human genome showed: consensus sequences of several joined Alus called LINE (about 50 Mb), and 10.7 Mb of MIR named Helitron after one family of 124 bases. On the human library of 29 December wrong names fall from 8.2 to 1.7 % of the named bases. Elsewhere little changes, because little was wrong for these reasons.
 
+**Done: superfamilies of LINEs from proteins.** Tad1 had no profiles of its enzymes, so *Blumeria* had 9.8 Mb of it named LINE/I and 4.6 Mb I-Jockey, and LINE/I counted as the parent of I-Jockey (item 4). With 24 new profiles (`assets/PROFILES.md`, the third set) and without that rule, rightly named LINEs rise from 1.9 to 29.1 Mb in *Blumeria*; the names of rice, sorghum, Citrus, *Arabidopsis*, worm and human do not change at all. LINE/I consensi named rightly: from 20 to 93 %. Known cost: one R1 family of the fly (34 kb) becomes LINE/I on a weak fragment.
+
 **Next, by size:**
-- *Superfamilies of LINEs from proteins.* In *Blumeria*, 9.8 Mb of Tad1 are named LINE/I and 4.6 Mb I-Jockey. The profiles of these three do not separate them (item 4).
+- Other elements called LINE: 18 Mb in *Blumeria* (SINEs, TcMar, MULE, CACTA), mostly from a tail alone.
+- Ends that resemble another element by chance: in one of two shuffled runs of human chr1, 0.7 Mb of MIR became DNA (MULE, PiggyBac) this way.
+- Ginger is still taken for Gypsy, whose integrase it has, in a third of the consensi that are new to the profiles.
 - MIR has no name of its own yet: it is now Unknown where it was wrong. A tRNA head or a relative would have to prove it.
 - Transposons that end where the protein of another begins, and satellites inside elements.
 - Joined elements with LTRs of unequal length: which bases of the two LTRs correspond is taken from one end only, and nearly half of these families would need both.
@@ -49,7 +53,7 @@ The original list:
 1. **Record the source of every name and every end**, and compute the published name in a last pass that cannot change what is masked. Today the class name also steers confidence and three other stages.
 2. **Own ends**, the largest error in human (37 % of bases wrong): recognise a consensus that joins two elements; do not read a fixed duplication length out of a variable one; name a DNA transposon superfamily only with an inverted repeat or a clear motif. When unsure say `Unknown`, not the order, because most wrong names are wrong in the order.
 3. **Who may testify (done with step 2, by family, not by end):** a learned name passes on at most three times, and only between accepted families that are alike over at least half of their length. Wrong names on chr19 fell from 3.8 to 0.7 Mb. The original item: proteins and complete LTR elements, never an inherited name (46 % of names passed on by an inherited name are wrong in human, under 1 % from a direct witness). Decide per end, not per family. State how many names this costs.
-4. **LINE/I** (protein-eval-6): its profiles also count for I-Jockey, so 98 % of fly LINE/I ends as `LINE/Unknown`. Small fix.
+4. **LINE/I** (protein-eval-6; done, see above): its profiles also count for I-Jockey, so 98 % of fly LINE/I ends as `LINE/Unknown`. Small fix.
 5. **Judge names** on human and rice, the best references; settle disputed families elsewhere one by one against Repbase.
 6. **Tc4** (duplication of three bases, now called PIF-Harbinger): add that length with 2.
 
