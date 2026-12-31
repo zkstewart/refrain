@@ -106,8 +106,9 @@ pub fn settle(models: &mut [Model], annots: &[Annot], gc: f64) -> (usize, usize)
     let at: BTreeMap<&str, usize> = models.iter().enumerate().map(|(i, m)| (m.id.as_str(), i)).collect();
     let base: Vec<Basis> = models.iter().map(|m| basis(m, &at)).collect();
     let proven: Vec<bool> = base.iter().map(|b| *b == Basis::Proven).collect();
-    // in question: names of an order only, which come from few signs, and learned names
-    let ask: Vec<bool> = models.iter().map(|m| !m.given() && m.period.is_none() && m.class != "Unknown" && m.class != "host" && (vague(&m.class) || parent(m).is_some() && !protein(m))).collect();
+    // in question: names of an order only, which come from few signs, learned names, and those that only ends or a part speak for
+    let weak: Vec<bool> = models.iter().zip(&base).map(|(m, b)| matches!(b, Basis::Weak | Basis::Fair) && parent(m).is_none()).collect();
+    let ask: Vec<bool> = models.iter().map(|m| !m.given() && m.period.is_none() && m.class != "Unknown" && m.class != "host" && (vague(&m.class) || parent(m).is_some() && !protein(m))).zip(&weak).map(|(a, b)| a || *b).collect();
     // a complete element of another order inside a longer one does not speak for that one
     let within = links(models, &proven, &proven, gc);
     let n = models.len();
@@ -133,18 +134,22 @@ pub fn settle(models: &mut [Model], annots: &[Annot], gc: f64) -> (usize, usize)
     let mut named = vec![0.0; n];
     for i in (0..n).filter(|&i| ask[i]) {
         let m = &models[i];
-        let s = shares(models, &near[i].iter().collect::<Vec<_>>(), &w[i]);
-        if vague(&m.class) {
+        // the signs of an end are found on true elements, too, that others carry inside them: against those only relatives
+        // speak that are the same as a whole
+        let near: Vec<&Link> = near[i].iter().filter(|x| !weak[i] || x.cover_b >= 0.5).collect();
+        let s = shares(models, &near, &w[i]);
+        if vague(&m.class) || weak[i] {
             // a complete relative counts more than a stretch of a long one
             let mut v: Vec<(&str, f64, f64)> = s.iter().map(|(c, x)| (*c, x.0, x.0 * (1.0 + x.1))).collect();
             v.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(b.0)));
             let Some(&(c, share, most)) = v.first() else { continue };
             if share < MOST || v[1..].iter().any(|x| x.2 > most * if order(x.0) == order(c) { RIVAL } else { OTHER }) { continue; }
+            if c == m.class { continue; }
             if order(c) != order(&m.class) {
                 // Against the order it has, one relative is not enough, which may be wrong itself; the signs of a SINE are the
                 // weakest. An element known from one copy may be a composite: only as a whole does it speak for others.
-                if order(&m.class) != "SINE" && near[i].iter().filter(|x| models[x.b].class == c).count() < 2 { continue; }
-                let sound: Vec<&Link> = near[i].iter().filter(|x| x.cover_b >= 0.5 || models[x.b].intact() != Some(1)).collect();
+                if order(&m.class) != "SINE" && near.iter().filter(|x| models[x.b].class == c).count() < 2 { continue; }
+                let sound: Vec<&Link> = near.iter().copied().filter(|x| x.cover_b >= 0.5 || models[x.b].intact() != Some(1)).collect();
                 if shares(models, &sound, &w[i]).get(c).map_or(0.0, |x| x.0) < MOST { continue; }
             }
             set.push((i, c.to_string(), format!("{:.0} % of its bases resemble {c}, was {}", share * 100.0, m.class)));
@@ -225,6 +230,26 @@ mod tests {
         let mut m = old;
         m[1].ev.notes.push("given library".into());
         assert_eq!(settle(&mut m, &v, 0.5), (0, 0));
+    }
+
+    #[test]
+    fn ends_alone_give_way_to_what_the_bases_are() {
+        let mut r = Rng(8);
+        let alu = r.seq(300);
+        // called a transposon for a duplication of fixed length, but the same as two families with the head of 7SL RNA
+        let same = vec![model("x", "DNA/MULE-MuDR", alu.clone(), &["MITE"]), model("a", "SINE/7SL", r.mutate(&alu, 0.05, 0.0), &[]), model("b", "SINE/7SL", r.mutate(&alu, 0.05, 0.0), &[])];
+        let ask = |m: &[Model]| { let mut m = m.to_vec(); let n = m.len() as u32; settle(&mut m, &(0..30).map(|i| piece(i % n, 0, 300)).collect::<Vec<_>>(), 0.5); m[0].class.clone() };
+        assert_eq!(ask(&same), "SINE/7SL");
+        // one such family is not enough, and an inverted repeat with a duplication is proof
+        assert_eq!(ask(&same[..2]), "DNA/MULE-MuDR");
+        let mut m = same.clone();
+        (m[0].ev.tir_len, m[0].ev.tsd_llr) = (30, 50.0);
+        assert_eq!(ask(&m), "DNA/MULE-MuDR");
+        // an element that long ones carry inside them is not one of them
+        let mut m = same;
+        for x in &mut m[1..] { x.cons = [r.seq(2500), x.cons.clone(), r.seq(2500)].concat(); x.class = "LTR/Gypsy".into(); *x = coded(x.clone()); }
+        m[0].class = "RC/Helitron".into();
+        assert_eq!(ask(&m), "RC/Helitron");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Benchmark results
 
-31 December 2026, run on a cluster node with 24 threads, one genome after the other; the complete human genome is still the run of 29 December, two versions earlier. The full scores per genome are in [results/](results/). Reproduce with `eval/bench.sh NAME OUTDIR`; scoring is `eval/evaluate.py` (bases), `eval/cds.py` (genes) and `eval/library_eval.py` (families).
+31 December 2026, run on a cluster node with 24 threads, one genome after the other; the complete human genome is a run of 30 December with the names of 31 December (see [below](#a-31-gb-genome)). The full scores per genome are in [results/](results/). Reproduce with `eval/bench.sh NAME OUTDIR`; scoring is `eval/evaluate.py` (bases), `eval/cds.py` (genes) and `eval/library_eval.py` (families).
 
 **How to read this.** Every run starts from the genome alone. The references are RepeatMasker runs with curated libraries (Arabidopsis: the TAIR10 annotation). They are not complete truth, so "precision" is a lower bound (measured below). Simple repeats and local tandem duplications are left out on both sides, because most references omit them. "Before" in the first table is the version of 27 December, before the work on sensitivity (step 2 of the [plan](PLAN.md)). In the tables of masked genes it is the version of 26 December, which did not yet give host genes back.
 
@@ -16,9 +16,9 @@
 | Human chr21 + chr22 (hg38) | 97 | 75.7 % | 97.1 % | **0.851** (0.846) | 99.0 % (98.2) | 99.6 % (98.8) | 1.2 GB |
 | *A. thaliana* (TAIR10) | 120 | 70.3 % | 82.3 % | **0.758** (0.751) | 90.9 % (91.5) | 92.1 % (92.3) | 1.3 GB |
 | *C. elegans* (ce11) | 100 | 84.3 % | 69.0 % | **0.759** (0.749) | 86.7 % (86.3) | 68.4 % (70.3) | 1.1 GB |
-| Human, complete (T2T-CHM13) | 3,117 | 82.5 % | 96.1 % | **0.888** (0.885) | 92.4 % (91.0) | 92.5 % (91.0) | 34.1 GB |
+| Human, complete (T2T-CHM13) | 3,117 | 82.4 % | 96.2 % | **0.888** (0.885) | 97.4 % (91.0) | 98.0 % (91.0) | 33.7 GB |
 
-**Time.** On 24 threads of the cluster node: worm 2.8 min, fly 3.5, Arabidopsis 3.6, human chr19 3.6, chr21 + 22 6.1, Citrus 17.6, chr1 21.5, rice 22.2; the complete human genome took 13 h 4 min. The version of 26 December, on the 16 threads of another machine, took 4.8 min for fly, 16.5 for Citrus, 25.0 for rice and 6 h 35 min for the human genome. The two machines cannot be compared directly.
+**Time.** On 24 threads of the cluster node: worm 2.8 min, fly 3.5, Arabidopsis 3.6, human chr19 3.6, chr21 + 22 6.1, Citrus 17.6, chr1 21.5, rice 22.2; the complete human genome took 12 h 47 min. The version of 26 December, on the 16 threads of another machine, took 4.8 min for fly, 16.5 for Citrus, 25.0 for rice and 6 h 35 min for the human genome. The two machines cannot be compared directly.
 
 **What the version of 31 December changed.** It only works on names: a last pass takes back names without proof and gives families the name of what most of their bases resemble, and new protein profiles tell the superfamilies of LINEs apart. On chr1 the order is right for 99.4 instead of 96.8 % of bases. The fault of two days before is gone there: an Alu family of 1.3 Mb called `LINE` because of its tail, and 0.8 Mb of MIR called `DNA/TcMar`. In rice, chr19 and chr21 + 22 names improve a little, in Citrus, Arabidopsis and worm hardly. What is masked stays the same in seven genomes. In fly a small difference arose before the main search (most likely from the new profiles; not traced), so that families were built in another order; F1 fell by 0.0005 and names by 0.1 points. That is chance, see [below](#how-much-is-chance).
 
@@ -46,7 +46,7 @@ Host genes hidden from gene prediction are the error that counts most. Everythin
 | Human chr21 + 22 | 2.18 % | **1.59 %** | 2.16 % | 16 | **8** of 758 | 10 |
 | Arabidopsis | 1.04 % | **0.19 %** | (lists no simple repeats) | 217 | **68** of 26,855 | |
 | Worm | 0.74 % | **0.22 %** | 0.74 % | 126 | **42** of 19,990 | 6 |
-| Human, complete (29 December) | 3.95 % | **1.32 %** | 1.77 % | 595 | **128** of 19,332 | 48 |
+| Human, complete | 3.95 % | **1.13 %** | 1.77 % | 595 | **118** of 19,332 | 48 |
 
 Interspersed repeats and satellites alone, the part in which tools differ most:
 
@@ -164,10 +164,10 @@ What is missed in the first three are families with few copies. `--min-confidenc
 
 ## A 3.1 Gb genome
 
-The complete human genome (T2T-CHM13, 3,117 Mb) against its RepeatMasker annotation, run again on 29 December with the version after step 2: F1 0.888, sensitivity 82.5 %, precision 96.1 %. It took 13 h 4 min and 34.1 GB on 24 threads of a cluster node; the version of 26 December took 6 h 35 min and 22.3 GB on the 16 threads of another machine. It was scored in five groups of chromosomes with `eval/evaluate.py` and `eval/cds.py`.
+The complete human genome (T2T-CHM13, 3,117 Mb) against its RepeatMasker annotation, run on 30 December with the version that recognises more host genes: F1 0.888, sensitivity 82.4 %, precision 96.2 %. It took 12 h 47 min and 33.7 GB on 24 threads of a cluster node. The run is older than the last pass on names; that pass was applied to the finished run (`examples/names.rs`), which gives the names it would have had and cannot change what is masked. It was scored in five groups of chromosomes with `eval/evaluate.py` and `eval/cds.py`.
 
-- **Host genes.** The coding sequence hidden fell from 3.95 % to 1.32 %, less than the curated reference hides (1.77 %). Genes hidden by half fell from 595 to 128, still more than the 48 of the reference. That is worse than chromosomes 1 and 19 on their own suggest (5 genes together). The largest cause seen is again a unit of zinc fingers taken for a satellite (`sat714_83`): on the eleven chromosomes looked at family by family it hides 49 of 215 kb. Shorter proteins of repeated units, such as keratin-associated ones, follow.
-- **Names.** The order is right for 92.4 % of bases, against 97.6 to 98.9 % on single chromosomes. Rules that work on one chromosome work less well on the whole genome.
+- **Host genes.** The coding sequence hidden fell from 1.32 % in the run of 29 December to 1.13 % (3.95 % on 26 December), less than the curated reference hides (1.77 %). Genes hidden by half fell from 128 to 118 (595 before), still more than the 48 of the reference. The zinc fingers are free: of 620 such genes 3 are hidden by half, 28 before. In exchange, 25 of the 118 are copies of one gene, *GAGE* on chromosome X, joined with other repeats in one family; the gene was cut out of it in four places, but not all of it. Proteins of short repeated units follow (keratin-associated ones, *NPIP*).
+- **Names.** The order is right for 97.4 % of bases (92.4 % before), the superfamily for 98.0 % (92.5 %). The last pass repairs most of it: 8.1 Mb of one Alu family were called a DNA transposon for a weak duplication at its ends. The largest wrong names left are old LINEs called Helitron (10.8 Mb), mostly from one family without proteins that gave its name to others.
 
 ## Weak points
 

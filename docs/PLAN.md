@@ -41,9 +41,11 @@ How it was, for the record:
 
 **Other elements called LINE in *Blumeria* were a fault of the reference** (31 December). Of 11.3 Mb of wrong names in the full run, 9.9 Mb lie on entries of the published library that contradict their own proteins or a Repbase entry of the same sequence. With these corrected (`eval/hpc/library_labels.py`) 1.7 % of the named bases are wrong instead of 14.0 %, and right names rise from 62.9 to 78.9 Mb through the new profiles. For three short elements without proteins (`Egh24` and two more, 4 Mb), called SINE or DNA there and LINE in Repbase, the right order is unknown; they no longer count.
 
+**Done: names that only the ends speak for** (31 December) are compared with proven families, too. In the complete human genome 8.1 Mb of an Alu family were called `DNA/MULE-MuDR` for a duplication of eight bases that few copies show. On 40 finished runs 20 names get better (17 of them the order) and none gets worse. In the human genome 2.3 % of the named bases are wrong now.
+
 **Next, by size:**
 - No profile knows the integrase of Polintons (Maverick): 1.9 Mb of them in *Nematostella* are named Ginger (Gypsy before). The largest names of a wrong order there are two families (1.0 Mb) in which PiggyBac elements are joined with a satellite; they got Gypsy "from the part with most copies". That rule is right for 99 % of the bases in human and 96 % in rice, but for 65 % in Citrus and 37 % in *Nematostella*.
-- Ends that resemble another element by chance: in one of two shuffled runs of human chr1, 0.7 Mb of MIR became DNA (MULE, PiggyBac) this way.
+- Old LINEs called Helitron in human, 10.8 Mb: `D550gjg` got the name from a part, has no protein, and gave it to its relatives.
 - Ginger is still taken for Gypsy, whose integrase it has, in a third of the consensi that are new to the profiles.
 - MIR has no name of its own yet: it is now Unknown where it was wrong. A tRNA head or a relative would have to prove it.
 - Transposons that end where the protein of another begins, and satellites inside elements.
@@ -97,4 +99,4 @@ Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line
 - **What is left beside a gene that was cut out.** A stretch is cut between two joints, and the gene can reach beyond them. In the worm the ends of sperm protein genes stay hidden this way under a LINE (`D218gj`, 2.0 kb, 110 bp of it coding), and in Citrus parts of seven neighbouring copies of one gene (`D1196gj`, 8 to 73 % of each hidden). Idea: where a piece loses a gene, look at what remains of it up to the next transposon protein. To be measured on all genomes first, because in human such blocks hold real repeats.
 - Worm: 2.8 Mb in 222 families that the reference lacks; how many are real is unknown.
 - Time and memory at 3 Gb: 13 h 4 min and 34 GB on 24 cluster threads after step 2 (6 h 35 min and 22 GB before, on another machine).
-- Complete human genome: 128 genes hidden by half against 48 in the reference; the largest cause seen is a unit of zinc fingers (`sat714_83`) that the check of satellites let pass. Repaired on 30 December: short units are now judged by the proteins in their arrays. Of 899 families, only the four of zinc fingers are affected; fly, worm, Arabidopsis and chr19 come out unchanged. The rest (NPIP, keratin-associated proteins, MUC2, PLIN4) has no such profile.
+- Complete human genome: 118 genes hidden by half (run of 30 December) against 48 in the reference. The zinc fingers are free since short units are judged by the proteins in their arrays. 25 are copies of *GAGE*, in a family from which the gene was cut out, but too short; others are proteins of short units that no profile knows (NPIP, keratin-associated proteins, MUC22).
