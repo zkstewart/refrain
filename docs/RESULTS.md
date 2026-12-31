@@ -16,7 +16,7 @@
 | Human chr21 + chr22 (hg38) | 97 | 75.7 % | 97.1 % | **0.851** (0.846) | 99.0 % (98.2) | 99.6 % (98.8) | 1.2 GB |
 | *A. thaliana* (TAIR10) | 120 | 70.3 % | 82.3 % | **0.758** (0.751) | 90.9 % (91.5) | 92.1 % (92.3) | 1.3 GB |
 | *C. elegans* (ce11) | 100 | 84.3 % | 69.0 % | **0.759** (0.749) | 86.7 % (86.3) | 68.4 % (70.3) | 1.1 GB |
-| Human, complete (T2T-CHM13) | 3,117 | 82.4 % | 96.2 % | **0.888** (0.885) | 97.4 % (91.0) | 98.0 % (91.0) | 33.7 GB |
+| Human, complete (T2T-CHM13) | 3,117 | 82.4 % | 96.2 % | **0.888** (0.885) | 98.6 % (91.0) | 99.2 % (91.0) | 33.7 GB |
 
 **Time.** On 24 threads of the cluster node: worm 2.8 min, fly 3.5, Arabidopsis 3.6, human chr19 3.6, chr21 + 22 6.1, Citrus 17.6, chr1 21.5, rice 22.2; the complete human genome took 12 h 47 min. The version of 26 December, on the 16 threads of another machine, took 4.8 min for fly, 16.5 for Citrus, 25.0 for rice and 6 h 35 min for the human genome. The two machines cannot be compared directly.
 
