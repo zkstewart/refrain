@@ -63,15 +63,15 @@ fn within(a: &Annot, q: Iv) -> Option<Annot> {
     (c >= b + 30).then(|| Annot { iv: Iv::new(b, c), ms: s, me: e, score: (a.score as i64 * (c - b) as i64 / a.iv.len() as i64) as i32, ..a.clone() })
 }
 
-/// Where a piece reads as coding, on the consensus.
-fn coding(g: &Genome, m: &Codons, a: &Annot) -> Vec<Iv> {
+/// Where a piece reads as coding with at least the score `bar`, on the consensus.
+fn coding(g: &Genome, m: &Codons, a: &Annot, bar: f32) -> Vec<Iv> {
     let x = g.slice(a.iv);
     let n = a.iv.len();
     let f = |p: u32| ((p as u64 * (a.me - a.ms) as u64 + n as u64 / 2) / n as u64) as u32;
     let (mut v, mut left) = (vec![], vec![(0, n)]);
     while let Some((s, e)) = left.pop() {
         let b = m.best(&x[s as usize..e as usize]);
-        if b.score < m.likely { continue; }
+        if b.score < bar { continue; }
         let (p, q) = (s + b.s, s + b.e);
         v.push(if a.rev { Iv::new(a.me - f(q), a.me - f(p)) } else { Iv::new(a.ms + f(p), a.ms + f(q)) });
         left.extend([(s, p), (q, e)]);
@@ -282,7 +282,7 @@ pub fn stretches(g: &Genome, models: &[Model], annots: &[Annot], mask: &Mask, op
         let j = joints(&v.iter().map(|a| (a.ms, a.me)).collect::<Vec<_>>(), n);
         let at: Vec<u32> = std::iter::once(0).chain(j.iter().map(|x| x.0 as u32)).chain([n as u32]).collect();
         v.sort_unstable_by_key(|a| order(a));
-        let exons: Vec<(&Annot, Vec<Iv>)> = codons.map_or(vec![], |c| v.iter().map(|&a| (a, coding(g, c, a))).collect());
+        let exons: Vec<(&Annot, Vec<Iv>)> = codons.map_or(vec![], |c| v.iter().map(|&a| (a, coding(g, c, a, c.likely))).collect());
         // enough copies everywhere
         let mut depth = vec![0u8; n / 50 + 1];
         let rows: Vec<Row> = v.iter().filter(|a| {
@@ -452,6 +452,23 @@ fn freed(mut read: Vec<Iv>, on: &[Iv], te: &[Iv], at: Iv) -> Vec<Iv> {
     read
 }
 
+/// Which pieces hold a part of what is cut out of their model, or lie next to a piece on their strand that does.
+fn beside(g: &Genome, annots: &[Annot], cuts: &[Vec<(Iv, Why)>]) -> Vec<bool> {
+    /// Bases between the pieces of one copy.
+    const GAP: u32 = 300;
+    let hit: Vec<bool> = annots.iter().map(|a| cuts[a.model as usize].iter().any(|x| x.0.overlap(&Iv::new(a.ms, a.me)) >= 2 * CROSS)).collect();
+    let mut by: Vec<usize> = (0..annots.len()).filter(|&i| !cuts[annots[i].model as usize].is_empty()).collect();
+    by.sort_unstable_by_key(|&i| (annots[i].model, annots[i].rev, annots[i].iv.s, annots[i].iv.e));
+    let mut o = hit.clone();
+    for w in by.windows(2) {
+        let (a, b) = (&annots[w[0]], &annots[w[1]]);
+        if (a.model, a.rev) != (b.model, b.rev) || b.iv.s.saturating_sub(a.iv.e) > GAP || b.iv.s >= g.bounds(a.iv.s).e { continue; }
+        if hit[w[0]] { o[w[1]] = true; }
+        if hit[w[1]] { o[w[0]] = true; }
+    }
+    o
+}
+
 /// Take host genes out of the library and out of the annotation: every piece loses what lies on them,
 /// convincing by itself or not, and a family that consists of nothing else goes. Whole copies of an
 /// element of proven structure stay as they are. On some stretches only single pieces go, as far as they read
@@ -485,16 +502,29 @@ pub fn remove(g: &Genome, models: &mut Vec<Model>, annots: &mut Vec<Annot>, extr
     for a in annots.iter().filter(|a| proven(&models[a.model as usize])) {
         for (x, o) in cuts[a.model as usize].iter().zip(&mut own[a.model as usize]) { *o |= crosses(a, x.0, models[a.model as usize].cons.len()); }
     }
+    // what is cut ends where most copies end, and a gene can reach beyond: copies right beside a part that
+    // goes lose what reads as coding on the stretches around it
+    let mut rest: Vec<Vec<Iv>> = vec![vec![]; models.len()];
+    for x in v.iter().filter(|x| x.te < PROTEIN && !cuts[x.model].is_empty()) {
+        if cuts[x.model].iter().all(|c| c.0.overlap(&x.at) == 0) && !some[x.model].contains(&x.at) { rest[x.model].push(x.at); }
+    }
+    let beside = beside(g, annots, &cuts);
     let mut bases = 0;
-    let mut loses: Vec<Vec<bool>> = some.iter().map(|v| vec![false; v.len()]).collect();
+    let mut loses: Vec<Vec<bool>> = some.iter().zip(&rest).map(|(v, w)| vec![false; v.len() + w.len()]).collect();
     let old = std::mem::take(annots);
-    for a in old {
+    for (a, beside) in old.into_iter().zip(beside) {
         let k = a.model as usize;
         let mut c: Vec<(Iv, bool)> = cuts[k].iter().zip(&own[k]).filter(|(x, o)| !(**o && crosses(&a, x.0, models[k].cons.len()))).map(|(x, &o)| (x.0, o)).collect();
-        if let Some(m) = codons.filter(|_| !some[k].is_empty()) {
-            let on: Vec<Iv> = some[k].iter().copied().filter(|x| !(proven(&models[k]) && crosses(&a, *x, models[k].cons.len()))).collect();
-            let go = freed(coding(g, m, &a), &on, &te[k], Iv::new(a.ms, a.me));
-            for (x, l) in some[k].iter().zip(&mut loses[k]) { *l |= go.iter().any(|r| r.overlap(x) >= CROSS); }
+        if let Some(m) = codons.filter(|_| !some[k].is_empty() || beside && !rest[k].is_empty()) {
+            let whole = |x: &Iv| proven(&models[k]) && crosses(&a, *x, models[k].cons.len());
+            let on: Vec<Iv> = some[k].iter().copied().filter(|x| !whole(x)).collect();
+            let mut go = if on.is_empty() { vec![] } else { freed(coding(g, m, &a, m.likely), &on, &te[k], Iv::new(a.ms, a.me)) };
+            // where nothing but the neighbour speaks for a gene, a frame that one window in twenty has is not
+            // enough, nor is one that the gene beside it lends
+            for &x in rest[k].iter().filter(|x| beside && !whole(x)) {
+                if let Some(p) = within(&a, x) { go.extend(freed(coding(g, m, &p, m.sure), &[x], &te[k], Iv::new(p.ms, p.me))); }
+            }
+            for (x, l) in some[k].iter().chain(&rest[k]).zip(&mut loses[k]) { *l |= go.iter().any(|r| r.overlap(x) >= CROSS); }
             c.extend(go.into_iter().map(|r| (r, true)));
             c.sort_unstable();
             c.dedup_by(|b, a| { let join = b.0.s < a.0.e; if join { a.0.e = a.0.e.max(b.0.e); } join });
@@ -505,13 +535,13 @@ pub fn remove(g: &Genome, models: &mut Vec<Model>, annots: &mut Vec<Annot>, extr
         bases += a.iv.len() as u64;
         let ends = std::iter::once(0).chain(c.iter().map(|x| x.0.e));
         let starts = c.iter().map(|x| x.0.s).chain([u32::MAX]);
-        let mut rest: Vec<Annot> = ends.zip(starts).filter_map(|(s, e)| within(&a, Iv::new(s, e))).map(moved).collect();
-        if a.rev { rest.reverse(); }
-        bases -= rest.iter().map(|b| b.iv.len() as u64).sum::<u64>();
-        annots.extend(rest);
+        let mut left: Vec<Annot> = ends.zip(starts).filter_map(|(s, e)| within(&a, Iv::new(s, e))).map(moved).collect();
+        if a.rev { left.reverse(); }
+        bases -= left.iter().map(|b| b.iv.len() as u64).sum::<u64>();
+        annots.extend(left);
     }
     // whoever masks with this consensus hides them again
-    for ((m, v), l) in models.iter_mut().zip(&some).zip(loses) { for (x, _) in v.iter().zip(l).filter(|x| x.1) { m.ev.notes.push(format!("copies that read as genes released at {}-{}", x.s + 1, x.e)); } }
+    for (((m, v), w), l) in models.iter_mut().zip(&some).zip(&rest).zip(loses) { for (x, _) in v.iter().chain(w).zip(l).filter(|x| x.1) { m.ev.notes.push(format!("copies that read as genes released at {}-{}", x.s + 1, x.e)); } }
     for ((m, c), own) in models.iter_mut().zip(&cuts).zip(own) {
         for (&(x, why), own) in c.iter().zip(own).rev() {
             let what = if why == Why::Gene { "host gene" } else { "duplicated block" };
@@ -644,7 +674,8 @@ mod tests {
             m.ev.notes = vec![format!("intact={intact}")];
             let (mut models, mut a) = (vec![m.clone()], x.a.clone());
             let (gone, n, bp) = remove(&x.g, &mut models, &mut a, &none, &none, Some(&codons), &DB);
-            assert_eq!((gone.len(), n, bp), (0, 1, (35 - whole) * 900));
+            // beside the gene, five equal copies lose 54 bases that read as coding by chance; those of a proven element do not
+            assert_eq!((gone.len(), n, bp), (0, 1, (35 - whole) * 900 + if whole == 0 { 5 * 54 } else { 0 }));
             assert_eq!((models[0].cons.len(), a.iter().filter(|a| (a.ms, a.me) == (0, 2100)).count() as u64), (len, whole));
             // the single pieces of the gene go either way
             assert!(!a.iter().any(|a| a.ms >= 900 && a.me <= 1800 && len == 2100));
@@ -934,6 +965,40 @@ mod tests {
             let none = Mask::new(x.g.span());
             assert_eq!(remove(&x.g, &mut vec![model("m", word.clone())], &mut x.a, &none, &none, Some(&m), &DB).1, want, "case {k}");
         }
+    }
+
+    #[test]
+    fn what_is_left_of_a_gene_beside_a_cut_goes_where_it_reads_as_one() {
+        let mut r = Rng(47);
+        let dead = |x: &[u8]| x.chunks(20).flat_map(|c| [&c[..8], &encode(b"TTAATTAATTAA")].concat()).collect::<Vec<u8>>();
+        let (te, one, two) = (r.seq(900), gene(&mut r, 300), gene(&mut r, 200));
+        let models = vec![model("joined", [&te[..], &one, &two].concat())];
+        let mut v = vec![];
+        for i in 0..30 {
+            v.push((0, 0, 900, i % 2 == 1, aged(&mut r, &te, 0.15, false)));
+            v.push((0, 900, 1800, i % 2 == 1, aged(&mut r, &one, 0.15, true)));
+            // the end of the gene is mostly dead, so that it is not cut out
+            v.push((0, 1800, 2400, i % 2 == 1, if i > 0 { dead(&two) } else { two.clone() }));
+        }
+        for i in 0..6 { v.push((0, 900, 2400, i % 2 == 1, [&one[..], &if i < 3 { two.clone() } else { dead(&two) }].concat())); }
+        let mut x = site(&mut r, v, alone);
+        let (m, none) = (learn(&x), Mask::new(x.g.span()));
+        let mut left = models;
+        let (gone, n, bp) = remove(&x.g, &mut left, &mut x.a, &none, &none, Some(&m), &DB);
+        assert_eq!((gone.len(), n, bp), (0, 1, 36 * 900 + 3 * 600));
+        // the library keeps it, and so do the dead copies beside the cut and the living one elsewhere
+        assert_eq!((left[0].cons.len(), x.a.iter().filter(|a| (a.ms, a.me) == (900, 1500)).count(), x.a.len()), (1500, 33, 63));
+        assert_eq!(left[0].ev.notes, ["copies that read as genes released at 1801-2400", "host gene at 901-1800 removed"]);
+    }
+
+    #[test]
+    fn neighbours_of_a_cut_are_on_its_strand_and_sequence() {
+        let g = Genome::from_seqs(&[("a".into(), vec![0; 2000]), ("b".into(), vec![0; 2000])]);
+        let at = |o: usize, s: u32, rev: bool, ms: u32| Annot { iv: Iv::new(g.offs[o] + s, g.offs[o] + s + 300), rev, model: 0, ms, me: ms + 300, score: 1, div: 0.0, copy: 0, nest: 0 };
+        let v = [at(0, 0, false, 0), at(0, 350, false, 600), at(0, 700, true, 0), at(0, 1100, false, 0), at(0, 1700, true, 600), at(1, 0, true, 0), at(1, 350, true, 600)];
+        assert_eq!(beside(&g, &v, &[vec![(Iv::new(500, 1000), Why::Gene)]]), [true, true, false, false, true, true, true]);
+        assert_eq!(beside(&g, &v[..6], &[vec![(Iv::new(500, 1000), Why::Gene)]]), [true, true, false, false, true, false]);
+        assert_eq!(beside(&g, &v, &[vec![]]), [false; 7]);
     }
 
     #[test]
