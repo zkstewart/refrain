@@ -28,6 +28,8 @@ const OTHER: f64 = 0.7;
 /// Families that have their name from one without proof lose it if together they have this many times its bases: a common
 /// element is not named after a rare one.
 const TREE: f64 = 10.0;
+/// SINEs that are known by the RNA gene they begin with.
+const HEADS: [&str; 2] = ["SINE/7SL", "SINE/5S"];
 
 /// What a name rests on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +75,7 @@ fn basis(m: &Model, at: &BTreeMap<&str, usize>) -> Basis {
     if note(PART) || note("composite: ") || m.ev.notes.iter().any(|n| n.starts_with("part of ") && n.contains(':')) { return Basis::Fair; }
     let e = &m.ev;
     match order(&m.class) {
-        "SINE" if ["SINE/7SL", "SINE/5S"].contains(&m.class.as_str()) || e.tsd_llr >= TSD => Basis::Proven,
+        "SINE" if HEADS.contains(&m.class.as_str()) || e.tsd_llr >= TSD => Basis::Proven,
         // these have no proteins that could be asked for
         "SINE" => Basis::Fair,
         "LTR" if e.ltr_len > 0 || note("class from the ends") => Basis::Proven,
@@ -127,6 +129,15 @@ pub fn settle(models: &mut [Model], annots: &[Annot], gc: f64) -> (usize, usize)
     let mut coded: BTreeSet<&str> = models.iter().filter(|m| protein(m)).map(|m| m.class.as_str()).collect();
     // users may call them something else
     coded.extend(models.iter().filter(|m| m.given()).flat_map(|m| &m.domains).filter(|d| d.bits >= BITS).map(|d| d.class.as_str()));
+    // A name from the ends of a part, or from what a part resembles, says little by itself. Where such an element should have
+    // proteins, a family of this genome has to encode them; SINEs have none, but those of 7SL and 5S RNA all share their head
+    // and would resemble the proven ones.
+    let heads: BTreeSet<&str> = models.iter().zip(&proven).filter(|x| *x.1 && HEADS.contains(&x.0.class.as_str())).map(|x| x.0.class.as_str()).collect();
+    let bare: Vec<bool> = models.iter().zip(&base).map(|(m, b)| *b == Basis::Fair && m.ev.notes.iter().any(|n| n == PART) && match order(&m.class) {
+        "SINE" => heads.contains(m.class.as_str()),
+        "LTR" => false,
+        _ => !coded.contains(m.class.as_str()),
+    }).collect();
     let own: Vec<f64> = w.iter().map(|w| w.iter().sum()).collect();
     let mut set: Vec<(usize, Class, String)> = vec![];
     // names without proof, with the family each came from, and the bases of all that have it from there
@@ -138,36 +149,39 @@ pub fn settle(models: &mut [Model], annots: &[Annot], gc: f64) -> (usize, usize)
         // speak that are the same as a whole
         let near: Vec<&Link> = near[i].iter().filter(|x| !weak[i] || x.cover_b >= 0.5).collect();
         let s = shares(models, &near, &w[i]);
+        let alike = s.iter().any(|x| order(x.0) == order(&m.class) && x.1.0 >= SOME);
         if vague(&m.class) || weak[i] {
             // a complete relative counts more than a stretch of a long one
             let mut v: Vec<(&str, f64, f64)> = s.iter().map(|(c, x)| (*c, x.0, x.0 * (1.0 + x.1))).collect();
             v.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(b.0)));
-            let Some(&(c, share, most)) = v.first() else { continue };
-            if share < MOST || v[1..].iter().any(|x| x.2 > most * if order(x.0) == order(c) { RIVAL } else { OTHER }) { continue; }
-            if c == m.class { continue; }
-            if order(c) != order(&m.class) {
+            let found = v.first().copied().filter(|&(c, share, most)| {
+                if share < MOST || v[1..].iter().any(|x| x.2 > most * if order(x.0) == order(c) { RIVAL } else { OTHER }) { return false; }
+                if order(c) == order(&m.class) { return true; }
                 // Against the order it has, one relative is not enough, which may be wrong itself; the signs of a SINE are the
                 // weakest. An element known from one copy may be a composite: only as a whole does it speak for others.
-                if order(&m.class) != "SINE" && near.iter().filter(|x| models[x.b].class == c).count() < 2 { continue; }
+                if order(&m.class) != "SINE" && near.iter().filter(|x| models[x.b].class == c).count() < 2 { return false; }
                 let sound: Vec<&Link> = near.iter().copied().filter(|x| x.cover_b >= 0.5 || models[x.b].intact() != Some(1)).collect();
-                if shares(models, &sound, &w[i]).get(c).map_or(0.0, |x| x.0) < MOST { continue; }
+                shares(models, &sound, &w[i]).get(c).is_some_and(|x| x.0 >= MOST)
+            });
+            match found {
+                Some((c, share, _)) => if c != m.class { set.push((i, c.to_string(), format!("{:.0} % of its bases resemble {c}, was {}", share * 100.0, m.class))); },
+                None => if bare[i] && !alike { loose.push((i, i)); },
             }
-            set.push((i, c.to_string(), format!("{:.0} % of its bases resemble {c}, was {}", share * 100.0, m.class)));
             continue;
         }
-        if s.iter().filter(|x| order(x.0) == order(&m.class)).any(|x| x.1.0 >= SOME) { continue; }
+        if alike { continue; }
         // follow the name to where it came from
         let (mut j, mut steps) = (i, 0);
         while let Basis::From(k) = base[j] { if steps > 20 { break; } j = k; steps += 1; }
         // one that is gone counts as a step, too
         let gone = base[j] == Basis::None && parent(&models[j]).is_some();
         if gone { steps += 1; }
-        let keep = match base[j] { Basis::Proven => true, Basis::Fair => steps <= 1, _ => steps <= 1 && coded.contains(m.class.as_str()) };
+        let keep = match base[j] { Basis::Proven => true, _ if bare[j] => false, Basis::Fair => steps <= 1, _ => steps <= 1 && coded.contains(m.class.as_str()) };
         if base[j] != Basis::Proven { named[j] += own[i]; }
         if !keep { loose.push((i, j)); }
     }
     for (i, j) in loose {
-        if matches!(base[j], Basis::Fair | Basis::Weak) && named[j] < TREE * own[j].max(1.0) { continue; }
+        if !bare[j] && matches!(base[j], Basis::Fair | Basis::Weak) && named[j] < TREE * own[j].max(1.0) { continue; }
         let m = &models[i];
         // an inverted repeat of its own still makes it a DNA transposon
         let left = if order(&m.class) == "DNA" && m.ev.tir_len >= TIR { "DNA/Unknown" } else { "Unknown" };
@@ -197,6 +211,27 @@ mod tests {
     }
     fn piece(model: u32, ms: u32, me: u32) -> Annot { Annot { iv: Iv::new(0, 1), rev: false, model, ms, me, score: 0, div: 0.0, copy: 0, nest: 0 } }
     fn names(m: &[Model]) -> Vec<&str> { m.iter().map(|m| m.class.as_str()).collect() }
+
+    #[test]
+    fn a_part_names_no_helitron_where_nothing_encodes_one() {
+        let mut r = Rng(5);
+        // bases enough that the size of the tree does not decide
+        let v: Vec<Annot> = (0..50).map(|_| piece(0, 0, 2000)).chain((0..5).map(|_| piece(1, 0, 600))).collect();
+        let ask = |m: &[Model]| { let mut m = m.to_vec(); settle(&mut m, &v, 0.5); m.iter().map(|m| m.class.clone()).collect::<Vec<_>>() };
+        let mut m = vec![model("w", "RC/Helitron", r.seq(2000), &[PART]), model("a", "RC/Helitron", r.seq(600), &["class from part of w"])];
+        assert_eq!(ask(&m), ["Unknown", "Unknown"]);
+        // one protein anywhere in the genome shows that there are such elements
+        m.push(coded(model("p", "RC/Helitron", r.seq(6000), &[])));
+        assert_eq!(ask(&m), ["RC/Helitron"; 3]);
+        // heads of tRNAs differ, those of 7SL RNA do not: with a proven one, others have to resemble it
+        for (c, left) in [("SINE/tRNA", "SINE/tRNA"), ("SINE/7SL", "Unknown")] {
+            let mut m = vec![model("w", c, r.seq(2000), &[PART]), model("a", c, r.seq(600), &["class from part of w"])];
+            assert_eq!(ask(&m), [c; 2]);
+            m.push(model("p", c, r.seq(300), &[]));
+            m[2].ev.tsd_llr = 50.0;
+            assert_eq!(ask(&m), [left, left, c]);
+        }
+    }
 
     #[test]
     fn a_name_follows_the_bases() {

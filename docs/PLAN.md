@@ -43,9 +43,10 @@ How it was, for the record:
 
 **Done: names that only the ends speak for** (31 December) are compared with proven families, too. In the complete human genome 8.1 Mb of an Alu family were called `DNA/MULE-MuDR` for a duplication of eight bases that few copies show. On 40 finished runs 20 names get better (17 of them the order) and none gets worse. In the human genome 2.3 % of the named bases are wrong now.
 
+**Done: old LINEs called Helitron in human** (31 December). `D550gjg` had the name from the ends of a part and passed it to its relatives, 10.6 Mb in all. None of the 11.3 Mb called Helitron in human was one, and refrain finds no protein of a Helitron there. A name from a part now needs one somewhere in the genome (or, for 7SL SINEs, a proven relative). Wrong names in human fall from 2.3 to 1.0 % of the named bases. Over the 24 runs it was chosen on, 176 wrong names go and 12 right ones. The price is in Citrus: in the order of its own assembly refrain finds no Helitron protein and 0.68 Mb of true Helitrons lose their name; in a shuffled run it finds one. On 14 other shuffled runs (fly, worm, Arabidopsis, chr19) next to nothing changes (3 right names and 2 wrong ones go), so the gain is shown for human only.
+
 **Next, by size:**
 - No profile knows the integrase of Polintons (Maverick): 1.9 Mb of them in *Nematostella* are named Ginger (Gypsy before). The largest names of a wrong order there are two families (1.0 Mb) in which PiggyBac elements are joined with a satellite; they got Gypsy "from the part with most copies". That rule is right for 99 % of the bases in human and 96 % in rice, but for 65 % in Citrus and 37 % in *Nematostella*.
-- Old LINEs called Helitron in human, 10.8 Mb: `D550gjg` got the name from a part, has no protein, and gave it to its relatives.
 - Ginger is still taken for Gypsy, whose integrase it has, in a third of the consensi that are new to the profiles.
 - MIR has no name of its own yet: it is now Unknown where it was wrong. A tRNA head or a relative would have to prove it.
 - Transposons that end where the protein of another begins, and satellites inside elements.
