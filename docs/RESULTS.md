@@ -87,6 +87,27 @@ F1 moves by at most 0.007. The number of hidden genes moves more: from 9 to 21 i
 
 A rule added after these runs gives back what is left of a gene beside the part that was cut out of a family. Compared run by run, Citrus hides 30 genes by half as interspersed repeats instead of 39, one of three orders of the fly 12 instead of 17, and the other eleven runs (in all five genomes and three sets of human chromosomes) hide the same number; F1 moves by at most 0.0001. The rule was made after these cases in Citrus and fly, so the gain there says little about other genomes. The tables are from before it.
 
+Two more changes followed. Rare elements are now sought in all that the finished families leave unexplained, where before everything was closed that had been hidden while families were sought (step 7 in [DESIGN.md](DESIGN.md)). And they no longer help to set the bars for host genes inside families (step 12), because the first change alone moved these bars. Fifteen runs, each compared with the same run without the change (Citrus and fly in three orders; worm, Arabidopsis and chr19 in two; rice, chr1 and chr21 + 22 in one):
+
+| | F1, change | Genes hidden by half (everything in lower case), before / after |
+|---|---|---|
+| Citrus | +0.0001, 0.0000, +0.0002 | 31 / 31, 30 / 30, 31 / 31 |
+| Rice | +0.0001 | 42 / 40 |
+| Fly | +0.0007, +0.0005, +0.0005 | 14 / 8, 21 / 21, 14 / 14 |
+| Arabidopsis | +0.0001, +0.0001 | 68 / 68, 103 / 103 |
+| Worm | +0.0001, +0.0001 | 42 / 42, 52 / 51 |
+| Human chr19 | +0.0002, +0.0006 | 3 / 3, 5 / 5 |
+| Human chr1 | 0.0000 | 2 / 2 |
+| Human chr21 + 22 | +0.0011 | 8 / 8 |
+
+The aim was not F1 but that the same element is found whatever the order. The middle of a Helitron of Citrus with its enzymes (26.6 kb in 24 places) was blank in one of three orders and is now annotated in all; in that order it comes as three rare elements and not as one family. Of all places that the whole family holds in the other two orders, that order now covers 74 and 78 % instead of 40 and 51 %.
+
+- **Hidden host genes do not rise.** Over the 15 runs 2.3 kb of coding sequence are newly hidden and 5.5 kb freed; eight runs hide a little more, five less (sign test: p = 0.58). No gene becomes hidden by half. The six genes gained in one order of the fly lie in one family that the new bars happen to release; its counterparts in the other two orders stay, so this is no gain to count on. The second change was made on these fly runs.
+- **Some genes lose.** Hidden anew by 100 bases or more: in one of three orders of the fly four exons of *Gprk1* (328 bases, 16 % of the gene, under a rare LINE), in one of two orders of Arabidopsis about 120 bases in each of eight resistance genes and in two other genes, in one of three orders of Citrus 142 bases of one gene. CG43088 in the fly, which may be a tamed Harbinger and is counted as a transposon gene, is hidden to 78 % in two of three orders and was free before.
+- **The gain on chr21 + 22 is not new elements.** There 29 more stretches are taken for duplicated blocks. That frees 182 kb, of which 53 kb are repeats of the reference: precision rises by 0.004, sensitivity falls by 0.0007.
+- **Number of rare elements.** Far fewer in plants and worm (15 instead of 74 in rice), because most of their places belong to ordinary families; slightly fewer in human; in the fly 36, 44 and 44 instead of 39, 41 and 30.
+- **Cost.** The second look takes 1 to 4 % of the run time and up to 12 % more memory (fly 1.32 to 1.48 GB).
+
 *Host genes* are what counts here, not all gene models: gene predictions contain transposons, and in Citrus also hundreds of single-exon models on satellites. Models with transposon domains (REXdb) are left out, and in Citrus and rice also those without a homologue among the non-transposon proteins of Arabidopsis (`eval/gene_set.py`, `eval/conserved.py`). Also left out are genes that the reference covers by half or more, so except for the complete human genome and its chromosomes 1 and 19 the reference can have almost no half-masked gene as an interspersed repeat. The transposon-domain rule removes some real host genes as well (telomerase, HP1, *PEG10*-like genes), and refrain masks part of them; the set for the complete human genome (and chr1, chr19) has neither filter. The chr21 + 22 figure rests on 1.1 Mb of genes: two duplicated gene families make up half of it.
 
 ## Which confidence cut-off?

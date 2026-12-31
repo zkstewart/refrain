@@ -156,8 +156,8 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{} simple repeats, {} tandem arrays, {} low-complexity regions: {:.2} Mb", simple.len(), arrays.len() + loose.len(), low.len(), tmask.count() as f64 / 1e6));
 
 
-    let k = if g.span() < 60_000_000 { 11 } else if g.span() < 1_500_000_000 { 12 } else { 13 };
-    let ix = KmerIndex::build(g, k, None);
+    let word = if g.span() < 60_000_000 { 11 } else if g.span() < 1_500_000_000 { 12 } else { 13 };
+    let ix = KmerIndex::build(g, word, None);
     let f = Finder { g, ix: &ix, sc: sc.clone() };
     let mut db = match &cfg.profiles {
         None => protein::Db::bundled(),
@@ -241,6 +241,7 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     // long, and they end up in chimeras with real ones
     let n = ex.len();
     let all: Vec<Model> = models.iter().cloned().chain(ex).collect();
+    dump("0found", &all);
     // proven families pass whatever they resemble; aligning them all with each other would take most
     // of the time
     let sure: Vec<bool> = all.iter().map(confidence::proven).collect();
@@ -376,10 +377,21 @@ pub fn run(g: &Genome, cfg: &Config, log: &Log) -> Result<(), String> {
     log.say(format!("{} families in the library; class of {n} from relatives, of {e} from the ends of LTRs", models.len()));
     let (mut models, mut out): (Vec<Model>, Vec<Model>) = models.into_iter().partition(|m| m.class != "host" && m.ev.confidence >= cfg.min_confidence);
     log.say(format!("{} families kept, {} left out as uncertain or host genes", models.len(), out.len()));
+    // Rare elements are sought in all that no family explains. What was hidden while families were sought is not the same: many
+    // of them were given up on the way or lost a part, and nothing would ever look at their places again. Those left out just now,
+    // as uncertain or as host genes, do explain their places, so that no rare element starts there.
+    drop((ix, fams, mask)); // four bytes per base and more, which the annotation can use
+    let mut mask = tmask.clone();
+    for a in &low { mask.set(a.iv); }
+    let found: Vec<Model> = models.iter().chain(&user).chain(sats.iter().map(|x| &x.model)).chain(&out).cloned().collect();
+    for a in annotate::annotate(g, &found, &arrays, &simple, &annotate::AnnotOpts { decoy: 8_000_000, ..Default::default() }, &|_| ()) { mask.set(a.iv); }
+    drop(found);
+    let ix = KmerIndex::build(g, word, None);
+    let f = Finder { g, ix: &ix, sc: sc.clone() };
     let (rare, more) = lowcopy::propose(&f, &db, &mask, &tmask, &models, &els, codons.as_ref(), cfg.min_confidence);
     log.say(format!("{} rare elements from their proteins, {} loci left out as possible host genes", rare.len(), more.len()));
     out.extend(more);
-    drop((ix, fams, mask)); // four bytes per base and more, which the annotation can use
+    drop((ix, mask));
     models.extend(rare);
     if !user.is_empty() {
         // a library that this program made earlier has the same names

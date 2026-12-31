@@ -29,6 +29,8 @@ pub struct Stretch {
     pub x: [f32; NAMES.len()],
     /// bits of transposon proteins on it, or right behind it where frames run on
     pub te: f32,
+    /// of a rare element, which was found because it reads as a protein: it says little about other transposons
+    pub rare: bool,
     /// annotated bases
     pub bases: u64,
     /// those that read as coding and are not kept anyway, here and where they run on beyond the stretch
@@ -339,13 +341,13 @@ pub fn stretches(g: &Genome, models: &[Model], annots: &[Annot], mask: &Mask, op
             let bases = v.iter().map(|a| on(a) as u64 * a.iv.len() as u64 / (a.me - a.ms) as u64).sum();
             let lost = |a: &Annot| !(proven(m) && crosses(a, at, n));
             let coding = exons.iter().filter(|x| lost(x.0)).flat_map(|x| &x.1).filter(|x| x.overlap(&at) >= CROSS).map(|x| x.len() as u64).sum();
-            Some(Stretch { model: k, at, x, te: bits(m, at), bases, coding, pieces: mine.len(), count, onward, beyond })
+            Some(Stretch { model: k, at, x, te: bits(m, at), rare: m.id.starts_with("rare"), bases, coding, pieces: mine.len(), count, onward, beyond })
         }).collect()
     }).collect();
     // log-odds that half of what reads as coding lies between other exons of its strand, and that half of
     // the pieces end within an exon, against what is seen of proven transposons (one in ten where none are
-    // known) and of the opposite strand
-    let usual = |f: &dyn Fn(&Stretch) -> [f32; 3]| { let (n, k) = v.iter().filter(|x| x.te >= PROTEIN).map(f).fold((20.0, 2.0), |s, x| (s.0 + x[0], s.1 + x[1])); k / n };
+    // known; never of rare elements) and of the opposite strand
+    let usual = |f: &dyn Fn(&Stretch) -> [f32; 3]| { let (n, k) = v.iter().filter(|x| x.te >= PROTEIN && !x.rare).map(f).fold((20.0, 2.0), |s, x| (s.0 + x[0], s.1 + x[1])); k / n };
     let strands = |x: &Stretch| { let [n, a, b] = x.onward; [n, a.max(b), a.min(b)] };
     let usual = [usual(&|x| x.count), usual(&strands)];
     let odds = |[n, same, anti]: [f32; 3], usual: f32| {
@@ -401,7 +403,8 @@ enum Why { Gene, Block, Single }
 /// use is unknown: duplicated blocks without it may be anything. What open frames say for a gene is added
 /// to it, for either kind, and what is more like a repeat to begin with is left alone. Frames that run on
 /// beyond the ends are a witness of their own, and have to say twice as much: so do those of transposon
-/// proteins that no profile knows.
+/// proteins that no profile knows. Rare elements were found by their proteins and read like genes more often
+/// than others, so they are asked only where the rest are too few.
 ///
 /// Decayed copies of a gene outvote those that are intact. Where the sum does not reach its bar, single
 /// pieces can still go if they read as coding. That costs less where it is wrong, so the bar is lower. It is
@@ -412,7 +415,8 @@ fn judge(v: &[Stretch], codons: bool) -> Vec<Option<Why>> {
     let own = |x: &Stretch| x.x[5] + x.x[6].max(0.0);
     let sum = |x: &Stretch| BIAS + x.x.iter().zip(&W).map(|(a, b)| a * b).sum::<f32>() + x.x[5].max(0.0);
     let single = |x: &Stretch| sum(x) - x.x[3];
-    let proven: Vec<&Stretch> = v.iter().filter(|x| x.te >= PROTEIN).collect();
+    let few = v.iter().filter(|x| x.te >= PROTEIN && !x.rare).count() < ENOUGH_PROVEN;
+    let proven: Vec<&Stretch> = v.iter().filter(|x| x.te >= PROTEIN && (few || !x.rare)).collect();
     let reached = |v: &[&Stretch], f: &dyn Fn(&Stretch) -> f32, loss: &dyn Fn(&Stretch) -> u64| {
         let mut p: Vec<(f32, u64)> = v.iter().map(|x| (f(x), loss(x))).collect();
         p.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
@@ -720,7 +724,7 @@ mod tests {
         assert_eq!(bits(&m, Iv::new(0, 900)), 60.0);
     }
 
-    fn stretch(te: f32, x: [f32; NAMES.len()]) -> Stretch { Stretch { model: 0, at: Iv::new(0, 500), x, te, bases: 1000, coding: 0, pieces: 20, count: [0.0; 3], onward: [0.0; 3], beyond: vec![] } }
+    fn stretch(te: f32, x: [f32; NAMES.len()]) -> Stretch { Stretch { model: 0, at: Iv::new(0, 500), x, te, rare: false, bases: 1000, coding: 0, pieces: 20, count: [0.0; 3], onward: [0.0; 3], beyond: vec![] } }
 
     #[test]
     fn proven_transposons_set_the_bar() {
@@ -736,6 +740,14 @@ mod tests {
         // some that look like more of a gene are allowed, but not many, and too few prove nothing
         assert_eq!(found(200, 1, 0.0, true), [block, gene, None, None]);
         assert_eq!(found(200, 5, 0.0, true), [None, gene, None, None]);
+        // unless these were found by their proteins, which are open like genes
+        let mut v: Vec<Stretch> = (0..200).map(|i| Stretch { rare: i < 5, ..if i < 5 { some(90.0, 0.9, 0.0) } else { some(90.0, 0.1, -3.0) } }).collect();
+        v.push(some(0.0, 0.8, 0.0));
+        assert_eq!(judge(&v, true)[200..], [block]);
+        // where there are too few others, they are better than nothing
+        let mut v: Vec<Stretch> = (0..34).map(|i| Stretch { rare: i < 5, ..some(90.0, 0.1, -3.0) }).collect();
+        v.push(some(0.0, 0.8, 0.0));
+        assert_eq!(judge(&v, true)[34..], [block]);
         let few = |n: usize| { let mut v = vec![some(0.0, 0.8, 0.0), some(0.0, 0.1, 9.0), some(0.0, 0.1, 11.0)]; v.extend((0..n).map(|_| some(90.0, 0.1, -3.0))); judge(&v, true)[..3].to_vec() };
         assert_eq!((few(0), few(29), few(30)), (vec![None, None, gene], vec![None, None, gene], vec![block, gene, gene]));
         assert_eq!(found(200, 0, 0.0, false), [None, gene, None, None]);

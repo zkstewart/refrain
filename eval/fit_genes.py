@@ -31,13 +31,13 @@ def read(name, arg):
     for l in open(pieces):
         t = l.rstrip("\n").split("\t"); b, e = int(t[1]), int(t[2]); v = (e - b, *(int(x[e] - x[b]) for x in sums[t[0]]))
         if t[3] != "Satellite": tot += v; P[t[4]].append((int(t[9]), int(t[10]), *v))
-    P = {k: np.array(v) for k, v in P.items()}; X, te, Y = [], [], []
+    P = {k: np.array(v) for k, v in P.items()}; X, te, Y, rare = [], [], [], []
     for l in open(table):
         t = l.rstrip("\n").split("\t")
         if t[0] == "family": head = t[7:]; continue
         p = P[t[0]]; share = (np.minimum(p[:, 1], int(t[3])) - np.maximum(p[:, 0], int(t[2]))).clip(0) / np.maximum(p[:, 1] - p[:, 0], 1)
-        X.append([float(v) for v in t[7:]]); te.append(float(t[6])); Y.append((p[:, 2:] * share[:, None]).sum(0))
-    return np.array(X), np.array(te), np.array(Y), tot, head
+        X.append([float(v) for v in t[7:]]); te.append(float(t[6])); rare.append(t[0].startswith("rare")); Y.append((p[:, 2:] * share[:, None]).sum(0))
+    return np.array(X), np.array(te), np.array(Y), tot, head, np.array(rare)
 
 
 D = {a.split("=")[0]: read(*a.split("=", 1)) for a in sys.argv[1:]}
@@ -46,7 +46,7 @@ D = {a.split("=")[0]: read(*a.split("=", 1)) for a in sys.argv[1:]}
 def fit(names):
     X, y, w = [], [], []
     for n in names:
-        x, te, Y, _, _ = D[n]; b = np.maximum(Y[:, 0], 1); gene = Y[:, 1] > .1 * b; use = (te < 20) & (gene | (Y[:, 2] > .5 * b)); q = np.sqrt(np.minimum(b, 2e5))[use]; g = gene[use]
+        x, te, Y = D[n][:3]; b = np.maximum(Y[:, 0], 1); gene = Y[:, 1] > .1 * b; use = (te < 20) & (gene | (Y[:, 2] > .5 * b)); q = np.sqrt(np.minimum(b, 2e5))[use]; g = gene[use]
         X.append(x[use, :USED]); y.append(g); w.append(1e3 * np.where(g, q / max(q[g].sum(), 1), q / q[~g].sum()))
     m = make_pipeline(StandardScaler(), LogisticRegression(max_iter=5000)).fit(np.concatenate(X), np.concatenate(y), logisticregression__sample_weight=np.concatenate(w)); s, r = m
     return r.intercept_[0] - (r.coef_[0] * s.mean_ / s.scale_).sum(), r.coef_[0] / s.scale_
@@ -58,8 +58,9 @@ def bar(v, bases):
 
 
 def report(n, b, w, title):
-    X, te, Y, tot, _ = D[n]; z = b + X[:, :USED] @ w + X[:, 5].clip(0); own = X[:, 5] + X[:, 6].clip(0); p = te >= 20
-    cut, least, on = (max(bar(z[p], Y[p, 0]), 0), bar(own[p], Y[p, 0]), bar(X[p, 7], Y[p, 0])) if p.sum() >= 30 else (np.inf, 2 * ENOUGH - 1e-6, 0); s = ~p & ((z > cut) | (own >= ENOUGH) & (own > least) | (X[:, 7] >= 2 * ENOUGH) & (X[:, 7] > on)); d = Y[s].sum(0)
+    X, te, Y, tot, _, rare = D[n]; z = b + X[:, :USED] @ w + X[:, 5].clip(0); own = X[:, 5] + X[:, 6].clip(0); p = te >= 20
+    if (p & ~rare).sum() >= 30: p &= ~rare  # those found by their proteins count only where the rest are too few
+    s = te < 20; cut, least, on = (max(bar(z[p], Y[p, 0]), 0), bar(own[p], Y[p, 0]), bar(X[p, 7], Y[p, 0])) if p.sum() >= 30 else (np.inf, 2 * ENOUGH - 1e-6, 0); s = s & ((z > cut) | (own >= ENOUGH) & (own > least) | (X[:, 7] >= 2 * ENOUGH) & (X[:, 7] > on)); d = Y[s].sum(0)
     print(f"{n}, {title}: cut-off {cut:.2f}, {s.sum()} of {len(s)} stretches: {d[1]/1e3:.1f} kb of coding sequence ({100*d[1]/tot[1]:.0f}% of what is masked), {d[2]/1e3:.0f} kb of the reference ({100*d[2]/tot[2]:.2f}%), {(d[0]-d[1]-d[2])/1e3:.0f} kb of neither")
 
 

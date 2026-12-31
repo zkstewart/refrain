@@ -1,5 +1,6 @@
 //! Rare elements of a finished run judged anew: rare GENOME RUN_PREFIX [MIN_CONFIDENCE]
-//! Finds more loci than the run did, because the families given up on the way are not in its output.
+//! Can differ from the run: here the mask is the finished annotation (without what was given back to genes) with the places
+//! of rejected families other than satellites, and codon use is learned outside this mask.
 //! One line per model: whether it is kept, id, class, length, confidence, notes, places not yet explained.
 use rayon::prelude::*;
 use refrain::{align::*, codon::*, family::*, index::*, library, lowcopy, ltr, protein, satellites, seq::*, tandem, types::*};
