@@ -44,10 +44,11 @@ Metazoa b594d3044921ede2680eb65526dae662
 Vertebrata f91cbc7da91ce64c3c3278357e41e836
 Viridiplantae 34c1f027a1a7b10f225b69fbd5500587
 L
-# single-copy genes of BUSCO, OrthoDB 12; last, because this server is away at times and nothing above needs it
+# single-copy genes of BUSCO, OrthoDB 12, from the public mirror that the BUSCO group keeps (registry.opendata.aws/busco-data): the same
+# files as on busco-data.ezlab.org, which was away for days
 while read -r l d m; do
   [ ! -s "$l/scores_cutoff" ] || continue
-  get "https://busco-data.ezlab.org/v5/data/lineages/$l.$d.tar.gz" "src/$l.tar.gz" "$m"; tar -xzf "src/$l.tar.gz" "$l/hmms" "$l/scores_cutoff" "$l/dataset.cfg"; rm "src/$l.tar.gz"
+  get "https://busco-data.s3.amazonaws.com/lineages/$l.$d.tar.gz" "src/$l.tar.gz" "$m"; tar -xzf "src/$l.tar.gz" "$l/hmms" "$l/scores_cutoff" "$l/dataset.cfg"; rm "src/$l.tar.gz"
 done <<'L'
 aconoidasida_odb12 2026-05-22 0307af9f85d8846b8265d80ece0c27d4
 actinopterygii_odb12 2026-05-22 e9a20048fc0a3f56a76e10d8318e5c48
