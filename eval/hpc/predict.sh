@@ -11,6 +11,8 @@
 set -euo pipefail
 K=$1; N=$2; F=$3; T=$4; . "$W/code/env.sh"; H=${CODE:-$W/code}; P=${AUG:-$W/tools/mamba/envs/predict}; O=${OUT:-$W/genes/$K/predict}
 S=$(awk -F'\t' -v k="$K" '$1==k{print $6}' "$H/gene_sets.tsv"); [ -n "$S" ] && [ "$S" != - ] || { echo "AUGUSTUS has no parameters near $K" >&2; exit 1; }
+X=$P/config/species/$S/${S}_exon_probs.pbl # how many single, first, middle and last exons the parameters were trained on
+[ ! -s "$X" ] || awk '/total number of exons of above types/{getline; exit !($2 && $3 && $4)}' "$X" || { echo "the parameters $S were trained without a first, middle or last exon" >&2; exit 1; }
 without_refrain "$K" "$N" "$F"; [ -s "$F" ] || { echo "no $F" >&2; exit 1; }; Q=$(md5sum < "$F" | cut -c1-32)
 from_mask "$O/$N.gtf" "$Q"; from_mask "$O/$N.hints.gtf" "$Q"
 mkdir -p "$O"; C=$O/$N.work; [ "${HINTS:-}" = no ] || [ -s "$O/hints.gff" ] || { echo "no $O/hints.gff: protein_hints.sh comes first" >&2; exit 1; }

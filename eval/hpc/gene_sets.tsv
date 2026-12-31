@@ -2,8 +2,8 @@
 # without: genera whose proteins may not testify (its own, under all names in use). partition: part of OrthoDB 12 as cut by the authors of BRAKER.
 # busco: set of universal single-copy genes. augustus: parameters shipped with AUGUSTUS 3.5.0, with how near they are: own species, genus, family,
 # order or class (NCBI Taxonomy; of several the nearest); "-" where nothing of the same class is shipped. genes: gene file, if genomes.tsv names none (looked for in $W/upload).
-# Xipophorus_maculatus is no slip of ours: of the two folders of AUGUSTUS 3.5.0 with the same parameters, the one that is spelled right asks for files
-# under the other name. nematostella_vectensis was trained on 137 genes of one exon and none of several, and never predicts an intron.
+# Sets that were trained without a first, middle or last exon are passed over, as with them no gene of several exons can be whole (predict.sh refuses them):
+# Xipophorus_maculatus (375 first, 4411 middle and no last exons; nearest to medaka) and nematostella_vectensis (137 genes of one exon and none of several).
 key	family	without	partition	busco	augustus	nearness	genes
 yeast	Saccharomycetaceae	Saccharomyces	Fungi	saccharomycetes_odb12	saccharomyces_cerevisiae_S288C	species	-
 plasmodium	Plasmodiidae	Plasmodium	Alveolata	aconoidasida_odb12	pfalciparum	species	-
@@ -13,7 +13,7 @@ briggsae	Rhabditidae	Caenorhabditis	Metazoa	nematoda_odb12	caenorhabditis	genus	
 medicago	Fabaceae	Medicago	Viridiplantae	fabales_odb12	Populus_trichocarpa	class	-
 oyster	Ostreidae	Magallana;Crassostrea	Metazoa	mollusca_odb12	Argopecten_irradians	class	-
 hydra	Hydridae	Hydra	Metazoa	cnidaria_odb12	Hydra_vulgaris	species	-
-medaka	Adrianichthyidae	Oryzias	Vertebrata	actinopterygii_odb12	Xipophorus_maculatus	class	-
+medaka	Adrianichthyidae	Oryzias	Vertebrata	actinopterygii_odb12	zebrafish	class	-
 zebrafish	Danionidae	Danio	Vertebrata	actinopterygii_odb12	zebrafish	species	-
 xenopus	Pipidae	Xenopus;Silurana	Vertebrata	tetrapoda_odb12	Xenopus_tropicalis	species	-
 aedes	Culicidae	Aedes;Stegomyia	Arthropoda	diptera_odb12	aedes	species	-
@@ -21,7 +21,7 @@ maize	Poaceae	Zea	Viridiplantae	poales_odb12	maize5	species	-
 mouse	Muridae	Mus	Vertebrata	mammalia_odb12	human	class	-
 blumeria	Erysiphaceae	Blumeria	Fungi	leotiomycetes_odb12	botrytis_cinerea	order	-
 coluzzii	Culicidae	Anopheles	Arthropoda	diptera_odb12	Anopheles_gambiae	genus	-
-nematostella	Edwardsiidae	Nematostella	Metazoa	cnidaria_odb12	nematostella_vectensis	species	-
+nematostella	Edwardsiidae	Nematostella	Metazoa	cnidaria_odb12	-	-	-
 sorghum	Poaceae	Sorghum	Viridiplantae	poales_odb12	maize5	family	-
 chicken	Phasianidae	Gallus	Vertebrata	aves_odb12	chicken	species	-
 fly	Drosophilidae	Drosophila;Sophophora	Arthropoda	diptera_odb12	fly	species	upload:dm6.ncbiRefSeq.gtf.gz
