@@ -6,7 +6,7 @@ De novo repeat annotation in one step: a genome goes in, and a finished annotati
 ```bash
 cargo build --release
 ```
-The program is `target/release/refrain`. It needs Rust 1.85 or later and a processor with AVX2 (most since 2013). For other processors, remove the flag in `.cargo/config.toml`.
+The program is `target/release/refrain`. It needs Rust 1.88 or later and a processor with AVX2 (most since 2013). For other processors, remove the flag in `.cargo/config.toml`.
 
 ## Use
 ```bash

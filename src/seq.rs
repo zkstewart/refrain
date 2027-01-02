@@ -69,6 +69,21 @@ pub fn open(path: &str) -> std::io::Result<Box<dyn BufRead>> {
     })
 }
 
+/// Append the next line with its end to `line`; 0 at the end of the file. Lines may end in LF, in CR LF (an empty
+/// line follows then) or, as on old Macs, in CR alone.
+pub fn read_line(r: &mut dyn BufRead, line: &mut Vec<u8>) -> std::io::Result<usize> {
+    let mut n = 0;
+    loop {
+        let b = match r.fill_buf() { Ok(b) => b, Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue, Err(e) => return Err(e) };
+        let end = b.iter().position(|&c| c == b'\n' || c == b'\r');
+        let k = end.map_or(b.len(), |i| i + 1);
+        line.extend_from_slice(&b[..k]);
+        r.consume(k);
+        n += k;
+        if end.is_some() || k == 0 { return Ok(n); }
+    }
+}
+
 impl Genome {
     pub fn read(path: &str) -> Result<Genome, String> {
         let mut r = open(path).map_err(|e| format!("cannot open {path}: {e}"))?;
@@ -77,7 +92,7 @@ impl Genome {
         let mut seen = std::collections::HashSet::new();
         loop {
             line.clear();
-            if r.read_until(b'\n', &mut line).map_err(|e| format!("reading {path}: {e}"))? == 0 { break; }
+            if read_line(&mut *r, &mut line).map_err(|e| format!("reading {path}: {e}"))? == 0 { break; }
             while matches!(line.last(), Some(b'\n' | b'\r' | b' ' | b'\t')) { line.pop(); }
             if line.first() == Some(&b'>') {
                 g.close();
@@ -192,7 +207,7 @@ pub fn read_fasta(path: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut line = Vec::new();
     loop {
         line.clear();
-        if r.read_until(b'\n', &mut line).map_err(|e| e.to_string())? == 0 { break; }
+        if read_line(&mut *r, &mut line).map_err(|e| e.to_string())? == 0 { break; }
         while matches!(line.last(), Some(b'\n' | b'\r' | b' ')) { line.pop(); }
         if line.first() == Some(&b'>') { o.push((String::from_utf8_lossy(&line[1..]).to_string(), vec![])); }
         else if let Some(l) = o.last_mut() { l.1.extend(line.iter().map(|&c| ENC[c as usize])); }

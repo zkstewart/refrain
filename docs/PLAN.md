@@ -76,9 +76,9 @@ Get zebrafish, *Aedes aegypti*, Pacific oyster, *Puccinia*, *Chlamydomonas* and 
 
 ## 5. Small faults
 
-Done: consensus starts in `.out` count from 1; the output directory is made at the start.
+Done: consensus starts in `.out` count from 1; the output directory is made at the start; FASTA files with old Mac line ends (CR alone) are read; the stated minimum Rust version is the one that compiles (1.88, tried).
 
-Open: relatives' overlap is counted twice (library-2); a FASTA with old Mac line ends gives an empty result without an error; the stated minimum Rust version is too low.
+Open: relatives' overlap is counted twice (library-2).
 
 ## 6. Is 0.8 the right default for the confidence cut-off?
 

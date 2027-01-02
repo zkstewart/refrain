@@ -5,7 +5,7 @@ use crate::seq::*;
 use crate::tandem::Array;
 use crate::types::*;
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufWriter, Write};
+use std::io::{BufWriter, Write};
 
 /// Everything a run produces.
 pub struct Results<'a> {
@@ -156,7 +156,7 @@ pub fn write_all(r: &Results, prefix: &str, mask: Option<&str>) -> std::io::Resu
         let mut r = open(genome)?;
         let mut line = Vec::new();
         let (mut i, mut p) = (0, 0usize);
-        while { line.clear(); r.read_until(b'\n', &mut line)? > 0 } {
+        while { line.clear(); read_line(&mut *r, &mut line)? > 0 } {
             if line[0] == b'>' { p = g.offs[i] as usize; i += 1; }
             else { for c in line.iter_mut().filter(|c| c.is_ascii_alphabetic() || **c == b'*' || **c == b'-') { *c = if m.get(p) { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() }; p += 1; } }
             o.w.write_all(&line)?;

@@ -178,13 +178,14 @@ fn profiles_can_be_replaced() {
 fn odd_input() {
     let d = dir("odd");
     for (n, s, ok) in [("empty", "", false), ("text", "hello\n", false), ("noseq", ">a\n>b\n", true), ("allN", &format!(">a\n{}\n", "N".repeat(3000)), true), ("short", ">a\nACGT\n", true),
-        ("twice", ">a\nACGT\n>a\nACGT\n", false), ("polyA", &format!(">a\n{}\n", "A".repeat(20_000)), true), ("crlf", ">a\r\nACGTACGGT\r\nACCA\r\n", true)] {
+        ("twice", ">a\nACGT\n>a\nACGT\n", false), ("polyA", &format!(">a\n{}\n", "A".repeat(20_000)), true), ("crlf", ">a\r\nACGTACGGT\r\nACCA\r\n", true), ("cr", ">a\rACGTACGGT\rACCA\r>b\rACG\r", true)] {
         let f = d.join(format!("{n}.fa")); std::fs::write(&f, s).unwrap();
         let r = run(&["-g", f.to_str().unwrap(), "-o", d.join(n).to_str().unwrap()]);
         let e = String::from_utf8_lossy(&r.stderr).to_string();
         assert_eq!(r.status.success(), ok, "{n}: {e}");
         assert!(ok || e.contains("error:"), "{n}: {e}");
         if ok { assert_eq!(text(d.join(format!("{n}.masked.fasta"))).to_ascii_uppercase(), s.to_ascii_uppercase(), "{n}"); }
+        if n.starts_with("cr") { let t = text(d.join(format!("{n}.summary.txt"))); assert!(t.contains(if n == "cr" { "sequences: 2\ntotal length: 16 bp" } else { "sequences: 1\ntotal length: 13 bp" }), "{n}: {t}"); }
     }
     assert!(!run(&["-g", d.join("missing.fa").to_str().unwrap(), "-o", d.join("x").to_str().unwrap()]).status.success());
 }
